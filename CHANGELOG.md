@@ -14,6 +14,26 @@ archive by hand.
 
 ## [Unreleased]
 
+### Dependencies
+
+- **Backend (runtime):** `fastapi` `0.163.1` → `0.165.0`, `sqlalchemy`
+  `2.1.8` → `2.1.9` and `python-multipart` `0.0.33` → `0.0.34` — `uv.lock`
+  refreshes only, since `pyproject.toml` floats at `>=0.141.1`, `>=2.0.52`
+  and `>=0.0.32`.
+  [#649](https://github.com/JacoboSanchez/volley-overlay-control/pull/649),
+  [#648](https://github.com/JacoboSanchez/volley-overlay-control/pull/648),
+  [#650](https://github.com/JacoboSanchez/volley-overlay-control/pull/650)
+- **Backend (dev-only):** `ruff` `0.17.5` → `0.17.6`, the lint gate, pinned
+  exactly.
+  [#651](https://github.com/JacoboSanchez/volley-overlay-control/pull/651)
+- **Frontend (dev-only):** `vitest` and `@vitest/coverage-v8` `5.1.0` →
+  `5.1.1`, `@testing-library/jest-dom` `7.0.1` → `8.0.0`,
+  `@testing-library/user-event` `14.6.12` → `14.6.13` and
+  `@vitejs/plugin-react` `6.1.2` → `6.3.0`.
+  [#644](https://github.com/JacoboSanchez/volley-overlay-control/pull/644),
+  [#646](https://github.com/JacoboSanchez/volley-overlay-control/pull/646),
+  [#647](https://github.com/JacoboSanchez/volley-overlay-control/pull/647)
+
 ## [7.6.3] - 2026-11-21
 
 ### Changed
