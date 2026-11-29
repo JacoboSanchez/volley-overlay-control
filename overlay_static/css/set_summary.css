@@ -2744,6 +2744,28 @@ body.set-summary-mode .set-summary-panel .ss-stage[data-style="side_panel"] {
 .ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home,
 .ss-stage.ss-away-bright[data-style="brand_columns"] .ss-team-away {
   --ss-text-bright: rgba(17, 24, 39, 0.72);
+  /* Point-type chips sit inside the panel and read these tokens. */
+  --ss-text-dim: rgba(17, 24, 39, 0.62);
+  --ss-ink: #111827;
+  --ss-empty-cell: rgba(17, 24, 39, 0.1);
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"]
+  .ss-team-home
+  .ss-pt-chip-n,
+.ss-stage.ss-away-bright[data-style="brand_columns"]
+  .ss-team-away
+  .ss-pt-chip-n {
+  color: var(--ss-ink);
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"]
+  .ss-team-home
+  .ss-pt-chip.is-zero
+  .ss-pt-chip-n,
+.ss-stage.ss-away-bright[data-style="brand_columns"]
+  .ss-team-away
+  .ss-pt-chip.is-zero
+  .ss-pt-chip-n {
+  color: rgba(17, 24, 39, 0.3);
 }
 .ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home {
   color: var(--ss-home-on);
