@@ -23,6 +23,9 @@ archive by hand.
   secondary is toned down to a light grey of the same tint instead of
   jumping to an unrelated accent, and a team with no colour at all never
   gets the accent its opponent is using.
+- **Bento recap chips readable with bright team colours.** On the light
+  theme the point chips print their numbers in dark ink when the team
+  colour is bright.
 
 ## [7.6.4] - 2026-11-28
 

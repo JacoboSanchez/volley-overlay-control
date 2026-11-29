@@ -2805,3 +2805,18 @@ body.set-summary-mode .set-summary-panel .ss-stage[data-style="side_panel"] {
   color: var(--ss-away-on);
   text-shadow: none;
 }
+
+/* The bento point chips are a pale tint of the team colour on the light
+   theme, so a bright colour needs dark ink for the numbers there. */
+body.overlay-theme-light
+  .ss-extras.ss-home-bright[data-style="bento"]
+  .ss-bumper-row.home
+  .ss-chip:not(.ss-empty) {
+  color: var(--ss-home-on);
+}
+body.overlay-theme-light
+  .ss-extras.ss-away-bright[data-style="bento"]
+  .ss-bumper-row.away
+  .ss-chip:not(.ss-empty) {
+  color: var(--ss-away-on);
+}
