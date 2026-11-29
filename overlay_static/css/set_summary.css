@@ -641,7 +641,14 @@ body.overlay-theme-light .set-summary-panel {
   grid-template-columns: 1fr 0.85fr 1fr;
 }
 .ss-stage[data-style="brand_columns"] .ss-team {
+  /* The team panels stay dark-on-colour in both themes, so every token
+     their content reads (point-type chips included) is pinned to the
+     dark-surface value instead of following the light theme. */
   --ss-text-bright: rgba(255, 255, 255, 0.7);
+  --ss-text-dim: rgba(255, 255, 255, 0.55);
+  --ss-ink: #f8fafc;
+  --ss-accent-ink-mix: #fff;
+  --ss-empty-cell: rgba(255, 255, 255, 0.04);
   --ss-white-08: rgba(255, 255, 255, 0.08);
   --ss-white-12: rgba(255, 255, 255, 0.12);
   --ss-white-18: rgba(255, 255, 255, 0.18);

@@ -26,6 +26,9 @@ archive by hand.
 - **Bento recap chips readable with bright team colours.** On the light
   theme the point chips print their numbers in dark ink when the team
   colour is bright.
+- **Columns recap point-type chips on the light theme.** The ace / kill /
+  block / opponent-error chips inside the team panels were dark on a
+  dark panel and nearly invisible; they now keep their light text there.
 
 ## [7.6.4] - 2026-11-28
 
