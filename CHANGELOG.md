@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.7.0] - 2026-11-29
+
 ### Fixed
 
 - **Set recap keeps bright team colours.** A bright saturated primary
