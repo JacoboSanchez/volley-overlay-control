@@ -821,11 +821,37 @@ describe('set_summary.js overlay renderer', () => {
       expect(homeVar(stage)).toBe('#336699');
     });
 
-    it('falls back to the accent when primary is white and secondary is black', () => {
+    it('tones a near-white primary down when the secondary is unusable', () => {
       const stage = renderState({
         team_home: { color_primary: '#fdfdfd', color_secondary: '#000000' },
       });
-      expect(homeVar(stage)).toBe('#d4314c');
+      const [r, g, b] = homeVar(stage)
+        .match(/[0-9a-f]{2}/g)!
+        .map((c) => parseInt(c, 16));
+      // A light grey: the hue is unchanged and it never turns into the accent.
+      expect(r).toBe(g);
+      expect(g).toBe(b);
+      expect(r).toBeGreaterThan(180);
+      expect(r).toBeLessThan(0xfd);
+    });
+
+    it('keeps a bright saturated primary and gives it dark ink', () => {
+      const stage = renderState({
+        team_home: { color_primary: '#f8f800', color_secondary: '#333333' },
+      });
+      expect(homeVar(stage)).toBe('#f8f800');
+      expect(stage.style.getPropertyValue('--ss-home-on')).toBe('#111827');
+      expect(stage.classList.contains('ss-home-bright')).toBe(true);
+      expect(stage.style.getPropertyValue('--ss-away-on')).toBe('#ffffff');
+      expect(stage.classList.contains('ss-away-bright')).toBe(false);
+    });
+
+    it('never hands a colourless team the accent its opponent uses', () => {
+      const stage = renderState({
+        team_home: { color_primary: '' },
+        team_away: { color_primary: '#d4314c' },
+      });
+      expect(homeVar(stage)).toBe('#f0a020');
     });
 
     it('dashes the away chart line when team colours are similar', () => {

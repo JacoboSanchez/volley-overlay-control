@@ -2734,3 +2734,74 @@ body.set-summary-mode .set-summary-panel .ss-stage[data-style="side_panel"] {
   text-transform: uppercase;
   color: var(--ss-ink-secondary);
 }
+
+/* ── Bright team colours ──────────────────────────────────────────
+   ``applyTeamColours()`` flags a side as ``ss-<side>-bright`` when its
+   colour is too light for white ink (yellow, lime, a toned-down
+   white) and sets ``--ss-<side>-on`` to dark ink. Everything that
+   prints text directly on the team colour switches to that ink and
+   drops the dark shadow / shading that only suits white text. */
+.ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home,
+.ss-stage.ss-away-bright[data-style="brand_columns"] .ss-team-away {
+  --ss-text-bright: rgba(17, 24, 39, 0.72);
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home {
+  color: var(--ss-home-on);
+  background: linear-gradient(
+    135deg,
+    var(--ss-home) 0%,
+    color-mix(in srgb, var(--ss-home) 78%, #000) 100%
+  );
+}
+.ss-stage.ss-away-bright[data-style="brand_columns"] .ss-team-away {
+  color: var(--ss-away-on);
+  background: linear-gradient(
+    225deg,
+    var(--ss-away) 0%,
+    color-mix(in srgb, var(--ss-away) 78%, #000) 100%
+  );
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home::after,
+.ss-stage.ss-away-bright[data-style="brand_columns"] .ss-team-away::after {
+  background: none;
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"]
+  .ss-team-home
+  .ss-team-score,
+.ss-stage.ss-away-bright[data-style="brand_columns"]
+  .ss-team-away
+  .ss-team-score {
+  text-shadow: none;
+}
+.ss-stage.ss-home-bright[data-style="bento"] .ss-team.home .ss-tag,
+.ss-stage.ss-home-bright[data-style="bumper"] .ss-team.home .ss-team-tag,
+.ss-stage.ss-home-bright[data-style="bumper"]
+  .ss-bumper-row.home
+  .ss-chip.ss-final,
+.ss-stage.ss-home-bright[data-style="bumper"] .ss-bumper-row.home .ss-row-logo,
+.ss-extras.ss-home-bright[data-style="bento"]
+  .ss-bumper-row.home
+  .ss-chip.ss-final,
+.ss-extras.ss-home-bright[data-style="bento"] .ss-bumper-row.home .ss-row-logo,
+.ss-stage.ss-home-bright[data-style="ledger_diff"]
+  .ss-ld-team.home
+  .ss-ld-logo {
+  color: var(--ss-home-on);
+  text-shadow: none;
+}
+.ss-stage.ss-away-bright[data-style="bento"] .ss-team.away .ss-tag,
+.ss-stage.ss-away-bright[data-style="bumper"] .ss-team.away .ss-team-tag,
+.ss-stage.ss-away-bright[data-style="bumper"]
+  .ss-bumper-row.away
+  .ss-chip.ss-final,
+.ss-stage.ss-away-bright[data-style="bumper"] .ss-bumper-row.away .ss-row-logo,
+.ss-extras.ss-away-bright[data-style="bento"]
+  .ss-bumper-row.away
+  .ss-chip.ss-final,
+.ss-extras.ss-away-bright[data-style="bento"] .ss-bumper-row.away .ss-row-logo,
+.ss-stage.ss-away-bright[data-style="ledger_diff"]
+  .ss-ld-team.away
+  .ss-ld-logo {
+  color: var(--ss-away-on);
+  text-shadow: none;
+}

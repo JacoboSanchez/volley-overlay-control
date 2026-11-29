@@ -14,6 +14,16 @@ archive by hand.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Set recap keeps bright team colours.** A bright saturated primary
+  (yellow, lime) was mistaken for near-white and replaced by the red or
+  orange accent. It is now used as configured, and text printed on it
+  switches to dark ink. A genuinely near-white primary with no usable
+  secondary is toned down to a light grey of the same tint instead of
+  jumping to an unrelated accent, and a team with no colour at all never
+  gets the accent its opponent is using.
+
 ## [7.6.4] - 2026-11-28
 
 ### Dependencies
