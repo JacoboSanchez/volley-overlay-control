@@ -641,7 +641,14 @@ body.overlay-theme-light .set-summary-panel {
   grid-template-columns: 1fr 0.85fr 1fr;
 }
 .ss-stage[data-style="brand_columns"] .ss-team {
+  /* The team panels stay dark-on-colour in both themes, so every token
+     their content reads (point-type chips included) is pinned to the
+     dark-surface value instead of following the light theme. */
   --ss-text-bright: rgba(255, 255, 255, 0.7);
+  --ss-text-dim: rgba(255, 255, 255, 0.55);
+  --ss-ink: #f8fafc;
+  --ss-accent-ink-mix: #fff;
+  --ss-empty-cell: rgba(255, 255, 255, 0.04);
   --ss-white-08: rgba(255, 255, 255, 0.08);
   --ss-white-12: rgba(255, 255, 255, 0.12);
   --ss-white-18: rgba(255, 255, 255, 0.18);
@@ -2733,4 +2740,112 @@ body.set-summary-mode .set-summary-panel .ss-stage[data-style="side_panel"] {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ss-ink-secondary);
+}
+
+/* ── Bright team colours ──────────────────────────────────────────
+   ``applyTeamColours()`` flags a side as ``ss-<side>-bright`` when its
+   colour is too light for white ink (yellow, lime, a toned-down
+   white) and sets ``--ss-<side>-on`` to dark ink. Everything that
+   prints text directly on the team colour switches to that ink and
+   drops the dark shadow / shading that only suits white text. */
+.ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home,
+.ss-stage.ss-away-bright[data-style="brand_columns"] .ss-team-away {
+  --ss-text-bright: rgba(17, 24, 39, 0.72);
+  /* Point-type chips sit inside the panel and read these tokens. */
+  --ss-text-dim: rgba(17, 24, 39, 0.62);
+  --ss-ink: #111827;
+  --ss-empty-cell: rgba(17, 24, 39, 0.1);
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"]
+  .ss-team-home
+  .ss-pt-chip-n,
+.ss-stage.ss-away-bright[data-style="brand_columns"]
+  .ss-team-away
+  .ss-pt-chip-n {
+  color: var(--ss-ink);
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"]
+  .ss-team-home
+  .ss-pt-chip.is-zero
+  .ss-pt-chip-n,
+.ss-stage.ss-away-bright[data-style="brand_columns"]
+  .ss-team-away
+  .ss-pt-chip.is-zero
+  .ss-pt-chip-n {
+  color: rgba(17, 24, 39, 0.3);
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home {
+  color: var(--ss-home-on);
+  background: linear-gradient(
+    135deg,
+    var(--ss-home) 0%,
+    color-mix(in srgb, var(--ss-home) 78%, #000) 100%
+  );
+}
+.ss-stage.ss-away-bright[data-style="brand_columns"] .ss-team-away {
+  color: var(--ss-away-on);
+  background: linear-gradient(
+    225deg,
+    var(--ss-away) 0%,
+    color-mix(in srgb, var(--ss-away) 78%, #000) 100%
+  );
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"] .ss-team-home::after,
+.ss-stage.ss-away-bright[data-style="brand_columns"] .ss-team-away::after {
+  background: none;
+}
+.ss-stage.ss-home-bright[data-style="brand_columns"]
+  .ss-team-home
+  .ss-team-score,
+.ss-stage.ss-away-bright[data-style="brand_columns"]
+  .ss-team-away
+  .ss-team-score {
+  text-shadow: none;
+}
+.ss-stage.ss-home-bright[data-style="bento"] .ss-team.home .ss-tag,
+.ss-stage.ss-home-bright[data-style="bumper"] .ss-team.home .ss-team-tag,
+.ss-stage.ss-home-bright[data-style="bumper"]
+  .ss-bumper-row.home
+  .ss-chip.ss-final,
+.ss-stage.ss-home-bright[data-style="bumper"] .ss-bumper-row.home .ss-row-logo,
+.ss-extras.ss-home-bright[data-style="bento"]
+  .ss-bumper-row.home
+  .ss-chip.ss-final,
+.ss-extras.ss-home-bright[data-style="bento"] .ss-bumper-row.home .ss-row-logo,
+.ss-stage.ss-home-bright[data-style="ledger_diff"]
+  .ss-ld-team.home
+  .ss-ld-logo {
+  color: var(--ss-home-on);
+  text-shadow: none;
+}
+.ss-stage.ss-away-bright[data-style="bento"] .ss-team.away .ss-tag,
+.ss-stage.ss-away-bright[data-style="bumper"] .ss-team.away .ss-team-tag,
+.ss-stage.ss-away-bright[data-style="bumper"]
+  .ss-bumper-row.away
+  .ss-chip.ss-final,
+.ss-stage.ss-away-bright[data-style="bumper"] .ss-bumper-row.away .ss-row-logo,
+.ss-extras.ss-away-bright[data-style="bento"]
+  .ss-bumper-row.away
+  .ss-chip.ss-final,
+.ss-extras.ss-away-bright[data-style="bento"] .ss-bumper-row.away .ss-row-logo,
+.ss-stage.ss-away-bright[data-style="ledger_diff"]
+  .ss-ld-team.away
+  .ss-ld-logo {
+  color: var(--ss-away-on);
+  text-shadow: none;
+}
+
+/* The bento point chips are a pale tint of the team colour on the light
+   theme, so a bright colour needs dark ink for the numbers there. */
+body.overlay-theme-light
+  .ss-extras.ss-home-bright[data-style="bento"]
+  .ss-bumper-row.home
+  .ss-chip:not(.ss-empty) {
+  color: var(--ss-home-on);
+}
+body.overlay-theme-light
+  .ss-extras.ss-away-bright[data-style="bento"]
+  .ss-bumper-row.away
+  .ss-chip:not(.ss-empty) {
+  color: var(--ss-away-on);
 }

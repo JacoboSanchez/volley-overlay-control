@@ -14,6 +14,22 @@ archive by hand.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Set recap keeps bright team colours.** A bright saturated primary
+  (yellow, lime) was mistaken for near-white and replaced by the red or
+  orange accent. It is now used as configured, and text printed on it
+  switches to dark ink. A genuinely near-white primary with no usable
+  secondary is toned down to a light grey of the same tint instead of
+  jumping to an unrelated accent, and a team with no colour at all never
+  gets the accent its opponent is using.
+- **Bento recap chips readable with bright team colours.** On the light
+  theme the point chips print their numbers in dark ink when the team
+  colour is bright.
+- **Columns recap point-type chips on the light theme.** The ace / kill /
+  block / opponent-error chips inside the team panels were dark on a
+  dark panel and nearly invisible; they now keep their light text there.
+
 ## [7.6.4] - 2026-11-28
 
 ### Dependencies

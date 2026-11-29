@@ -15,9 +15,8 @@
 (function () {
   "use strict";
 
-  // Accent colours used when a team's palette can't be used as-is
-  // (unparseable, or near-white with no usable secondary — see
-  // ``resolveTeamColour``). Keep in sync with the ``--ss-home`` /
+  // Accent colours used when a team has no configured colour (see
+  // ``resolveTeamColours``). Keep in sync with the ``--ss-home`` /
   // ``--ss-away`` defaults in set_summary.css.
   const FALLBACK_HOME = "#d4314c";
   const FALLBACK_AWAY = "#f0a020";
@@ -669,32 +668,78 @@
     );
   }
 
-  // Many variants pour the team colour into a coloured panel
-  // background OR use it as a chart line / text colour over a glass
-  // tile. If the operator picked pure (or near-) white as the
-  // team's primary, those uses all break (white text on white panel,
-  // or vice versa). Fall back to a saturated accent colour so the
-  // panel still reads and the chart line is visible against both
-  // dark glass and light panels. Prefer the team's secondary only
-  // when it lands in a mid-tone range — pure black secondaries are
-  // common (default for unset overlays) and would invert the
-  // problem on dark backgrounds (chart line invisible).
+  // Above this luminance a colour with no real hue reads as white.
+  const NEAR_WHITE_LUMINANCE = 0.82;
+  // Luminance a near-white primary is toned down to.
+  const TONED_LUMINANCE = 0.6;
+  // HSV saturation from which a bright colour counts as a hue of its
+  // own (yellow, lime) rather than an off-white.
+  const HUE_SATURATION = 0.3;
+  // Team colours brighter than this carry dark ink instead of white.
+  const BRIGHT_LUMINANCE = 0.5;
+
+  function saturation(rgb) {
+    const max = Math.max(rgb[0], rgb[1], rgb[2]);
+    const min = Math.min(rgb[0], rgb[1], rgb[2]);
+    return max === 0 ? 0 : (max - min) / max;
+  }
+
+  function toHex(rgb) {
+    return "#" + rgb.map((c) => c.toString(16).padStart(2, "0")).join("");
+  }
+
+  // The configured primary is used as-is whenever it can be: variants
+  // put dark ink on bright colours (``isBrightColour``), so a
+  // saturated yellow or lime needs no replacement. Only a near-white
+  // primary is replaced, because it can't be told apart from the
+  // neutral white ink and surfaces of the recap. The replacement stays
+  // as close to the team's palette as possible: its mid-tone secondary
+  // when it has one (pure black secondaries are the default for unset
+  // overlays and would vanish on the dark surface), otherwise the
+  // primary itself toned down to a light grey that keeps its tint.
+  // ``fallback`` is returned only when no primary is configured.
   function resolveTeamColour(team, fallback) {
     const primary = team && team.color_primary;
     const rgb = parseHex(primary);
     if (!rgb) return primary || fallback;
-    const lum = relativeLuminance(rgb);
-    if (lum != null && lum > 0.82) {
-      const sec = parseHex(team && team.color_secondary);
-      if (sec) {
-        const secLum = relativeLuminance(sec);
-        if (secLum != null && secLum > 0.12 && secLum < 0.7) {
-          return team.color_secondary;
-        }
-      }
-      return fallback;
+    if (
+      relativeLuminance(rgb) <= NEAR_WHITE_LUMINANCE ||
+      saturation(rgb) >= HUE_SATURATION
+    ) {
+      return primary;
     }
-    return primary;
+    const sec = parseHex(team.color_secondary);
+    if (sec) {
+      const secLum = relativeLuminance(sec);
+      if (secLum > 0.12 && secLum < 0.7) return team.color_secondary;
+    }
+    while (relativeLuminance(rgb) > TONED_LUMINANCE) {
+      for (let i = 0; i < rgb.length; i++) rgb[i] = Math.floor(rgb[i] * 0.97);
+    }
+    return toHex(rgb);
+  }
+
+  // Resolves both teams at once so a team without a configured colour
+  // never gets the accent that matches its opponent.
+  function resolveTeamColours(home, away) {
+    let homeColour = resolveTeamColour(home, null);
+    let awayColour = resolveTeamColour(away, null);
+    if (!homeColour) {
+      homeColour = colorsAreSimilar(awayColour, FALLBACK_HOME)
+        ? FALLBACK_AWAY
+        : FALLBACK_HOME;
+    }
+    if (!awayColour) {
+      awayColour = colorsAreSimilar(homeColour, FALLBACK_AWAY)
+        ? FALLBACK_HOME
+        : FALLBACK_AWAY;
+    }
+    return { home: homeColour, away: awayColour };
+  }
+
+  function isBrightColour(colour) {
+    const rgb = parseHex(colour);
+    return !!rgb && relativeLuminance(rgb) > BRIGHT_LUMINANCE;
   }
 
   // Weighted RGB distance — cheaper than Lab ΔE but still tracks
@@ -713,13 +758,25 @@
     return dist < 80;
   }
 
+  function teamColoursAreSimilar(vm) {
+    const colours = resolveTeamColours(vm.home, vm.away);
+    return colorsAreSimilar(colours.home, colours.away);
+  }
+
   function applyTeamColours(stage, home, away) {
-    const homeColour = resolveTeamColour(home, FALLBACK_HOME);
-    const awayColour = resolveTeamColour(away, FALLBACK_AWAY);
-    stage.style.setProperty("--ss-home", homeColour);
-    stage.style.setProperty("--ss-away", awayColour);
-    stage.style.setProperty("--ss-home-text", stripTextColour(homeColour));
-    stage.style.setProperty("--ss-away-text", stripTextColour(awayColour));
+    const colours = resolveTeamColours(home, away);
+    ["home", "away"].forEach((side) => {
+      const colour = colours[side];
+      const bright = isBrightColour(colour);
+      stage.style.setProperty(`--ss-${side}`, colour);
+      stage.style.setProperty(`--ss-${side}-text`, stripTextColour(colour));
+      // Ink for text sitting on the team colour itself.
+      stage.style.setProperty(
+        `--ss-${side}-on`,
+        bright ? "#111827" : "#ffffff",
+      );
+      stage.classList.toggle(`ss-${side}-bright`, bright);
+    });
   }
 
   function clear(node) {
@@ -732,14 +789,6 @@
   // Compact lower third. Keep the persisted style key so existing overlays
   // automatically use the new layout without a settings migration.
   function renderBrandLedger(stage, vm) {
-    stage.style.setProperty(
-      "--ss-home-text",
-      stripTextColour(resolveTeamColour(vm.home, FALLBACK_HOME)),
-    );
-    stage.style.setProperty(
-      "--ss-away-text",
-      stripTextColour(resolveTeamColour(vm.away, FALLBACK_AWAY)),
-    );
     const header = el("div", {
       class: "ss-strip-header",
       children: [
@@ -870,12 +919,7 @@
       (p) => p && (p.team === 1 || p.team === 2),
     );
     const ribbon = el("div", { class: "ss-rally-ribbon" });
-    if (
-      colorsAreSimilar(
-        resolveTeamColour(vm.home, FALLBACK_HOME),
-        resolveTeamColour(vm.away, FALLBACK_AWAY),
-      )
-    ) {
+    if (teamColoursAreSimilar(vm)) {
       ribbon.classList.add("ss-rally-pattern");
     }
     const legend = el("div", { class: "ss-rally-legend" });
@@ -1184,9 +1228,7 @@
     // would overlap into a single confused trace. Tag the away line
     // so CSS can render it dashed — preserving the colour intent
     // while keeping the two series distinguishable.
-    const homeCol = resolveTeamColour(vm.home, FALLBACK_HOME);
-    const awayCol = resolveTeamColour(vm.away, FALLBACK_AWAY);
-    const awayClass = colorsAreSimilar(homeCol, awayCol)
+    const awayClass = teamColoursAreSimilar(vm)
       ? "ss-line-away ss-line-away--dashed"
       : "ss-line-away";
     svg.appendChild(svgEl("polyline", { class: awayClass, points: awayPts }));
@@ -2169,12 +2211,7 @@
       (p) => p && (p.team === 1 || p.team === 2),
     );
     const block = el("div", { class: "ss-sp-rallies" });
-    if (
-      colorsAreSimilar(
-        resolveTeamColour(vm.home, FALLBACK_HOME),
-        resolveTeamColour(vm.away, FALLBACK_AWAY),
-      )
-    ) {
+    if (teamColoursAreSimilar(vm)) {
       block.classList.add("ss-rally-pattern");
     }
     block.appendChild(
@@ -2220,10 +2257,9 @@
   }
 
   function renderSidePanel(stage, vm) {
-    const homeColour = resolveTeamColour(vm.home, FALLBACK_HOME);
-    const awayColour = resolveTeamColour(vm.away, FALLBACK_AWAY);
-    stage.style.setProperty("--ss-home-on", onColourInk(homeColour));
-    stage.style.setProperty("--ss-away-on", onColourInk(awayColour));
+    const colours = resolveTeamColours(vm.home, vm.away);
+    stage.style.setProperty("--ss-home-on", onColourInk(colours.home));
+    stage.style.setProperty("--ss-away-on", onColourInk(colours.away));
 
     const status = el("div", {
       class: "ss-sp-status",
