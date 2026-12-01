@@ -46,10 +46,6 @@ body.set-summary-mode #player-stats-container {
    make the scoreboard visibly resize while it fades), the panel gets
    the exact inverse (``--output-inverse-transform``, set by app.js), so
    the two cancel and the scoreboard is never touched. */
-.set-summary-panel {
-  transform: var(--output-inverse-transform, none);
-  transform-origin: 0 0;
-}
 
 /* The set-summary panel uses the same opacity-driven fade. The
    ``set_summary.js`` show/hide helpers set ``style.opacity`` +
@@ -123,6 +119,9 @@ body.set-summary-mode #player-stats-container {
 
   position: fixed;
   inset: 0;
+  /* Cancels the body Scale/Margin transform (see note above). */
+  transform: var(--output-inverse-transform, none);
+  transform-origin: 0 0;
   display: grid;
   /* Two rows: the centred 16:9 stage occupies the 1fr top area;
      ``.ss-extras`` sits at the bottom for variants that need to
