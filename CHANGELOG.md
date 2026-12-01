@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.7.1] - 2026-12-01
+
 ### Fixed
 
 - **Set recap ignores the output Scale and Margin.** Those settings are
