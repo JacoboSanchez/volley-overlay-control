@@ -105,6 +105,14 @@ def test_neon_skips_the_header_animation_on_the_first_payload() -> None:
     )
 
 
+def test_set_summary_ignores_output_scale_and_margin() -> None:
+    """The recap must not inherit the scoreboard-tuned body transform."""
+    css = _read("overlay_static/css/set_summary.css")
+    start = css.index("body.set-summary-mode {")
+    rule = css[start : css.index("}", start)]
+    assert "transform: none !important" in rule
+
+
 def test_output_scale_zooms_about_the_overlay_anchor() -> None:
     """``Scale`` must pivot on the overlay's anchor point, not the canvas centre.
 

@@ -38,6 +38,16 @@ body.set-summary-mode #player-stats-container {
   pointer-events: none;
 }
 
+/* The output ``Scale`` / ``Margin`` knobs are tuned for the compact
+   scoreboard and are applied as an inline transform on <body> (see
+   ``updateOutputTransform`` in app.js). The recap is a near-full-frame,
+   centred panel, so inheriting that transform would shrink it into the
+   anchor corner. Drop it while the recap is showing; ``!important``
+   beats the inline style. */
+body.set-summary-mode {
+  transform: none !important;
+}
+
 /* The set-summary panel uses the same opacity-driven fade. The
    ``set_summary.js`` show/hide helpers set ``style.opacity`` +
    ``style.pointerEvents`` inline so the browser always has a
