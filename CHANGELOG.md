@@ -19,7 +19,7 @@ archive by hand.
 - **Set recap ignores the output Scale and Margin.** Those settings are
   tuned for the compact scoreboard, but they also shrank the recap into
   the anchor corner. The recap now always renders full-size and centred
-  while it is showing.
+  while it is showing, and the scoreboard keeps its size while it fades.
 
 ## [7.7.0] - 2026-11-29
 

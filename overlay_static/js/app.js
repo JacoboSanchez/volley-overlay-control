@@ -719,17 +719,31 @@ function updateOutputTransform(geometry) {
   }
 
   const parts = [];
+  const inverse = [];
   if (marginFactor !== 1) {
     parts.push(scaleAbout(marginFactor, CANVAS_W / 2, CANVAS_H / 2));
+    inverse.unshift(scaleAbout(1 / marginFactor, CANVAS_W / 2, CANVAS_H / 2));
   }
   if (scaleFactor !== 1) {
     const origin = outputScaleOrigin(geometry);
     parts.push(scaleAbout(scaleFactor, origin.x, origin.y));
+    inverse.unshift(scaleAbout(1 / scaleFactor, origin.x, origin.y));
   }
   document.body.style.transformOrigin = "0 0";
   // Clear the transform entirely at the identity so we never leave a
   // stale matrix on styles that don't use these knobs.
   document.body.style.transform = parts.join(" ");
+  // The set recap is a full-frame panel the Scale/Margin knobs don't
+  // apply to: it counter-transforms by the exact inverse so the two
+  // cancel (see set_summary.css), leaving the scoreboard untouched.
+  if (inverse.length) {
+    document.body.style.setProperty(
+      "--output-inverse-transform",
+      inverse.join(" "),
+    );
+  } else {
+    document.body.style.removeProperty("--output-inverse-transform");
+  }
 }
 
 // ``scale(factor)`` about an arbitrary canvas point, written against the

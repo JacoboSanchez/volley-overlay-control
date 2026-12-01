@@ -108,9 +108,14 @@ def test_neon_skips_the_header_animation_on_the_first_payload() -> None:
 def test_set_summary_ignores_output_scale_and_margin() -> None:
     """The recap must not inherit the scoreboard-tuned body transform."""
     css = _read("overlay_static/css/set_summary.css")
-    start = css.index("body.set-summary-mode {")
+    start = css.index(".set-summary-panel {\n  transform:")
     rule = css[start : css.index("}", start)]
-    assert "transform: none !important" in rule
+    assert "var(--output-inverse-transform, none)" in rule
+    assert "transform-origin: 0 0" in rule
+    # The body transform must stay put so the scoreboard never resizes.
+    assert "body.set-summary-mode {\n  transform" not in css
+    js = _read("overlay_static/js/app.js")
+    assert '"--output-inverse-transform"' in js
 
 
 def test_output_scale_zooms_about_the_overlay_anchor() -> None:
