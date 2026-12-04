@@ -263,7 +263,7 @@ describe('set_summary.js overlay renderer', () => {
       expect(stage.querySelectorAll('.ss-rally')).toHaveLength(126);
       expect(
         (stage.querySelector('.ss-rally-track') as HTMLElement).style.gridTemplateColumns,
-      ).toBe('repeat(42, minmax(0, 1fr))');
+      ).toMatch(/^repeat\(42, minmax\(0(px)?, 1fr\)\)$/); // jsdom >=31 serializes 0 as 0px
       expect(stage.querySelector('.ss-last')!.getAttribute('title')).toContain('126 · Tigers');
     });
 
