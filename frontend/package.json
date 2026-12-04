@@ -51,7 +51,7 @@
     "material-icons": "^1.13.14",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.10",
-    "rollup-plugin-visualizer": "^7.1.1",
+    "rollup-plugin-visualizer": "^7.3.0",
     "stylelint": "^18.0.0",
     "stylelint-config-recommended": "^19.0.0",
     "typescript": "^5.9.3",
