@@ -14,6 +14,35 @@ archive by hand.
 
 ## [Unreleased]
 
+### Security
+
+- **Frontend (transitive, dev-only):** cleared the four open advisories on
+  the `glob` / `minimatch` chain of the lint and build toolchain; `npm
+  audit` goes from 10 moderate findings to 0. `minimatch` moves `10.2.5` →
+  `11.0.10`, patching
+  [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+  (denial of service through glob-part amplification) and
+  [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+  (`minimatch.escape()` output matching more or less than the literal
+  input). No 10.x release is patched, which is why Dependabot could not
+  raise it in place. Two chains pulled it in. `typescript-eslint` moves
+  `8.72.2` → `8.74.0`, which depends on `minimatch` 11 itself. The other is
+  `vite-plugin-pwa` → `workbox-build` → `glob@^11`; both parents are already
+  at their latest release, so a new `overrides` entry scoped to
+  `workbox-build` moves `glob` `11.1.0` → `15.0.0`. That also patches
+  `glob`'s own
+  [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)
+  and
+  [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g).
+  `workbox-build` only calls `globSync`, which is unchanged across those
+  majors, and the generated service worker precaches exactly the same
+  files as before.
+
+  The `minimatch@10` → `brace-expansion` override is removed: no
+  `minimatch` 10 is left in the tree, and 11 already requires a patched
+  `brace-expansion`. Nothing here ships to users; these packages run at
+  lint and build time over patterns from this repo's own config.
+
 ## [7.7.1] - 2026-12-01
 
 ### Fixed
