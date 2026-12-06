@@ -42,6 +42,42 @@ archive by hand.
   `minimatch` 10 is left in the tree, and 11 already requires a patched
   `brace-expansion`. Nothing here ships to users; these packages run at
   lint and build time over patterns from this repo's own config.
+  [#665](https://github.com/JacoboSanchez/volley-overlay-control/pull/665)
+- **Frontend (transitive, dev-only):** `cross-spawn` `7.0.6` → `7.1.2`,
+  pulled in by `eslint`, fixing three Windows-only command and argument
+  injection advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  GHSA-w3gc-668g-rf8f) — a `package-lock.json` refresh only.
+  [#663](https://github.com/JacoboSanchez/volley-overlay-control/pull/663)
+- **Frontend (transitive, dev-only):** `terser` `5.46.1` → `5.51.4`, the
+  minifier behind `vite` and `workbox-build`, fixing a leak of input source
+  through source maps (GHSA-6jpm-p5cq-9q44) — a `package-lock.json` refresh
+  only.
+  [#664](https://github.com/JacoboSanchez/volley-overlay-control/pull/664)
+
+### Dependencies
+
+- **Backend (runtime):** `sentry-sdk` stays on `2.68.1`. The move to `3.0.1`
+  that merged after 7.7.1 is reverted before it reached a release, and the
+  `<3` ceiling in `pyproject.toml` is back. 3.0 removes the
+  `send_default_pii`, `include_local_variables` and
+  `before_send_transaction` options, so the SDK rejected the privacy-safe
+  setup and error tracking switched itself off at startup for any
+  deployment with `SENTRY_DSN` set; the scoreboard itself kept running. CI
+  missed it because every test stubbed the SDK call. A new test hands the
+  same options to the installed SDK, so a bump that breaks them fails CI
+  from now on.
+  [#662](https://github.com/JacoboSanchez/volley-overlay-control/pull/662)
+- **Backend (dev-only):** `httpx` `0.28.1` → `0.29.0`, the client behind the
+  API test suite — a `uv.lock` refresh only, since `pyproject.toml` floats
+  at `>=0.28.1`.
+  [#661](https://github.com/JacoboSanchez/volley-overlay-control/pull/661)
+- **Frontend (dev-only):** `vitest` and `@vitest/coverage-v8` `5.1.1` →
+  `5.1.2`, `@types/react` `19.3.0` → `19.3.3`, `rollup-plugin-visualizer`
+  `7.1.1` → `7.3.0` and `jsdom` `30.1.2` → `31.0.1`.
+  [#656](https://github.com/JacoboSanchez/volley-overlay-control/pull/656),
+  [#657](https://github.com/JacoboSanchez/volley-overlay-control/pull/657),
+  [#658](https://github.com/JacoboSanchez/volley-overlay-control/pull/658),
+  [#660](https://github.com/JacoboSanchez/volley-overlay-control/pull/660)
 
 ## [7.7.1] - 2026-12-01
 
