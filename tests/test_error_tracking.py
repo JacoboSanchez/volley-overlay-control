@@ -45,6 +45,46 @@ def test_dsn_enables_privacy_safe_sentry_options(monkeypatch):
     )
 
 
+def test_installed_sentry_sdk_accepts_the_options_we_pass(monkeypatch):
+    """Ask the real SDK, not a stub, whether it accepts our option set.
+
+    Every other test here replaces ``_init_sentry``, so none of them notices
+    when a dependency bump renames or removes an option. That failure is
+    silent in production too: ``sentry_sdk.init`` raises, and
+    ``configure_error_tracking`` deliberately swallows it so the scoreboard
+    still starts — with error tracking off. sentry-sdk 3.0 did exactly that
+    (it dropped ``send_default_pii``, ``include_local_variables`` and
+    ``before_send_transaction``) and passed CI.
+
+    A bare ``Client`` validates option names the same way ``init`` does, but
+    binds nothing globally, installs no integrations and sends nothing.
+    """
+    import sentry_sdk
+
+    monkeypatch.setenv("SENTRY_DSN", "https://public@example.invalid/1")
+    captured = {}
+    monkeypatch.setattr(
+        error_tracking,
+        "_init_sentry",
+        lambda **options: captured.update(options),
+    )
+    assert error_tracking.configure_error_tracking() is True
+
+    client = sentry_sdk.Client(
+        **captured,
+        default_integrations=False,
+        auto_enabling_integrations=False,
+    )
+    try:
+        assert client.options["before_send"] is error_tracking._before_send
+        assert (
+            client.options["before_send_transaction"]
+            is error_tracking._before_send_transaction
+        )
+    finally:
+        client.close(timeout=0)
+
+
 def test_before_send_removes_credentials_body_and_capability_url():
     event = {
         "request": {
