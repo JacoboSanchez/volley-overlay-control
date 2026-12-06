@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.7.2] - 2026-12-06
+
 ### Security
 
 - **Frontend (transitive, dev-only):** cleared the four open advisories on
