@@ -14,6 +14,27 @@ archive by hand.
 
 ## [Unreleased]
 
+### Dependencies
+
+- **Backend (runtime):** `fastapi` `0.165.0` → `0.165.2`, `sqlalchemy`
+  `2.1.9` → `2.1.10` and `idna` `3.20` → `3.21` — `uv.lock` refreshes only,
+  since `pyproject.toml` floats all three. FastAPI 0.165.1 now marks
+  file-upload fields as `"format": "binary"` in the OpenAPI document, so
+  the committed API contract (`frontend/schema/openapi.json` and
+  `frontend/src/api/schema.d.ts`) is regenerated for the two icon-upload
+  request bodies. The endpoints themselves accept and return exactly what
+  they did before.
+  [#671](https://github.com/JacoboSanchez/volley-overlay-control/pull/671),
+  [#672](https://github.com/JacoboSanchez/volley-overlay-control/pull/672),
+  [#673](https://github.com/JacoboSanchez/volley-overlay-control/pull/673)
+- **Frontend (runtime):** `react-colorful` `5.8.1` → `5.9.0`, the colour
+  picker in the control UI.
+  [#669](https://github.com/JacoboSanchez/volley-overlay-control/pull/669)
+- **Frontend (dev-only):** `@testing-library/user-event` `14.6.13` →
+  `14.6.14` and `@vitejs/plugin-react` `6.3.0` → `6.3.1`.
+  [#668](https://github.com/JacoboSanchez/volley-overlay-control/pull/668),
+  [#670](https://github.com/JacoboSanchez/volley-overlay-control/pull/670)
+
 ## [7.7.2] - 2026-12-06
 
 ### Security
