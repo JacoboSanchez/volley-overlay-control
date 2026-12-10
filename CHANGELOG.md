@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.7.3] - 2026-12-10
+
 ### Dependencies
 
 - **Backend (runtime):** `fastapi` `0.165.0` → `0.165.2`, `sqlalchemy`
