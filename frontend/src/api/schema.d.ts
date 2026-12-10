@@ -2249,14 +2249,20 @@ export interface components {
         };
         /** Body_admin_upload_icon_api_v1_admin_icons_post */
         Body_admin_upload_icon_api_v1_admin_icons_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Name */
             name: string;
         };
         /** Body_upload_my_icon_api_v1_icons_mine_post */
         Body_upload_my_icon_api_v1_icons_mine_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Name */
             name: string;
