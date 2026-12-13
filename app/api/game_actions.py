@@ -357,6 +357,16 @@ class GameActions:
         # side-switch / match-point computation), so collapsing four
         # call sites into one is a measurable per-action win.
         state_response = _service(cls).get_state(session)
+        # Archive before the broadcast: the archive mints the ``match_id``
+        # the board's "View report" link needs, so running it afterwards
+        # shipped the *previous* match's id in the match-end state.
+        if not undo:
+            _service(cls)._archive_if_finished(
+                session,
+                was_finished_before,
+                team,
+                state_response,
+            )
         _service(cls)._save_and_broadcast(session, state_response)
 
         # Fire after persistence so consumers always see the post-state.
@@ -376,12 +386,6 @@ class GameActions:
                     },
                 )
             if session.game_manager.match_finished(session.sets_limit) and not was_finished_before:
-                _service(cls)._archive_if_finished(
-                    session,
-                    was_finished_before,
-                    team,
-                    state_response,
-                )
                 _service(cls)._fire(
                     session,
                     "match_end",
@@ -437,6 +441,14 @@ class GameActions:
             target_set=target_set_before_advance,
         )
         state_response = _service(cls).get_state(session)
+        # Archive before the broadcast — see ``add_point``.
+        if not undo:
+            _service(cls)._archive_if_finished(
+                session,
+                was_finished_before,
+                team,
+                state_response,
+            )
         _service(cls)._save_and_broadcast(session, state_response)
 
         if not undo:
@@ -450,12 +462,6 @@ class GameActions:
                 },
             )
             if session.game_manager.match_finished(session.sets_limit) and not was_finished_before:
-                _service(cls)._archive_if_finished(
-                    session,
-                    was_finished_before,
-                    team,
-                    state_response,
-                )
                 _service(cls)._fire(
                     session,
                     "match_end",
@@ -802,6 +808,9 @@ class GameActions:
         # post-match display and return to the pre-match idle state.
         session.match_started_at = None
         session.match_finished_at = None
+        # The cached report id belongs to the match being wiped; drop it so
+        # it can never be offered as the next match's report.
+        session.last_match_id = None
         # Reset wipes the match — start the audit log fresh too so the
         # archive boundaries align with operator intent. Counter goes
         # to zero alongside the log so ``can_undo`` is correct. Run

@@ -14,6 +14,16 @@ archive by hand.
 
 ## [Unreleased]
 
+### Fixed
+
+- **"View report" at match end opened the previous match's report.** The
+  match-end state was built and broadcast before the finished match was
+  archived, so the control board's report button linked to the previous
+  match (or did not appear at all for an overlay's first match) until the
+  page was reloaded. The match is now archived first, so the button links
+  to the match that just finished, and a reset clears the remembered
+  report id.
+
 ## [7.7.3] - 2026-12-10
 
 ### Dependencies
