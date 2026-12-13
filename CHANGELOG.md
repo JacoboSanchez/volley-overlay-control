@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.7.4] - 2026-12-13
+
 ### Fixed
 
 - **"View report" at match end opened the previous match's report.** The
