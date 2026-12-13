@@ -326,6 +326,59 @@ class TestArchiveTrigger:
         full = match_archive.load_match(matches[0]["match_id"])
         assert any(r["action"] == "add_point" for r in full["audit_log"])
 
+    @pytest.mark.parametrize("via_set", [True, False])
+    def test_match_end_state_links_to_the_match_just_finished(
+            self, mock_conf, api_backend, db_session, monkeypatch, via_set):
+        """Regression: the match-end state must carry *this* match's report id.
+
+        The state used to be built and broadcast before the archive row
+        existed, so ``last_match_id`` named the previous match (or nothing,
+        for an overlay's first match) and the board's "View report" button
+        opened the wrong report until the page was reloaded.
+        """
+        _uid, skey = _user_skey(db_session, f"arch-link-{int(via_set)}")
+        session = SessionManager.get_or_create(skey, mock_conf, api_backend)
+        broadcast_ids = []
+        real_broadcast = GameService._save_and_broadcast.__func__
+
+        def spy(cls, sess, state_response=None):
+            if state_response is not None and state_response.match_finished:
+                broadcast_ids.append(state_response.last_match_id)
+            return real_broadcast(cls, sess, state_response)
+
+        monkeypatch.setattr(GameService, "_save_and_broadcast", classmethod(spy))
+
+        def finish():
+            if via_set:
+                GameService.add_set(session, team=1)
+                GameService.add_set(session, team=1)
+                return GameService.add_set(session, team=1)
+            result = None
+            for _ in range(75):
+                result = GameService.add_point(session, team=1)
+            return result
+
+        first = finish()
+        first_id = first.state.last_match_id
+        # First match on the overlay: the link is there straight away.
+        assert first_id is not None
+        assert first_id == match_archive.latest_match_id(skey)
+        assert broadcast_ids[-1] == first_id
+
+        reset = GameService.reset(session)
+        assert reset.state.last_match_id is None
+        assert session.last_match_id is None
+
+        second = finish()
+        second_id = second.state.last_match_id
+        assert second_id is not None
+        assert second_id != first_id
+        assert second_id == match_archive.latest_match_id(skey)
+        assert broadcast_ids[-1] == second_id
+        # The archived snapshot never embeds a stale link to another match.
+        archived = match_archive.load_match(second_id)
+        assert archived["final_state"]["last_match_id"] is None
+
     def test_no_archive_when_match_in_progress(self, mock_conf, api_backend):
         session = SessionManager.get_or_create("arch-3", mock_conf, api_backend)
         GameService.add_set(session, team=1)

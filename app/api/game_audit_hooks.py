@@ -36,6 +36,11 @@ def archive_if_finished(
             from app.api.game_service import GameService
 
             state_response = GameService.get_state(session)
+        # ``state_response`` was built before this match had an archive row,
+        # so its ``last_match_id`` still names the previous match. Blank it
+        # for the snapshot and stamp the fresh id once the row exists, so
+        # the caller's broadcast / HTTP response link to *this* report.
+        state_response.last_match_id = None
         final_state = state_response.model_dump()
         customization = session.customization.get_model()
         match_id = match_archive.archive_match(
@@ -51,6 +56,7 @@ def archive_if_finished(
         # Remember it so the control board can link straight to the report
         # at match end without a separate lookup (see GameStateResponse).
         session.last_match_id = match_id
+        state_response.last_match_id = match_id
         session.persist_meta()
         return match_id
     except Exception as exc:
