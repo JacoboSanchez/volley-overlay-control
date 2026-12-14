@@ -1,8 +1,9 @@
 """HTML/SVG fragment builders for packaged match-report pages.
 
 Split out of :mod:`app.match_report`: formatting helpers, contrast-safe
-chart colours, and the renderers for the highlights grid, score charts,
-timeline and the matches-index table. Page templates live in
+chart colours, and the renderers for the key-moments cards and the
+timeline. The report's other sections live in
+:mod:`app.match_report.sections`. Page templates live in
 :mod:`app.match_report_template`.
 """
 
@@ -15,7 +16,6 @@ from typing import Any
 
 from app.api.schemas import is_safe_logo_url
 from app.match_report import cards as _cards
-from app.match_report import charts as _charts
 from app.match_report import color_utils as _color_utils
 from app.match_report.i18n import t as _t
 from app.match_report.stats import _is_score_action, _result_set, _running_score_pair
@@ -23,7 +23,7 @@ from app.match_report.stats import _is_score_action, _result_set, _running_score
 
 def __getattr__(name: str) -> Any:
     """Forward historical render-module helpers to their focused modules."""
-    for module in (_cards, _charts, _color_utils):
+    for module in (_cards, _color_utils):
         try:
             return getattr(module, name)
         except AttributeError:
@@ -254,6 +254,14 @@ def _format_relative_ts(ts: float | None, base_ts: float | None) -> str:
     return f"+{m}:{s:02d}"
 
 
+def _initials(name: str) -> str:
+    """Up to two initials for a team mark shown when it has no logo."""
+    words = [w for w in name.replace("-", " ").split() if w[:1].isalnum()]
+    if len(words) >= 2:
+        return (words[0][0] + words[1][0]).upper()
+    return (words[0][:2] if words else "?").upper()
+
+
 def _logo_url(customization: dict, team: int) -> str | None:
     """Return a sanitised logo URL for *team*, or ``None`` if missing.
 
@@ -274,16 +282,6 @@ def _logo_url(customization: dict, team: int) -> str | None:
     return None
 
 
-def _render_set_durations_row(durations: dict[int, float], set_count: int) -> str:
-    cells = []
-    for i in range(1, set_count + 1):
-        if i in durations:
-            cells.append(f"<td>{html.escape(_fmt_seconds(durations[i]))}</td>")
-        else:
-            cells.append("<td>—</td>")
-    return "".join(cells)
-
-
 def _render_timeline(
     audit: list[dict], locale: str, set_count: int,
     *, base_ts: float | None = None,
@@ -293,7 +291,7 @@ def _render_timeline(
     *audit* is expected to already be collapsed via
     ``_collapse_undos`` upstream — every consumer in the report
     pipeline shares the same collapsed slice so the timeline,
-    timeouts row, highlights and charts stay coherent.
+    set cards, key moments and lead chart stay coherent.
 
     *base_ts* is the explicit match-start anchor (Start-match
     button or first-point auto-arm). When supplied, relative

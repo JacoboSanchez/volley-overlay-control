@@ -1785,6 +1785,18 @@
       },
       "PhaseIn": {
         "properties": {
+          "decides_winner": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit to keep an existing phase's value; only one phase may set it",
+            "title": "Decides Winner"
+          },
           "id": {
             "anyOf": [
               {
@@ -1798,6 +1810,18 @@
             ],
             "description": "Existing phase to keep; omit to create one",
             "title": "Id"
+          },
+          "is_group": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit to keep an existing phase's value (false for a new one)",
+            "title": "Is Group"
           },
           "name": {
             "maxLength": 60,
@@ -1814,9 +1838,21 @@
       },
       "PhaseOut": {
         "properties": {
+          "decides_winner": {
+            "default": false,
+            "description": "This phase decides the tournament winner (at most one)",
+            "title": "Decides Winner",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_group": {
+            "default": false,
+            "description": "Group stage: the public page shows its standings",
+            "title": "Is Group",
+            "type": "boolean"
           },
           "name": {
             "title": "Name",
@@ -14790,26 +14826,6 @@
           },
           {
             "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "ended",
-              "title": "Sort",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "dir",
-            "required": false,
-            "schema": {
-              "default": "desc",
-              "title": "Dir",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "day",
             "required": false,
             "schema": {
@@ -14830,13 +14846,13 @@
           },
           {
             "in": "query",
-            "name": "page",
+            "name": "team",
             "required": false,
             "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Page",
-              "type": "integer"
+              "default": "",
+              "maxLength": 200,
+              "title": "Team",
+              "type": "string"
             }
           },
           {

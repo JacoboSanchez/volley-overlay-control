@@ -393,7 +393,14 @@ the HTTP dependency.
 
 #### Match report (`/match/{id}/report`)
 
-`app/match_report.py` server-renders a print-friendly per-match HTML page.
+`app/match_report/routes.py` server-renders a print-friendly per-match HTML
+page from the archived snapshot. `template.py` is the page shell and CSS
+(scheme-aware on screen, always the light palette in print; system fonts
+only, because the CSP rules out web fonts); `sections.py` renders the hero,
+lead-share strip, head-to-head table, match-long lead chart, set cards and
+point-type breakdown; `cards.py` the key-moments cards; `render.py` the
+action timeline. Sections that need a point-by-point log return `""` for a
+match archived without one, so the page never shows an empty block.
 The route is gated by `app/match_report/access.py`, which admits a reader if
 any of: the **owner's** session cookie is present; the URL carries a valid
 HMAC capability (`?exp=…&sig=…`, minted via
@@ -407,11 +414,16 @@ match; or `MATCH_REPORT_PUBLIC=true`. The old
 
 `app/tournaments_service.py` owns four tables (`app/db/models/tournament.py`):
 `tournaments` (owner, name, `share_token`), `tournament_matches` (membership,
-with an optional `phase_id`), `tournament_phases` (ordered, per tournament)
-and `tournament_auto_add` (overlay ids whose finished matches join). The owner
-API is `app/api/routes/tournaments.py`; the public page is
-`app/match_report/tournament.py`, which reuses the history page's helpers and
-CSS. `match_archive.archive_match` calls `auto_add_report` in a savepoint, so
+with an optional `phase_id`), `tournament_phases` (ordered, per tournament,
+with the `is_group` / `decides_winner` flags — the service allows at most one
+deciding phase) and `tournament_auto_add` (overlay ids whose finished matches
+join). The owner API is `app/api/routes/tournaments.py`; the public page is
+`app/match_report/tournament.py`. It loads every member match's summary
+columns in one query (`list_member_reports`, no audit logs) and computes the
+phase sections, the group-stage standings (teams matched by case-folded
+name; order: wins, set difference, points ratio) and the champion / leader
+card in Python. The same module gives a report its tournament context
+(`report_context`: phase name and sibling matches). `match_archive.archive_match` calls `auto_add_report` in a savepoint, so
 an auto-add failure can never lose the archived match. The service imports
 `match_archive` lazily because `app.api`'s package init imports the routes.
 The access model is in [AUTHENTICATION.md §7.2](AUTHENTICATION.md).

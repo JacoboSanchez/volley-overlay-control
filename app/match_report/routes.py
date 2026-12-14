@@ -39,9 +39,8 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
 from app.api import match_archive
-from app.match_report.access import check_read_access, tournament_for_token
+from app.match_report.access import check_read_access
 from app.match_report.cards import _render_highlights
-from app.match_report.charts import _render_charts
 from app.match_report.color_utils import (
     _CHART_FALLBACK_DARK,
     _CHART_SURFACE_DARK,
@@ -56,10 +55,20 @@ from app.match_report.render import (
     _fmt_ts,
     _fmt_ts_html,
     _render_logo,
-    _render_set_durations_row,
     _render_timeline,
     _team_color,
     _team_name,
+)
+from app.match_report.sections import (
+    ReportData,
+    render_head_to_head,
+    render_hero,
+    render_lead_share,
+    render_momentum_chart,
+    render_more_matches,
+    render_point_types,
+    render_set_cards,
+    set_flows,
 )
 from app.match_report.stats import (
     _collapse_undos,
@@ -67,10 +76,10 @@ from app.match_report.stats import (
     _initial_serve_from_pregame,
     _played_set_count,
     _safe_int,
-    _timeouts_per_set,
     _trim_pregame,
 )
 from app.match_report.template import REPORT_TEMPLATE as _REPORT_TEMPLATE
+from app.match_report.tournament import report_context, report_url
 
 
 def _is_supported_locale_tag(value: str | None) -> bool:
@@ -163,13 +172,10 @@ def match_report(
     # The "match" only exists from the first scored point onward — see
     # ``_first_scoring_index`` for the rationale. Every audit consumer
     # below operates on the trimmed slice so pre-game noise (resets,
-    # stray clicks) doesn't skew durations, charts, or relative times.
+    # stray clicks) doesn't skew durations, the chart, or relative times.
     # ``_collapse_undos`` then drops both halves of every undo pair so
-    # the report's reducers (timeouts row, highlights, charts, …) all
-    # see the same final-state narrative the timeline renders. Without
-    # this single collapse pass each reducer would have to re-derive
-    # the post-undo view, and at least one (``_timeouts_per_set``)
-    # was leaking undone forward-counts into the per-set row.
+    # every reducer (set flows, key moments, lead chart, …) sees the same
+    # final-state narrative the timeline renders.
     audit = _collapse_undos(_trim_pregame(raw_audit))
     # The serve/receive walk needs to know who served the *first*
     # rally, and that fact lives in the pregame slice the trim just
@@ -218,43 +224,7 @@ def match_report(
         fallbacks=_CHART_FALLBACK_DARK,
     )
 
-    set_headers = "".join(
-        f'<th>{html.escape(_t(locale, "setLabel", n=i))}</th>'
-        for i in range(1, played_sets + 1)
-    )
-
-    timeouts_by_set = _timeouts_per_set(audit)
-
-    def _set_winner(i: int) -> int | None:
-        """Which team took set *i*, from the archived per-set scores.
-
-        ``None`` for ties (in-progress / corrupt data) and missing
-        scores — those cells render without the winner emphasis.
-        """
-        s1 = _safe_int((team1.get("scores") or {}).get(f"set_{i}"))
-        s2 = _safe_int((team2.get("scores") or {}).get(f"set_{i}"))
-        if s1 is None or s2 is None or s1 == s2:
-            return None
-        return 1 if s1 > s2 else 2
-
-    def _team_set_cells(team_dict: dict, team_id: int) -> str:
-        cells = []
-        scores = team_dict.get("scores", {}) or {}
-        for i in range(1, played_sets + 1):
-            v = scores.get(f"set_{i}", "")
-            text = str(v) if v != "" else "—"
-            timeouts = timeouts_by_set.get(i, {}).get(team_id, 0)
-            if timeouts > 0:
-                text = f"{text} ({timeouts})"
-            td_open = (
-                '<td class="set-won">' if _set_winner(i) == team_id
-                else "<td>"
-            )
-            cells.append(f"{td_open}{html.escape(text)}</td>")
-        return "".join(cells)
-
     stats = _compute_stats(audit, initial_serve=initial_serve)
-    set_durations = stats.get("set_durations", {}) or {}
 
     effective_started_at = _effective_started_at(payload, audit)
     ended_at = payload.get("ended_at")
@@ -269,29 +239,32 @@ def match_report(
     else:
         effective_duration = payload.get("duration_s")
 
-    # Winner badge for the hero scoreboard. ``winning_team`` is
-    # archived at match end; snapshots without it (aborted matches,
-    # legacy rows) simply render no badge on either panel.
+    # ``winning_team`` is archived at match end; snapshots without it
+    # (aborted matches, legacy rows) render no winner emphasis at all.
     winning_team = payload.get("winning_team")
+    winner = winning_team if winning_team in (1, 2) else None
 
-    def _winner_badge(team_id: int) -> str:
-        if winning_team != team_id:
-            return ""
-        return (
-            '<div class="winner-badge">'
-            '<span aria-hidden="true">\U0001f3c6</span> '
-            f'{html.escape(_t(locale, "winnerBadge"))}</div>'
+    # Final per-set scores of the sets that saw points. They feed the hero
+    # chips, the set cards and the Open Graph description — what a chat-app
+    # unfurl should say about a match.
+    played_scores = tuple(
+        (
+            _safe_int((team1.get("scores") or {}).get(f"set_{i}"), 0),
+            _safe_int((team2.get("scores") or {}).get(f"set_{i}"), 0),
         )
-
-    # Open Graph description: the per-set scores plus the end date —
-    # what a chat-app unfurl should say about a match. Falls back to
-    # the bare match label when no set ever scored.
-    set_scores = ", ".join(
-        f"{(team1.get('scores') or {}).get(f'set_{i}') or 0}"
-        f"–{(team2.get('scores') or {}).get(f'set_{i}') or 0}"
         for i in range(1, played_sets + 1)
-        if (team1.get("scores") or {}).get(f"set_{i}")
-        or (team2.get("scores") or {}).get(f"set_{i}")
+    )
+    if not any(a or b for a, b in played_scores):
+        played_scores = ()
+    set_scores = ", ".join(f"{a}–{b}" for a, b in played_scores if a or b)
+
+    data = ReportData(
+        locale=locale,
+        names=(team1_name, team2_name),
+        sets_won=(_safe_int(team1_sets, 0), _safe_int(team2_sets, 0)),
+        set_scores=played_scores,
+        flows=set_flows(audit),
+        stats=stats,
     )
 
     # ``match_label`` and ``permalink`` are kept raw here — every
@@ -302,10 +275,11 @@ def match_report(
     match_label = f"{team1_name} {team1_sets} – {team2_sets} {team2_name}"
     # A reader who arrived from a tournament page keeps that context: the
     # copy-link button / CSV carry the share token (so the copied link
-    # works for the next reader too) and the toolbar links back to the
-    # tournament. ``tournament`` is ``None`` for a token that does not cover
-    # this match, so a stray ``?t=`` never renders a link.
-    tournament = tournament_for_token(match_id, t)
+    # works for the next reader too), the toolbar links back to the
+    # tournament and names the match's phase, and the page ends with a few
+    # more of its matches. ``tournament`` is ``None`` for a token that does
+    # not cover this match, so a stray ``?t=`` never renders a link.
+    tournament = report_context(match_id, t, locale)
     # The footer permalink is what ends up on paper / in a saved PDF, so it
     # stays the bare report URL: printing one report must not hand out the
     # token that opens the whole tournament. Only the interactive copy-link
@@ -313,13 +287,24 @@ def match_report(
     footer_permalink = f"/match/{match_id}/report"
     permalink = footer_permalink
     tournament_back = ""
+    more_matches = ""
     if tournament is not None:
-        share_token, tournament_name = tournament
-        permalink += "?" + urlencode({"t": share_token})
-        back_href = f"/tournament/{share_token}?" + urlencode({"lang": locale})
+        permalink += "?" + urlencode({"t": tournament.share_token})
+        back_href = f"/tournament/{tournament.share_token}?" + urlencode({"lang": locale})
         tournament_back = (
             f'<a class="toolbar-link" href="{html.escape(back_href, quote=True)}">'
-            f"\u2039 {html.escape(tournament_name)}</a>"
+            f"\u2039 {html.escape(tournament.name)}</a>"
+        )
+        if tournament.phase:
+            tournament_back += (
+                f'<span class="phase-chip">{html.escape(tournament.phase)}</span>'
+            )
+        more_matches = render_more_matches(
+            _t(locale, "moreMatches", name=tournament.name),
+            [
+                (report_url(tournament.share_token, locale, other_id), label, phase)
+                for other_id, label, phase in tournament.others
+            ],
         )
     og_description = (
         _t(locale, "ogDescription",
@@ -333,12 +318,65 @@ def match_report(
     csv_params = urlencode(
         [(k, v) for k, v in (
             ("exp", exp), ("sig", sig),
-            ("t", tournament[0] if tournament is not None else None),
+            ("t", tournament.share_token if tournament is not None else None),
         ) if v],
     )
     csv_href = f"/match/{match_id}/report.csv" + (
         f"?{csv_params}" if csv_params else ""
     )
+
+    # ``config`` values are operator-controlled — the string is escaped
+    # wherever it lands. ``Best of {sets_limit}`` is the *match rule* and
+    # stays at sets_limit even when fewer sets actually got played.
+    format_desc = _t(
+        locale, "formatDesc",
+        sets=sets_limit,
+        points=config.get("points_limit") or "—",
+        last=config.get("points_limit_last_set") or "—",
+    )
+    total_points = sum(a + b for a, b in played_scores)
+    # ``_fmt_ts_html`` wraps the UTC text in a ``data-utc-ts`` span so the
+    # template script can rewrite it into the viewer's local time; it is
+    # inserted unescaped by design.
+    ended_at_display = _fmt_ts_html(payload.get("ended_at"))
+    hero_meta = ended_at_display
+    if winner is not None:
+        hero_meta = (
+            f'<span class="status">{html.escape(_t(locale, "statusFinal"))}</span>'
+            f" &middot; {hero_meta}"
+        )
+    hero_foot = " · ".join(part for part in (
+        f"{_t(locale, 'duration')} {_fmt_seconds(effective_duration)}",
+        _t(locale, "totalPointsValue", n=total_points) if total_points else "",
+        format_desc,
+    ) if part)
+
+    moments = _render_highlights(
+        stats, locale, team1_name=team1_name, team2_name=team2_name,
+    )
+    sections_html = "".join((
+        render_lead_share(data),
+        render_head_to_head(data),
+        render_momentum_chart(data),
+        render_set_cards(data),
+        render_point_types(data),
+        (
+            f'<section class="block"><h2>{html.escape(_t(locale, "keyMoments"))}</h2>'
+            f'<div class="highlights">{moments}</div></section>'
+            if moments else ""
+        ),
+        more_matches,
+    ))
+
+    # A match archived without a point-by-point log has no timeline to show.
+    timeline_section = (
+        '<section class="block" id="report-timeline-section">'
+        f'<h2>{html.escape(_t(locale, "timeline"))}</h2>'
+        f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}</p>'
+        '<div class="timeline">'
+        + _render_timeline(audit, locale, played_sets, base_ts=effective_started_at)
+        + "</div></section>"
+    ) if audit else ""
 
     rendered = _REPORT_TEMPLATE.format(
         # ``locale`` derives from the ``?lang=`` param / ``Accept-Language``
@@ -351,75 +389,34 @@ def match_report(
         og_description=html.escape(og_description, quote=True),
         match_label=html.escape(match_label),
         match_id=html.escape(payload.get("match_id", match_id)),
-        team1_name=html.escape(team1_name),
-        team2_name=html.escape(team2_name),
-        team1_logo=_render_logo(customization, 1),
-        team2_logo=_render_logo(customization, 2),
-        team1_sets=team1_sets,
-        team2_sets=team2_sets,
-        team1_badge=_winner_badge(1),
-        team2_badge=_winner_badge(2),
+        # Strict-hex values (``_team_color`` / the contrast machinery),
+        # inserted raw into CSS custom properties.
         team1_color=t1_color,
-        team1_fg=t1_fg,
         team2_color=t2_color,
-        team2_fg=t2_fg,
-        # Chart palette vars — strict-hex values from the contrast
-        # machinery, inserted raw like the brand colours above.
         team1_chart=t1_chart,
         team2_chart=t2_chart,
         team1_chart_dark=t1_chart_dark,
         team2_chart_dark=t2_chart_dark,
-        set_count=played_sets,
-        set_headers=set_headers,
-        team1_set_cells=_team_set_cells(team1, 1),
-        team2_set_cells=_team_set_cells(team2, 2),
-        set_duration_cells=_render_set_durations_row(set_durations, played_sets),
-        # ``config`` values are operator-controlled — escape the
-        # interpolated string defensively even though the formatter
-        # only sees ints in the happy path. ``Best of {sets_limit}`` is
-        # the *match rule* and stays at sets_limit even when fewer
-        # sets actually got played.
-        format_desc=html.escape(_t(
-            locale, "formatDesc",
-            sets=sets_limit,
-            points=config.get("points_limit") or "—",
-            last=config.get("points_limit_last_set") or "—",
-        )),
-        # ``_fmt_ts_html`` wraps the UTC text in a ``data-utc-ts`` span
-        # so the template script can rewrite it into the viewer's
-        # local time; the kwargs are inserted unescaped by design.
+        hero_html=render_hero(
+            data,
+            logos=(_render_logo(customization, 1), _render_logo(customization, 2)),
+            winner=winner, meta_html=hero_meta, foot=hero_foot,
+        ),
+        sections_html=sections_html,
+        format_desc=html.escape(format_desc),
         started_at_display=_fmt_ts_html(effective_started_at),
-        ended_at_display=_fmt_ts_html(payload.get("ended_at")),
-        duration_display=_fmt_seconds(effective_duration),
+        ended_at_display=ended_at_display,
+        duration_display=html.escape(_fmt_seconds(effective_duration)),
         audit_count=len(audit),
-        highlights_html=_render_highlights(
-            stats, locale,
-            team1_name=team1_name, team2_name=team2_name,
-        ),
-        charts_html=_render_charts(
-            audit, played_sets, locale,
-            t1_name=team1_name, t2_name=team2_name,
-            t1_color=t1_chart, t2_color=t2_chart,
-        ),
-        timeline_html=_render_timeline(
-            audit, locale, played_sets, base_ts=effective_started_at,
-        ),
+        timeline_section=timeline_section,
         # i18n labels
-        duration_label=html.escape(_t(locale, "duration")),
-        versus=html.escape(_t(locale, "versus")),
-        h_team=html.escape(_t(locale, "team")),
-        h_set_byset=html.escape(_t(locale, "setByset")),
-        h_set_durations=html.escape(_t(locale, "setDurations")),
-        h_highlights=html.escape(_t(locale, "highlights")),
-        h_score_evolution=html.escape(_t(locale, "scoreEvolution")),
         h_match_facts=html.escape(_t(locale, "matchFacts")),
         h_match_id=html.escape(_t(locale, "matchId")),
         h_format=html.escape(_t(locale, "format")),
         h_started=html.escape(_t(locale, "started")),
         h_ended=html.escape(_t(locale, "ended")),
+        h_duration=html.escape(_t(locale, "duration")),
         h_audit_entries=html.escape(_t(locale, "auditEntries")),
-        h_timeline=html.escape(_t(locale, "timeline")),
-        timeline_hint=html.escape(_t(locale, "timelineHint")),
         footer_text=html.escape(_t(locale, "footer")),
         permalink_label=html.escape(_t(locale, "permalinkLabel")),
         permalink_display=html.escape(footer_permalink),
@@ -430,9 +427,10 @@ def match_report(
         # consistently regardless of locale.
         generated_at_display=_fmt_ts_html(time.time()),
         btn_print=html.escape(_t(locale, "print")),
+        # No timeline, no "include it in the printout?" question.
         btn_print_include_prompt=html.escape(
             _t(locale, "printIncludeLogPrompt"), quote=True,
-        ),
+        ) if timeline_section else "",
         btn_copy=html.escape(_t(locale, "copyLink")),
         btn_copy_ok=html.escape(_t(locale, "copyLinkOk")),
         btn_csv=html.escape(_t(locale, "downloadCsv")),

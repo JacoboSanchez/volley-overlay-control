@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import delete as sa_delete
@@ -248,18 +249,22 @@ def _summaries_stmt(tournament_id: int) -> Any:
     )
 
 
-def list_match_summaries(
-    db: Session,
-    tournament_id: int,
-    *,
-    ended_from: float | None = None,
-    ended_to: float | None = None,
-    phase_id: int | None = None,
-    sort: str = "ended",
-    direction: str = "desc",
-    limit: int | None = None,
-    offset: int = 0,
-) -> list[dict[str, Any]]:
+def list_member_reports(
+    db: Session, tournament_id: int,
+) -> list[tuple[MatchReport, int | None]]:
+    """Member matches with their phase id, newest first.
+
+    The reports carry only the summary columns (no audit log), so the public
+    page can aggregate a whole tournament — capped at
+    ``MAX_MATCHES_PER_TOURNAMENT`` rows — without loading match transcripts.
+    """
+    stmt = _summaries_stmt(tournament_id).order_by(
+        func.coalesce(MatchReport.ended_at, 0.0).desc(), MatchReport.id.desc(),
+    )
+    return [(report, pid) for report, pid in db.execute(stmt).all()]
+
+
+def list_match_summaries(db: Session, tournament_id: int) -> list[dict[str, Any]]:
     """Member matches as ``match_archive`` summaries (``oid`` is the skey).
 
     Each summary also carries the match's ``phase_id`` in this tournament
@@ -267,59 +272,10 @@ def list_match_summaries(
     """
     from app.api import match_archive
 
-    stmt = match_archive._summary_filters(
-        _summaries_stmt(tournament_id), ended_from=ended_from, ended_to=ended_to,
-    )
-    if phase_id is not None:
-        stmt = stmt.where(TournamentMatch.phase_id == phase_id)
-    order_col = MatchReport.duration_s if sort == "duration" else MatchReport.ended_at
-    order_value = func.coalesce(order_col, 0.0)
-    if direction == "asc":
-        stmt = stmt.order_by(order_value.asc(), MatchReport.id.asc())
-    else:
-        stmt = stmt.order_by(order_value.desc(), MatchReport.id.desc())
-    if offset:
-        stmt = stmt.offset(offset)
-    if limit is not None:
-        stmt = stmt.limit(limit)
     return [
         {**match_archive._summary(report), "phase_id": pid}
-        for report, pid in db.execute(stmt).all()
+        for report, pid in list_member_reports(db, tournament_id)
     ]
-
-
-def count_match_summaries(
-    db: Session,
-    tournament_id: int,
-    *,
-    ended_from: float | None = None,
-    ended_to: float | None = None,
-    phase_id: int | None = None,
-) -> int:
-    from app.api import match_archive
-
-    stmt = match_archive._summary_filters(
-        select(func.count()).select_from(MatchReport)
-        .join(TournamentMatch, TournamentMatch.match_report_id == MatchReport.id)
-        .where(TournamentMatch.tournament_id == tournament_id),
-        ended_from=ended_from, ended_to=ended_to,
-    )
-    if phase_id is not None:
-        stmt = stmt.where(TournamentMatch.phase_id == phase_id)
-    return int(db.execute(stmt).scalar_one())
-
-
-def list_match_times(db: Session, tournament_id: int) -> list[float]:
-    """Non-null end timestamps of the member matches (for the day filter)."""
-    rows = db.execute(
-        select(MatchReport.ended_at)
-        .join(TournamentMatch, TournamentMatch.match_report_id == MatchReport.id)
-        .where(
-            TournamentMatch.tournament_id == tournament_id,
-            MatchReport.ended_at.is_not(None),
-        )
-    ).scalars().all()
-    return [float(ts) for ts in rows if ts is not None]
 
 
 def tournaments_for_matches(
@@ -382,24 +338,40 @@ def phases_by_tournament(
     return out
 
 
+@dataclass(frozen=True)
+class PhaseSpec:
+    """One entry of a tournament's phase list as a caller submits it.
+
+    ``is_group`` / ``decides_winner`` left as ``None`` keep an existing
+    phase's current value (and mean ``False`` for a new one), so a client
+    that only renames or reorders never clears them by accident.
+    """
+
+    id: int | None
+    name: str
+    is_group: bool | None = None
+    decides_winner: bool | None = None
+
+
 def set_phases(
     db: Session,
     user_id: int,
     tournament_id: int,
-    phases: list[tuple[int | None, str]],
+    phases: list[PhaseSpec],
 ) -> Tournament:
     """Replace the tournament's ordered phase list.
 
-    Each entry is ``(id, name)``: an existing ``id`` keeps that phase (and its
-    matches) while renaming / reordering it; ``None`` creates a phase. Phases
-    left out are deleted — their matches stay in the tournament, unassigned.
+    An entry with an existing ``id`` keeps that phase (and its matches) while
+    renaming / reordering / re-flagging it; ``id=None`` creates a phase.
+    Phases left out are deleted — their matches stay in the tournament,
+    unassigned. At most one phase may decide the winner.
     """
     tournament = _owned(db, user_id, tournament_id)
     if len(phases) > MAX_PHASES_PER_TOURNAMENT:
         raise TournamentLimitError(
             f"A tournament can have at most {MAX_PHASES_PER_TOURNAMENT} phases."
         )
-    cleaned = [(pid, _clean_phase_name(name)) for pid, name in phases]
+    cleaned = [(spec.id, _clean_phase_name(spec.name)) for spec in phases]
     folded = [name.casefold() for _, name in cleaned]
     if len(set(folded)) != len(folded):
         raise TournamentError("Phase names must be unique within a tournament.")
@@ -417,14 +389,34 @@ def set_phases(
     for kept_id in kept_ids:
         existing[kept_id].name = f"~{secrets.token_hex(16)}"
     db.flush()
-    for position, (phase_id, name) in enumerate(cleaned):
+    def _flag(spec_value: bool | None, phase_id: int | None, attr: str) -> bool:
+        if spec_value is not None:
+            return spec_value
+        return bool(getattr(existing[phase_id], attr)) if phase_id is not None else False
+
+    flags = [
+        (
+            _flag(spec.is_group, spec.id, "is_group"),
+            _flag(spec.decides_winner, spec.id, "decides_winner"),
+        )
+        for spec in phases
+    ]
+    if sum(1 for _, decides in flags if decides) > 1:
+        raise TournamentError("Only one phase can decide the winner.")
+    for position, ((phase_id, name), (is_group, decides)) in enumerate(
+        zip(cleaned, flags, strict=True),
+    ):
         if phase_id is None:
             db.add(TournamentPhase(
                 tournament_id=tournament.id, name=name, position=position,
+                is_group=is_group, decides_winner=decides,
             ))
         else:
-            existing[phase_id].name = name
-            existing[phase_id].position = position
+            row = existing[phase_id]
+            row.name = name
+            row.position = position
+            row.is_group = is_group
+            row.decides_winner = decides
     db.flush()
     return tournament
 

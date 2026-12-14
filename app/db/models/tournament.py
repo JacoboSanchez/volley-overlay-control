@@ -19,8 +19,9 @@ tournament automatically. It stores the bare ``oid`` string, like
 
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.expression import false
 
 from app.db.base import Base, TimestampMixin
 
@@ -51,6 +52,16 @@ class TournamentPhase(Base):
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     # Display order within the tournament (0-based, dense after every save).
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # A group-stage phase gets a standings table on the public page.
+    is_group: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False,
+    )
+    # At most one phase per tournament decides its winner (enforced by the
+    # service): the winner of its match, or the standings leader when the
+    # phase is also a group stage.
+    decides_winner: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False,
+    )
 
 
 class TournamentMatch(Base):

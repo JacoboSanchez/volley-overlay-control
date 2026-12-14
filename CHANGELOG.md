@@ -25,8 +25,17 @@ archive by hand.
   not reveal an overlay's output token. **Regenerate link** revokes the old
   link; deleting a tournament keeps its reports.
 - **Tournament phases.** A tournament can define ordered phases (Group
-  stage, Semi-final, Final, …) and file each match under one. The shared
-  page gains a phase filter next to the day filter, and a Phase column.
+  stage, Semi-final, Final, …) and file each match under one. Two per-phase
+  options shape the shared page: **Group stage** (any number of phases)
+  shows a standings table for that phase, and **Decides the winner** (at
+  most one phase) names the tournament's **Champion** — the winner of that
+  phase's match — or, when that phase is also a group stage, the standings
+  **Leader**.
+- **Shared tournament page.** Matches are grouped by phase, latest phase
+  first, as cards with the per-set scores. The header shows the dates and
+  the number of teams, matches and sets played; visitors can filter by
+  phase, day and team. Group stages get a standings table (played, won,
+  lost, sets, points, points ratio), where teams are matched by name.
 - **Auto-add.** A tournament can follow scoreboards so every match that
   finishes on them joins it automatically.
 - New owner API under `/api/v1/tournaments`; `GET /api/v1/matches` summaries
@@ -36,8 +45,26 @@ archive by hand.
 
 ### Changed
 
-- Database migration `0008_tournaments` adds four tables; it runs
-  automatically on startup.
+- **Redesigned match report.** `/match/{id}/report` now opens with the
+  result at a glance (teams, sets, per-set scores, duration, total points)
+  and adds: who led the scoreboard (share of rallies each team was ahead),
+  a head-to-head table (total points, points on serve, reception
+  efficiency, best run, biggest lead, timeouts), one lead chart for the
+  whole match with set dividers and timeout marks, a card per set with a
+  rally-by-rally point strip, and — when points were tagged — how each team
+  won its points. It replaces the set-by-set table, the per-set score
+  charts and the serve/receive and point-type highlight cards; the
+  remaining highlights are now **Key moments**. A match archived without a
+  point-by-point log shows only the result and a reduced head-to-head, and
+  no empty sections. Reports opened from a tournament also show the match's
+  phase and links to other matches of that tournament. Signed links, CSV
+  export, the action timeline, printing on a light palette and the six
+  languages work as before.
+- The report and the shared tournament page follow the reader's light or
+  dark colour scheme and share one look.
+- Database migrations `0008_tournaments` (four tables) and
+  `0009_tournament_phase_kinds` (two phase columns) run automatically on
+  startup.
 
 ## [7.7.4] - 2026-12-13
 

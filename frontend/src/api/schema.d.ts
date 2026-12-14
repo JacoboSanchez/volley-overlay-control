@@ -2804,17 +2804,39 @@ export interface components {
         /** PhaseIn */
         PhaseIn: {
             /**
+             * Decides Winner
+             * @description Omit to keep an existing phase's value; only one phase may set it
+             */
+            decides_winner?: boolean | null;
+            /**
              * Id
              * @description Existing phase to keep; omit to create one
              */
             id?: number | null;
+            /**
+             * Is Group
+             * @description Omit to keep an existing phase's value (false for a new one)
+             */
+            is_group?: boolean | null;
             /** Name */
             name: string;
         };
         /** PhaseOut */
         PhaseOut: {
+            /**
+             * Decides Winner
+             * @description This phase decides the tournament winner (at most one)
+             * @default false
+             */
+            decides_winner: boolean;
             /** Id */
             id: number;
+            /**
+             * Is Group
+             * @description Group stage: the public page shows its standings
+             * @default false
+             */
+            is_group: boolean;
             /** Name */
             name: string;
         };
@@ -8157,11 +8179,9 @@ export interface operations {
     tournament_page_tournament__share_token__get: {
         parameters: {
             query?: {
-                sort?: string;
-                dir?: string;
                 day?: string;
                 phase?: string;
-                page?: number;
+                team?: string;
                 lang?: string | null;
             };
             header?: {

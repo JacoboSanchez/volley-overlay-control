@@ -686,11 +686,15 @@ archived matches with one permanent public link.
 | `POST` | `/api/v1/tournaments/{id}/regenerate-token` | — | `Tournament` (new `share_url`) |
 
 `Tournament` is `{id, name, share_token, share_url, match_count,
-auto_add_oids, phases: [{id, name}], created_at}`; `TournamentDetail` adds
+auto_add_oids, phases: [{id, name, is_group, decides_winner}], created_at}`; `TournamentDetail` adds
 `matches` — the same summaries as `GET /api/v1/matches`, each with its
 `phase_id`. `PATCH`'s `phases` is the **complete ordered list**: an entry with
 an `id` keeps (and may rename / reorder) that phase, one without creates it,
-and a phase left out is deleted (its matches stay, unassigned). Match ids that
+and a phase left out is deleted (its matches stay, unassigned). Each entry
+may carry `is_group` (the shared page shows standings for it) and
+`decides_winner` (its winner — or standings leader, for a group stage — is
+named on the shared page); omitting a flag keeps the phase's current value,
+and more than one `decides_winner: true` is a `400`. Match ids that
 are unknown or belong to another account are skipped, not rejected.
 `GET /api/v1/matches` summaries carry `tournaments: [{id, name}]`.
 

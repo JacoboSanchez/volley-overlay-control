@@ -1,4 +1,12 @@
-"""HTML shell for the packaged print-friendly match report page."""
+"""HTML shell for the packaged print-friendly match report page.
+
+The page follows the reader's colour scheme on screen and always prints on
+the light palette. Section fragments come from
+:mod:`app.match_report.sections`; they carry ``t1`` / ``t2`` classes that
+the rules below paint from the scheme-aware ``--t1-chart`` /
+``--t2-chart`` variables. Fonts are system stacks only: the app's CSP
+(``font-src 'self' data:``) rules out web fonts.
+"""
 
 REPORT_TEMPLATE = """<!doctype html>
 <html lang="{locale}">
@@ -14,228 +22,267 @@ REPORT_TEMPLATE = """<!doctype html>
 <style>
   :root {{
     color-scheme: light dark;
-    --bg: #ffffff;
-    --fg: #1a1a1a;
-    --muted: #666;
-    --border: #d0d0d0;
-    --surface: #fafafa;
+    --bg: #f5f6f8;
+    --fg: #161a22;
+    --muted: #5b6474;
+    --border: #d5dae3;
+    --surface: #ffffff;
+    --surface2: #eceff4;
     --btn-bg: #ffffff;
-    --chart-grid: #e0e0e0;
-    --chart-axis: #999999;
+    --link: #1d4ed8;
+    --chart-grid: #d5dae3;
+    --chart-axis: #5b6474;
+    /* Brand colours: only ever a ring around a team mark. */
     --t1: {team1_color};
-    --t1-fg: {team1_fg};
     --t2: {team2_color};
-    --t2-fg: {team2_fg};
-    /* Scheme-aware chart palette. The SVG fragments carry the light
-       values as presentation attributes (the no-CSS fallback); these
-       vars win via the class rules below, and the dark block simply
-       re-points them at the dark-surface-safe pair. */
+    /* Contrast-checked team colours for everything that must be read
+       against the page: bars, chart, emphasis. The dark block re-points
+       them at the dark-surface-safe pair. */
     --t1-chart: {team1_chart};
     --t2-chart: {team2_chart};
+    --pt-kill: #2f6fe0;
+    --pt-ace: #c97a10;
+    --pt-block: #1f8f68;
+    --pt-opp_error: #8a55d8;
   }}
   /* Scoped to screen so print keeps the light palette regardless of
      the OS theme — the report is a paper artefact when printed. */
   @media screen and (prefers-color-scheme: dark) {{
     :root {{
-      --bg: #121212;
-      --fg: #e8e8e8;
-      --muted: #9aa0a6;
-      --border: #3a3a3a;
-      --surface: #1e1e1e;
-      --btn-bg: #1e1e1e;
-      --chart-grid: #3a3a3a;
-      --chart-axis: #9aa0a6;
+      --bg: #0d1016;
+      --fg: #eef1f6;
+      --muted: #a3adc2;
+      --border: #2a3142;
+      --surface: #151a23;
+      --surface2: #1c2230;
+      --btn-bg: #151a23;
+      --link: #a8c8ff;
+      --chart-grid: #2a3142;
+      --chart-axis: #a3adc2;
       --t1-chart: {team1_chart_dark};
       --t2-chart: {team2_chart_dark};
+      --pt-kill: #6aa2ff;
+      --pt-ace: #f2a33a;
+      --pt-block: #4cc79b;
+      --pt-opp_error: #b99af5;
     }}
   }}
   * {{ box-sizing: border-box; }}
   body {{
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     color: var(--fg);
     background: var(--bg);
-    margin: 0;
-    padding: 24px;
-    max-width: 960px;
-    margin-left: auto;
-    margin-right: auto;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+    max-width: 1040px;
     line-height: 1.5;
+    font-size: 15px;
   }}
-  header h1 {{ margin: 0 0 4px; font-size: 24px; }}
-  header .meta {{ color: var(--muted); font-size: 14px; }}
-  .toolbar {{
-    display: flex;
-    gap: 8px;
-    margin: 12px 0 0;
-    flex-wrap: wrap;
+  a {{ color: var(--link); }}
+  .sr-only {{
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
   }}
+  .dim {{ color: var(--muted); font-weight: 400; }}
+  .card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }}
+  .pad {{ padding: 16px; }}
+  h2 {{
+    margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted);
+  }}
+  h3 {{ margin: 0; font-size: 15px; font-weight: 600; }}
+  .block {{ display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }}
+  .hint {{ margin: -6px 0 0; font-size: 13px; color: var(--muted); }}
+  .notice {{ margin: 0; font-size: 14px; color: var(--muted); }}
+  .toolbar {{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 16px; }}
+  .toolbar .spacer {{ flex: 1 1 auto; }}
   .toolbar button,
   .toolbar .toolbar-link {{
     cursor: pointer;
     font: inherit;
-    padding: 6px 12px;
+    font-size: 14px;
+    min-height: 40px;
+    padding: 0 14px;
     border: 1px solid var(--border);
     background: var(--btn-bg);
-    border-radius: 4px;
-    transition: background 0.1s ease;
-  }}
-  .toolbar .toolbar-link {{
-    display: inline-block;
-    color: inherit;
+    color: var(--fg);
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
     text-decoration: none;
   }}
   .toolbar button:hover,
-  .toolbar .toolbar-link:hover {{ background: var(--surface); }}
+  .toolbar .toolbar-link:hover {{ background: var(--surface2); }}
   .toolbar button:disabled {{ opacity: 0.6; cursor: default; }}
-  .scoreboard {{
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    /* Default (stretch) row alignment on purpose: both team panels fill
-       the same row height, so the winner badge can't make one panel
-       taller than the other. The panels centre their own content. */
-    gap: 16px;
-    margin: 24px 0;
-    padding: 16px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
+  .toolbar .phase-chip {{
+    display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px;
+    border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 13px;
   }}
-  .team {{
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 12px;
-    border-radius: 6px;
+  /* ---- hero ---- */
+  .hero {{ padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }}
+  .hero-meta, .hero-foot {{ text-align: center; font-size: 13px; color: var(--muted); }}
+  .hero-meta .status {{
+    font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg);
   }}
-  .team.t1 {{ background: var(--t1); color: var(--t1-fg); }}
-  .team.t2 {{ background: var(--t2); color: var(--t2-fg); }}
-  .team .logo {{
-    max-height: 44px;
-    max-width: 80px;
-    object-fit: contain;
-    margin: 0 auto 6px;
-    display: block;
-    background: rgba(255, 255, 255, 0.15);
-    border-radius: 4px;
+  .hero-grid {{
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start; gap: 12px;
   }}
-  .team .name {{ font-weight: 600; font-size: 18px; }}
-  .team .sets {{ font-size: 56px; line-height: 1; font-weight: 700; }}
-  /* currentColor keeps the pill readable on any brand panel colour
-     and survives monochrome print without a background dependency. */
+  .hteam {{
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    text-align: center; min-width: 0; color: var(--muted);
+  }}
+  .hteam.won {{ color: var(--fg); }}
+  .hteam .name {{ font-size: clamp(17px, 3.4vw, 26px); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }}
+  .mark {{
+    width: clamp(56px, 12vw, 88px); height: clamp(56px, 12vw, 88px); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    background: var(--surface2); color: var(--fg); border: 3px solid;
+    box-shadow: 0 0 0 1px var(--border);
+    font-size: clamp(20px, 4.4vw, 32px); font-weight: 800;
+  }}
+  .mark.t1 {{ border-color: var(--t1); }}
+  .mark.t2 {{ border-color: var(--t2); }}
+  .mark .logo {{ width: 100%; height: 100%; object-fit: contain; }}
+  /* currentColor keeps the pill readable in both schemes and survives
+     monochrome print without a background dependency. */
   .winner-badge {{
-    display: inline-block;
-    margin-top: 6px;
-    padding: 2px 10px;
-    border: 1px solid currentColor;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 700;
+    display: inline-block; padding: 2px 10px; border: 1px solid currentColor;
+    border-radius: 999px; font-size: 12px; font-weight: 700;
   }}
-  td.set-won {{ font-weight: 700; }}
-  /* align-self restores the vertical centring the row-level ``align-items:
-     center`` used to give (dropped so the team panels stretch evenly). */
-  .vs {{ align-self: center; font-size: 24px; font-weight: 600; color: var(--muted); }}
-  table {{
-    width: 100%;
-    border-collapse: collapse;
-    margin: 16px 0;
+  .hscore {{
+    align-self: center;
+    display: flex; align-items: baseline; gap: clamp(6px, 2vw, 16px);
+    font-size: clamp(56px, 15vw, 112px); font-weight: 800; line-height: .9;
+    font-variant-numeric: tabular-nums; color: var(--muted);
   }}
-  th, td {{
-    text-align: center;
-    padding: 8px;
-    border-bottom: 1px solid var(--border);
+  .hscore .won {{ color: var(--fg); }}
+  .hscore .dash {{ font-size: .5em; font-weight: 600; }}
+  .set-chips {{
+    list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap;
+    justify-content: center; gap: 8px;
   }}
-  th:first-child, td:first-child {{ text-align: left; }}
-  h2 {{ font-size: 18px; margin: 24px 0 8px; }}
-  h3 {{ font-size: 15px; margin: 14px 0 6px; color: var(--muted); }}
-  .highlights {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 12px;
-    margin: 12px 0;
+  .set-chips li {{
+    min-width: 76px; padding: 6px 12px; border-radius: 10px; background: var(--surface2);
+    border-top: 3px solid var(--border); text-align: center;
+    font-variant-numeric: tabular-nums; color: var(--muted);
   }}
-  .highlight {{
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 12px;
-    background: var(--surface);
+  .set-chips li.w1 {{ border-top-color: var(--t1-chart); }}
+  .set-chips li.w2 {{ border-top-color: var(--t2-chart); }}
+  .set-chips .lbl {{ display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }}
+  .set-chips .sc {{ font-size: 18px; font-weight: 600; }}
+  .set-chips .set-won {{ color: var(--fg); font-weight: 800; }}
+  /* ---- shared bits ---- */
+  .dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }}
+  .t1.dot, .seg.t1, .fill.t1 {{ background: var(--t1-chart); }}
+  .t2.dot, .seg.t2, .fill.t2 {{ background: var(--t2-chart); }}
+  .dot.tied, .seg.tied {{ background: var(--muted); opacity: .45; }}
+  .lead-bar, .pt-bar {{ display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }}
+  .seg {{ flex: 0 0 0; min-width: 2px; }}
+  .lead-legend, .legend {{ display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 14px; color: var(--muted); }}
+  .lead-item {{ display: inline-flex; align-items: center; }}
+  .lead-item b {{ margin-left: 6px; color: var(--fg); }}
+  /* ---- head to head ---- */
+  .h2h {{ width: 100%; border-collapse: collapse; table-layout: fixed; }}
+  .h2h th, .h2h td {{ padding: 10px 12px; border-bottom: 1px solid var(--border); }}
+  .h2h tbody tr:last-child th, .h2h tbody tr:last-child td {{ border-bottom: 0; }}
+  .h2h thead th {{ font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }}
+  .h2h thead th:nth-child(2) {{ width: 30%; }}
+  .h2h th.t1, .h2h td.t1 {{ text-align: right; }}
+  .h2h th.t2, .h2h td.t2 {{ text-align: left; }}
+  .h2h tbody th {{ text-align: center; font-size: 13px; font-weight: 500; color: var(--muted); }}
+  .h2h-val .num {{ font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }}
+  .h2h-val.lead .num {{ font-weight: 800; color: var(--fg); }}
+  .track {{ display: flex; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--surface2); }}
+  .h2h-val.t1 .track {{ justify-content: flex-end; }}
+  .fill {{ display: block; height: 100%; border-radius: 3px; opacity: .45; }}
+  .lead .fill {{ opacity: 1; }}
+  .fill.neutral {{ background: var(--muted); opacity: .5; }}
+  /* ---- lead chart ---- */
+  .chart-card {{ break-inside: avoid; }}
+  .chart-card .legend {{ margin: 0 0 8px; }}
+  .chart-scroll {{ overflow-x: auto; }}
+  .momentum-chart {{ display: block; width: 100%; min-width: 560px; height: auto; }}
+  .momentum-chart .chart-zero {{ stroke: var(--chart-axis); stroke-width: 1; }}
+  .momentum-chart .chart-grid {{ stroke: var(--chart-grid); stroke-width: 1; stroke-dasharray: 2 4; }}
+  .momentum-chart .chart-divider {{ stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 5 4; opacity: .7; }}
+  .momentum-chart .chart-axis, .momentum-chart .chart-set {{ fill: var(--chart-axis); font-size: 12px; }}
+  .momentum-chart .chart-set {{ font-weight: 600; }}
+  .momentum-chart .chart-area {{ stroke: none; opacity: .22; }}
+  .momentum-chart .chart-area.t1, .momentum-chart .chart-end.t1 {{ fill: var(--t1-chart); }}
+  .momentum-chart .chart-area.t2, .momentum-chart .chart-end.t2 {{ fill: var(--t2-chart); }}
+  .momentum-chart .chart-line {{ fill: none; stroke-width: 2; stroke-linejoin: round; }}
+  .momentum-chart .chart-line.t1 {{ stroke: var(--t1-chart); }}
+  .momentum-chart .chart-line.t2 {{ stroke: var(--t2-chart); }}
+  .momentum-chart .chart-end {{ stroke: var(--surface); stroke-width: 2; }}
+  .momentum-chart .chart-end.tied {{ fill: var(--chart-axis); }}
+  .momentum-chart .set-chart-timeout {{ stroke-width: 1; stroke-dasharray: 3 3; opacity: .8; }}
+  .momentum-chart .set-chart-timeout[data-team="1"] {{ stroke: var(--t1-chart); }}
+  .momentum-chart .set-chart-timeout[data-team="2"] {{ stroke: var(--t2-chart); }}
+  .momentum-chart .set-chart-timeout-glyph {{ font-size: 11px; font-weight: 700; }}
+  .momentum-chart .set-chart-timeout-glyph[data-team="1"] {{ fill: var(--t1-chart); }}
+  .momentum-chart .set-chart-timeout-glyph[data-team="2"] {{ fill: var(--t2-chart); }}
+  .legend .tm {{ margin-right: 6px; font-size: 11px; font-weight: 700; color: var(--fg); }}
+  /* ---- set by set ---- */
+  .set-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }}
+  .set-card {{ display: flex; flex-direction: column; gap: 12px; break-inside: avoid; }}
+  .set-head {{ display: flex; align-items: baseline; gap: 12px; }}
+  .set-head h3 {{ font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }}
+  .set-score {{ font-size: 26px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--muted); }}
+  .set-score .won {{ color: var(--fg); font-weight: 800; }}
+  .set-score .dash {{ margin: 0 3px; }}
+  .set-time {{ margin-left: auto; font-size: 13px; color: var(--muted); }}
+  .point-strip {{ display: block; width: 100%; height: 22px; }}
+  .point-strip .t1 {{ fill: var(--t1-chart); }}
+  .point-strip .t2 {{ fill: var(--t2-chart); }}
+  .set-facts {{ display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; }}
+  .set-facts div {{ display: flex; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface2); font-size: 13px; }}
+  .set-facts dt {{ color: var(--muted); }}
+  .set-facts dd {{ margin: 0; font-weight: 600; }}
+  /* ---- point types ---- */
+  .pt-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px 28px; }}
+  .pt-team {{ display: flex; flex-direction: column; gap: 10px; min-width: 0; }}
+  .pt-kill {{ background: var(--pt-kill); }}
+  .pt-ace {{ background: var(--pt-ace); }}
+  .pt-block {{ background: var(--pt-block); }}
+  .pt-opp_error {{ background: var(--pt-opp_error); }}
+  .pt-untagged {{ background: var(--muted); opacity: .35; }}
+  .pt-legend {{ list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }}
+  .pt-legend li {{ display: inline-flex; align-items: center; gap: 4px; }}
+  .pt-legend .dot {{ margin-right: 2px; }}
+  .pt-causes {{ margin: 0; font-size: 13px; color: var(--muted); }}
+  /* ---- key moments ---- */
+  .highlights {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }}
+  .highlight {{ border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--surface); break-inside: avoid; }}
+  .highlight .label {{ font-size: 12px; color: var(--muted); margin-bottom: 4px; }}
+  .highlight .value {{ font-size: 20px; font-weight: 700; }}
+  .highlight .detail {{ font-size: 13px; color: var(--muted); margin-top: 2px; }}
+  /* ---- more matches / facts ---- */
+  .more {{ list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 8px; }}
+  .more a {{
+    display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; min-height: 44px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+    color: var(--fg); text-decoration: none;
   }}
-  .highlight .label {{
-    font-size: 12px;
-    color: var(--muted);
-    margin-bottom: 4px;
-  }}
-  .highlight .value {{ font-size: 18px; font-weight: 600; }}
-  .highlight .detail {{ font-size: 12px; color: var(--muted); margin-top: 2px; }}
-  .charts {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 12px;
-    margin: 12px 0;
-  }}
-  .chart-card {{
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 12px;
-    background: var(--surface);
-    break-inside: avoid;
-  }}
-  .chart-card h3 {{ margin: 0 0 4px; }}
-  .chart-card .legend {{ font-size: 11px; color: var(--muted); }}
-  .chart-card .legend .swatch {{
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin: 0 4px 0 8px;
-    border-radius: 50%;
-  }}
-  /* Timeout legend pip mirrors the chart's dashed guide: a thin
-     horizontal track of three dashes that visually echoes the
-     vertical guides drawn over the polylines. ``border-radius:0``
-     overrides the default round-pip style. */
-  .chart-card .legend .swatch-timeout {{
-    background: repeating-linear-gradient(
-      to right,
-      var(--muted) 0 2px,
-      transparent 2px 4px
-    );
-    border-radius: 0;
-    height: 2px;
-    width: 14px;
-  }}
-  .set-chart {{
-    width: 100%;
-    height: auto;
-    display: block;
-  }}
-  /* Scheme-aware chart colours: these rules beat the inline
-     presentation attributes the SVG fragments carry, so the polylines
-     and markers follow --t1-chart/--t2-chart in both schemes. The
-     timeout guides/glyphs are addressed by their existing data-team
-     attribute (their class list is pinned by tests). */
-  .set-chart .chart-grid {{ stroke: var(--chart-grid); }}
-  .set-chart .chart-axis {{ fill: var(--chart-axis); }}
-  .set-chart .t1-stroke {{ stroke: var(--t1-chart); }}
-  .set-chart .t2-stroke {{ stroke: var(--t2-chart); }}
-  .set-chart .t1-fill {{ fill: var(--t1-chart); }}
-  .set-chart .t2-fill {{ fill: var(--t2-chart); }}
-  .set-chart .set-chart-timeout[data-team="1"],
-  .set-chart .set-chart-timeout-glyph[data-team="1"] {{ stroke: var(--t1-chart); }}
-  .set-chart .set-chart-timeout[data-team="2"],
-  .set-chart .set-chart-timeout-glyph[data-team="2"] {{ stroke: var(--t2-chart); }}
-  .chart-card .legend .swatch-t1 {{ background: var(--t1-chart); }}
-  .chart-card .legend .swatch-t2 {{ background: var(--t2-chart); }}
+  .more a:hover {{ background: var(--surface2); }}
+  .more .go {{ color: var(--link); }}
+  .more .ph {{ display: block; font-size: 12px; color: var(--muted); }}
+  .facts {{ width: 100%; border-collapse: collapse; font-size: 14px; }}
+  .facts th, .facts td {{ padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; }}
+  .facts th {{ width: 34%; font-weight: 500; color: var(--muted); }}
+  .facts tr:last-child th, .facts tr:last-child td {{ border-bottom: 0; }}
+  .facts td {{ overflow-wrap: anywhere; }}
   .timeline {{
     font-size: 13px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 14px;
+    background: var(--surface);
     padding: 12px;
     max-height: 480px;
     overflow: auto;
   }}
   .timeline-set {{ margin-bottom: 12px; }}
-  .timeline-set h3 {{ margin: 0 0 6px; }}
+  .timeline-set h3 {{ margin: 0 0 6px; color: var(--muted); }}
   .timeline-set ol {{
     margin: 0;
     padding-left: 0;
@@ -358,10 +405,12 @@ REPORT_TEMPLATE = """<!doctype html>
     text-underline-offset: 2px;
   }}
   @media print {{
-    body {{ padding: 0; max-width: none; }}
-    .toolbar {{ display: none; }}
+    body {{ padding: 0; max-width: none; background: #fff; }}
+    .toolbar, .more-block {{ display: none; }}
     .timeline {{ max-height: none; overflow: visible; }}
-    .charts, .highlights, .scoreboard {{ break-inside: avoid; }}
+    .hero, .card, .highlights {{ break-inside: avoid; }}
+    .chart-scroll {{ overflow: visible; }}
+    .momentum-chart {{ min-width: 0; }}
     h2 {{ break-after: avoid; }}
     .timeline-set {{ break-inside: avoid; }}
     /* The Print toolbar can ask the operator to omit the timeline
@@ -374,73 +423,37 @@ REPORT_TEMPLATE = """<!doctype html>
 </head>
 <body>
 <header>
-  <h1>{match_label}</h1>
-  <div class="meta">
-    {ended_at_display} &middot; {duration_label} {duration_display}
-  </div>
   <div class="toolbar" data-permalink="{permalink}">
     {tournament_back}
-    <button type="button" data-action="print"
-            data-include-prompt="{btn_print_include_prompt}">{btn_print}</button>
+    <span class="spacer"></span>
     <button type="button" data-action="copy"
             data-default-label="{btn_copy}"
             data-ok-label="{btn_copy_ok}">{btn_copy}</button>
+    <button type="button" data-action="print"
+            data-include-prompt="{btn_print_include_prompt}">{btn_print}</button>
     <a class="toolbar-link" href="{csv_href}" download>{btn_csv}</a>
   </div>
+  <h1 class="sr-only">{match_label}</h1>
 </header>
 
-<section class="scoreboard">
-  <div class="team t1">
-    {team1_logo}
-    <div class="name">{team1_name}</div>
-    <div class="sets">{team1_sets}</div>
-    {team1_badge}
-  </div>
-  <div class="vs">{versus}</div>
-  <div class="team t2">
-    {team2_logo}
-    <div class="name">{team2_name}</div>
-    <div class="sets">{team2_sets}</div>
-    {team2_badge}
-  </div>
-</section>
+{hero_html}
+{sections_html}
 
-<h2>{h_set_byset}</h2>
-<table>
-  <thead>
-    <tr><th>{h_team}</th>{set_headers}</tr>
-  </thead>
-  <tbody>
-    <tr><td>{team1_name}</td>{team1_set_cells}</tr>
-    <tr><td>{team2_name}</td>{team2_set_cells}</tr>
-    <tr><td>{h_set_durations}</td>{set_duration_cells}</tr>
-  </tbody>
-</table>
-
-<h2>{h_highlights}</h2>
-<div class="highlights">{highlights_html}</div>
-
-<h2>{h_score_evolution}</h2>
-<div class="charts">{charts_html}</div>
-
+<section class="block">
 <h2>{h_match_facts}</h2>
-<table>
+<div class="card"><table class="facts">
   <tbody>
-    <tr><td>{h_match_id}</td><td>{match_id}</td></tr>
-    <tr><td>{h_format}</td><td>{format_desc}</td></tr>
-    <tr><td>{h_started}</td><td>{started_at_display}</td></tr>
-    <tr><td>{h_ended}</td><td>{ended_at_display}</td></tr>
-    <tr><td>{h_audit_entries}</td><td>{audit_count}</td></tr>
+    <tr><th scope="row">{h_match_id}</th><td>{match_id}</td></tr>
+    <tr><th scope="row">{h_format}</th><td>{format_desc}</td></tr>
+    <tr><th scope="row">{h_started}</th><td>{started_at_display}</td></tr>
+    <tr><th scope="row">{h_ended}</th><td>{ended_at_display}</td></tr>
+    <tr><th scope="row">{h_duration}</th><td>{duration_display}</td></tr>
+    <tr><th scope="row">{h_audit_entries}</th><td>{audit_count}</td></tr>
   </tbody>
-</table>
-
-<section id="report-timeline-section">
-<h2>{h_timeline}</h2>
-<p style="margin: 0 0 8px; font-size: 12px; color: var(--muted);">
-  {timeline_hint}
-</p>
-<div class="timeline">{timeline_html}</div>
+</table></div>
 </section>
+
+{timeline_section}
 
 <footer class="footer">
   <div class="footer-line">{footer_text}</div>

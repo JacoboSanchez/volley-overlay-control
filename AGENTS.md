@@ -326,7 +326,7 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/game/undo` | Pop the last forward add_point/add_set/add_timeout and reverse it |
 | `/api/v1/ws?oid=X` | Control WebSocket for real-time state updates |
 | `/match/{match_id}/report` | Print-friendly HTML match report (gated: owner cookie, signed URL, tournament `?t=` token, or `MATCH_REPORT_PUBLIC=true`) |
-| `/tournament/{share_token}` | Public tournament page — member matches with day/phase filters (capability token) |
+| `/tournament/{share_token}` | Public tournament page — member matches by phase with phase/day/team filters, group-stage standings and the champion / leader card (capability token) |
 | `/overlay/{public_token}` | Overlay HTML template for OBS browser sources (capability token) |
 | `/follow/{public_token}` | Lightweight spectator view over the same feed |
 | `/ws/{public_token}` | WebSocket for OBS browser sources (overlay state broadcast) |

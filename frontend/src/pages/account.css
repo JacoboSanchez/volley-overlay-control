@@ -1840,13 +1840,29 @@
 .acc-tphase {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 8px;
-  max-width: 460px;
+  max-width: 760px;
 }
 .acc-tphase .acc-input {
-  flex: 1 1 auto;
+  flex: 1 1 180px;
   min-width: 0;
+}
+.acc-tphase-opt {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.acc-tphase-none {
+  color: #98a2b3;
+  display: flex;
+  margin-bottom: 8px;
 }
 .acc-tphase .acc-btn {
   flex: 0 0 auto;

@@ -792,8 +792,9 @@ opens the live output and the whole per-overlay history).
   `/tournament/{share_token}` lists the member matches; each report link on
   it carries `?t=<share_token>`, which `check_read_access` accepts only for
   matches that are members *at request time*.
-* **Scope.** The token reveals the tournament's name, its phase names, and
-  the member matches' reports. It does not reveal the overlay ids, the
+* **Scope.** The token reveals the tournament's name, its phase names, the
+  member matches' results (and what is derived from them: standings, the
+  champion or leader) and their reports. It does not reveal the overlay ids, the
   owner's other matches, any `public_token`, or any control surface.
 * **Lifetime.** Permanent. There is no expiry; revocation is explicit:
   regenerating the token (`POST …/regenerate-token`) or deleting the

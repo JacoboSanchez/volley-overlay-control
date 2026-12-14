@@ -7,6 +7,19 @@ import type { MatchSummary } from './reports';
 export interface TournamentPhase {
   id: number;
   name: string;
+  /** Group stage: the public page shows a standings table for it. */
+  is_group: boolean;
+  /** This phase decides the tournament winner — at most one per tournament. */
+  decides_winner: boolean;
+}
+
+/** One entry of the list sent to save phases. Omitted flags keep an existing
+ *  phase's value (and are false for a new one). */
+export interface TournamentPhaseInput {
+  id?: number;
+  name: string;
+  is_group?: boolean;
+  decides_winner?: boolean;
 }
 
 export interface Tournament {
@@ -58,7 +71,7 @@ export function updateTournament(
     name?: string;
     auto_add_oids?: string[];
     /** The complete ordered list: omit ``id`` to create, leave a phase out to delete it. */
-    phases?: { id?: number; name: string }[];
+    phases?: TournamentPhaseInput[];
   },
 ): Promise<Tournament> {
   return request('PATCH', `/tournaments/${id}`, body);

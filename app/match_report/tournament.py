@@ -8,14 +8,20 @@ reports (each report link carries ``?t=<share_token>``, which
 ``/matches/{public_token}`` this neither needs ``MATCH_REPORT_PUBLIC`` nor
 reveals an overlay's ``public_token``.
 
-Server-rendered with the same look, sort and paging as the per-overlay
-history page. Two chip rows filter the list: one per day that has matches,
-and — when the owner defined phases (Semi-final, Final, ...) — one per phase.
+Server-rendered. Matches are grouped by the owner's phases, latest phase
+first, each as a card with its per-set scores. A phase flagged as a group
+stage gets a standings table computed from its matches; the phase flagged as
+deciding the winner feeds the card at the top — the *champion* (winner of
+its latest match) or, when that phase is a group stage, the standings
+*leader*. Chips filter by phase and by day; a select filters by team.
 """
 
 from __future__ import annotations
 
 import html
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Header, HTTPException, Query
@@ -23,24 +29,232 @@ from fastapi.responses import HTMLResponse
 
 from app import tournaments_service
 from app.db.engine import session_scope
-from app.match_report.history import (
-    _PAGE_CSS,
-    PAGE_SIZE,
-    _day_bounds,
-    _day_key,
-    _fmt_date,
-    _fmt_duration,
-    _t,
-    _teams_cell,
-    _valid_day,
-)
+from app.match_report.history import _day_key, _fmt_duration, _valid_day
+from app.match_report.history import _t as _history_t
 from app.match_report.i18n import resolve_locale
+from app.match_report.render import _initials, _logo_url, _team_color, _team_name
+from app.match_report.stats import _safe_int
 
 tournament_router = APIRouter()
 
 # The share token must never leak through a ``Referer`` header when a reader
 # follows an outbound link, and the page must stay out of search indexes.
 _HEADERS = {"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+
+_MAX_SETS = 9
+
+# Strings specific to this page (the shared ones — "Tournament", "All
+# phases", "{n} min", ... — come from the history page's table).
+_STRINGS: dict[str, dict[str, str]] = {
+    "en": {
+        "champion": "Champion", "leader": "Leader", "allTeams": "All teams",
+        "standings": "Standings", "matches": "Matches", "report": "Report",
+        "viewReport": "View report", "noPhase": "No phase",
+        "played": "Played", "playedAbbr": "P", "won": "Won", "wonAbbr": "W",
+        "lost": "Lost", "lostAbbr": "L", "sets": "Sets", "points": "Points",
+        "ratio": "Ratio", "record": "{w} won · {l} lost", "filters": "Filters",
+    },
+    "es": {
+        "champion": "Campeón", "leader": "Líder", "allTeams": "Todos los equipos",
+        "standings": "Clasificación", "matches": "Partidos", "report": "Informe",
+        "viewReport": "Ver informe", "noPhase": "Sin fase",
+        "played": "Jugados", "playedAbbr": "PJ", "won": "Ganados", "wonAbbr": "G",
+        "lost": "Perdidos", "lostAbbr": "P", "sets": "Sets", "points": "Puntos",
+        "ratio": "Ratio", "record": "{w} ganados · {l} perdidos", "filters": "Filtros",
+    },
+    "pt": {
+        "champion": "Campeão", "leader": "Líder", "allTeams": "Todas as equipas",
+        "standings": "Classificação", "matches": "Jogos", "report": "Relatório",
+        "viewReport": "Ver relatório", "noPhase": "Sem fase",
+        "played": "Jogados", "playedAbbr": "J", "won": "Vitórias", "wonAbbr": "V",
+        "lost": "Derrotas", "lostAbbr": "D", "sets": "Sets", "points": "Pontos",
+        "ratio": "Rácio", "record": "{w} vitórias · {l} derrotas", "filters": "Filtros",
+    },
+    "it": {
+        "champion": "Campione", "leader": "Capolista", "allTeams": "Tutte le squadre",
+        "standings": "Classifica", "matches": "Partite", "report": "Report",
+        "viewReport": "Vedi report", "noPhase": "Senza fase",
+        "played": "Giocate", "playedAbbr": "G", "won": "Vinte", "wonAbbr": "V",
+        "lost": "Perse", "lostAbbr": "P", "sets": "Set", "points": "Punti",
+        "ratio": "Quoziente", "record": "{w} vinte · {l} perse", "filters": "Filtri",
+    },
+    "fr": {
+        "champion": "Champion", "leader": "Leader", "allTeams": "Toutes les équipes",
+        "standings": "Classement", "matches": "Matchs", "report": "Rapport",
+        "viewReport": "Voir le rapport", "noPhase": "Sans phase",
+        "played": "Joués", "playedAbbr": "J", "won": "Gagnés", "wonAbbr": "G",
+        "lost": "Perdus", "lostAbbr": "P", "sets": "Sets", "points": "Points",
+        "ratio": "Ratio", "record": "{w} gagnés · {l} perdus", "filters": "Filtres",
+    },
+    "de": {
+        "champion": "Sieger", "leader": "Tabellenführer", "allTeams": "Alle Teams",
+        "standings": "Tabelle", "matches": "Spiele", "report": "Bericht",
+        "viewReport": "Bericht ansehen", "noPhase": "Ohne Phase",
+        "played": "Gespielt", "playedAbbr": "Sp", "won": "Siege", "wonAbbr": "S",
+        "lost": "Niederlagen", "lostAbbr": "N", "sets": "Sätze", "points": "Punkte",
+        "ratio": "Quotient", "record": "{w} Siege · {l} Niederlagen", "filters": "Filter",
+    },
+}
+
+
+# Counted nouns as ``(singular, plural)``.
+_COUNTS: dict[str, dict[str, tuple[str, str]]] = {
+    "en": {"teams": ("team", "teams"), "matches": ("match", "matches"),
+           "sets": ("set played", "sets played")},
+    "es": {"teams": ("equipo", "equipos"), "matches": ("partido", "partidos"),
+           "sets": ("set jugado", "sets jugados")},
+    "pt": {"teams": ("equipa", "equipas"), "matches": ("jogo", "jogos"),
+           "sets": ("set jogado", "sets jogados")},
+    "it": {"teams": ("squadra", "squadre"), "matches": ("partita", "partite"),
+           "sets": ("set giocato", "set giocati")},
+    "fr": {"teams": ("équipe", "équipes"), "matches": ("match", "matchs"),
+           "sets": ("set joué", "sets joués")},
+    "de": {"teams": ("Team", "Teams"), "matches": ("Spiel", "Spiele"),
+           "sets": ("gespielter Satz", "gespielte Sätze")},
+}
+
+
+def _noun(locale: str, key: str, n: int) -> str:
+    """The counted noun for *n* (without the number)."""
+    singular, plural = _COUNTS.get(locale, _COUNTS["en"])[key]
+    return singular if n == 1 else plural
+
+
+def _t(locale: str, key: str, **kwargs: object) -> str:
+    own = _STRINGS.get(locale, _STRINGS["en"]).get(key) or _STRINGS["en"].get(key)
+    if own is None:
+        return _history_t(locale, key, **kwargs)
+    return own.format(**kwargs) if kwargs else own
+
+
+# ---------------------------------------------------------------------------
+# Data
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Phase:
+    id: int
+    name: str
+    is_group: bool
+    decides_winner: bool
+
+
+@dataclass(frozen=True)
+class _Match:
+    """One member match, reduced to what a card and the standings need."""
+
+    match_id: str
+    ended_at: float | None
+    duration_s: float | None
+    phase_id: int | None
+    names: tuple[str | None, str | None]
+    colors: tuple[str, str]
+    logos: tuple[str | None, str | None]
+    sets: tuple[int, int]
+    set_scores: tuple[tuple[int, int], ...]
+    winner: int | None
+
+    def team_key(self, team: int) -> str | None:
+        name = self.names[team - 1]
+        return name.casefold() if name else None
+
+
+def _match_from_report(report: Any, phase_id: int | None) -> _Match:
+    state = report.final_state or {}
+    cust = report.customization or {}
+    teams = [state.get(f"team_{n}") or {} for n in (1, 2)]
+    set_scores: list[tuple[int, int]] = []
+    for i in range(1, _MAX_SETS + 1):
+        a = _safe_int((teams[0].get("scores") or {}).get(f"set_{i}"), 0)
+        b = _safe_int((teams[1].get("scores") or {}).get(f"set_{i}"), 0)
+        if a or b:
+            set_scores.append((a, b))
+    sets = (_safe_int(teams[0].get("sets"), 0), _safe_int(teams[1].get("sets"), 0))
+    winner = report.winning_team if report.winning_team in (1, 2) else None
+    if winner is None and sets[0] != sets[1]:
+        winner = 1 if sets[0] > sets[1] else 2
+
+    def _name(team: int) -> str | None:
+        name = _team_name(cust, team)
+        return None if name == f"Team {team}" else name
+
+    ended = report.ended_at
+    return _Match(
+        match_id=report.match_id,
+        ended_at=float(ended) if isinstance(ended, (int, float)) else None,
+        duration_s=report.duration_s,
+        phase_id=phase_id,
+        names=(_name(1), _name(2)),
+        # Strict-hex brand colours: only ever the ring around a team mark.
+        colors=(_team_color(cust, 1, True), _team_color(cust, 2, True)),
+        logos=(_logo_url(cust, 1), _logo_url(cust, 2)),
+        sets=sets,
+        set_scores=tuple(set_scores),
+        winner=winner,
+    )
+
+
+@dataclass
+class _Row:
+    """One team's line in a group-stage standings table."""
+
+    name: str
+    color: str
+    logo: str | None
+    played: int = 0
+    won: int = 0
+    lost: int = 0
+    sets_for: int = 0
+    sets_against: int = 0
+    points_for: int = 0
+    points_against: int = 0
+    _seen: float = field(default=float("-inf"), repr=False)
+
+    @property
+    def ratio(self) -> float:
+        return self.points_for / self.points_against if self.points_against else float(
+            self.points_for,
+        )
+
+
+def _standings(matches: list[_Match]) -> list[_Row]:
+    """Standings for one phase, from its decided matches.
+
+    Teams are matched by name (case-insensitively) — the archive has no team
+    identity beyond what the operator typed — so unnamed sides are left out.
+    Order: wins, then set difference, then points ratio.
+    """
+    table: dict[str, _Row] = {}
+    for m in matches:
+        if m.winner is None:
+            continue
+        for team in (1, 2):
+            key = m.team_key(team)
+            if key is None:
+                continue
+            i, o = team - 1, 2 - team
+            row = table.get(key)
+            if row is None:
+                row = table[key] = _Row(
+                    name=m.names[i] or "", color=m.colors[i], logo=m.logos[i],
+                )
+            # Identity (spelling, colour, logo) follows the team's latest match.
+            when = m.ended_at if m.ended_at is not None else float("-inf")
+            if when >= row._seen:
+                row._seen = when
+                row.name, row.color, row.logo = m.names[i] or row.name, m.colors[i], m.logos[i]
+            row.played += 1
+            row.won += m.winner == team
+            row.lost += m.winner != team
+            row.sets_for += m.sets[i]
+            row.sets_against += m.sets[o]
+            row.points_for += sum(s[i] for s in m.set_scores)
+            row.points_against += sum(s[o] for s in m.set_scores)
+    return sorted(
+        table.values(),
+        key=lambda r: (-r.won, -(r.sets_for - r.sets_against), -r.ratio, r.name.casefold()),
+    )
 
 
 def _parse_phase(raw: str, known: set[int]) -> int | None:
@@ -58,139 +272,450 @@ def _parse_phase(raw: str, known: set[int]) -> int | None:
     return value if value in known else None
 
 
-def _url(token: str, *, sort: str, direction: str, day: str, phase: int | None,
-         locale: str, page: int = 1) -> str:
-    params: dict[str, object] = {"sort": sort, "dir": direction}
-    if day:
-        params["day"] = day
+@dataclass(frozen=True)
+class ReportContext:
+    """What a match report shows when it was opened from a tournament."""
+
+    share_token: str
+    name: str
+    phase: str | None
+    # ``(match_id, label, phase name)`` of a few other matches, same phase first.
+    others: tuple[tuple[str, str, str | None], ...]
+
+
+_MAX_OTHER_MATCHES = 6
+
+
+def report_context(match_id: str, token: str | None, locale: str) -> ReportContext | None:
+    """Tournament context for *match_id*'s report, iff *token* covers it.
+
+    ``None`` for a missing token or one whose tournament does not hold the
+    match, so a stray ``?t=`` never renders tournament links.
+    """
+    if not token:
+        return None
+    with session_scope() as db:
+        tournament = tournaments_service.share_token_grants(db, token, match_id)
+        if tournament is None:
+            return None
+        phases = {p.id: p.name for p in tournaments_service.list_phases(db, tournament.id)}
+        matches = [
+            _match_from_report(report, phase_id)
+            for report, phase_id in tournaments_service.list_member_reports(db, tournament.id)
+        ]
+        share_token, name = tournament.share_token, tournament.name
+    current = next((m for m in matches if m.match_id == match_id), None)
+    phase_id = current.phase_id if current is not None else None
+    rest = [m for m in matches if m.match_id != match_id]
+    # Stable sort: same-phase matches first, each group still newest first.
+    rest.sort(key=lambda m: m.phase_id != phase_id)
+    others = tuple(
+        (
+            m.match_id,
+            f"{_team_label(locale, m.names[0], 1)} {m.sets[0]}–{m.sets[1]} "
+            f"{_team_label(locale, m.names[1], 2)}",
+            phases.get(m.phase_id) if m.phase_id else None,
+        )
+        for m in rest[:_MAX_OTHER_MATCHES]
+    )
+    return ReportContext(share_token, name, phases.get(phase_id) if phase_id else None, others)
+
+
+def report_url(token: str, locale: str, match_id: str) -> str:
+    return f"/match/{match_id}/report?{urlencode([('t', token), ('lang', locale)])}"
+
+
+# ---------------------------------------------------------------------------
+# Rendering
+# ---------------------------------------------------------------------------
+
+
+def _url(token: str, *, locale: str, day: str = "", phase: int | None = None,
+         team: str = "") -> str:
+    params: list[tuple[str, str]] = []
     if phase is not None:
-        params["phase"] = phase
-    if page and page != 1:
-        params["page"] = page
-    params["lang"] = locale
+        params.append(("phase", str(phase)))
+    if day:
+        params.append(("day", day))
+    if team:
+        params.append(("team", team))
+    params.append(("lang", locale))
     return f"/tournament/{token}?{urlencode(params)}"
 
 
-def _sort_link(token: str, locale: str, label: str, col: str,
-               sort: str, direction: str, day: str, phase: int | None) -> str:
-    nxt = "asc" if (sort == col and direction != "asc") else "desc"
-    arrow = ""
-    if sort == col:
-        arrow = " ▲" if direction == "asc" else " ▼"
-    href = _url(token, sort=col, direction=nxt, day=day, phase=phase, locale=locale)
-    return f"<a href='{html.escape(href)}'>{html.escape(label)}{arrow}</a>"
+def _badge(name: str, color: str, logo: str | None, size: str = "") -> str:
+    """A team's round mark: its logo when it has one, else its initials."""
+    cls = f"badge {size}".strip()
+    if logo:
+        inner = f'<img src="{html.escape(logo, quote=True)}" alt="" loading="lazy" decoding="async">'
+    else:
+        inner = html.escape(_initials(name))
+    return f'<span class="{cls}" aria-hidden="true" style="border-color:{color}">{inner}</span>'
+
+
+def _team_label(locale: str, name: str | None, team: int) -> str:
+    return name or f"{_history_t(locale, 'team')} {team}"
+
+
+def _when(m: _Match) -> str:
+    if m.ended_at is None:
+        return "—"
+    return datetime.fromtimestamp(m.ended_at).strftime("%Y-%m-%d %H:%M")
 
 
 def _chips(items: list[tuple[str, str, bool]]) -> str:
     """One filter row from ``(href, label, active)`` triples."""
     out = []
     for href, label, active in items:
-        cls = " class='active'" if active else ""
-        out.append(f"<a{cls} href='{html.escape(href)}'>{html.escape(label)}</a>")
-    return "<div class='filters'>" + "".join(out) + "</div>"
+        current = ' class="active" aria-current="true"' if active else ""
+        out.append(f'<a{current} href="{html.escape(href, quote=True)}">{html.escape(label)}</a>')
+    return '<div class="chips">' + "".join(out) + "</div>"
 
 
-def _phase_chips(token: str, locale: str, phases: list[tuple[int, str]],
-                 active_phase: int | None, day: str, sort: str, direction: str) -> str:
-    if not phases:
+def _match_card(token: str, locale: str, m: _Match) -> str:
+    def line(team: int) -> str:
+        i = team - 1
+        won = m.winner == team
+        label = _team_label(locale, m.names[i], team)
+        sets = "".join(
+            f'<span{" class=\"sw\"" if s[i] > s[1 - i] else ""}>{s[i]}</span>'
+            for s in m.set_scores
+        )
+        return (
+            f'<div class="line{" won" if won else ""}">'
+            f'{_badge(label, m.colors[i], m.logos[i], "sm")}'
+            f'<span class="tname">{html.escape(label)}</span>'
+            f'<span class="tsets">{m.sets[i]}</span>'
+            f'<span class="tpts">{sets}</span></div>'
+        )
+
+    meta = _when(m)
+    duration = _fmt_duration(locale, m.duration_s)
+    if duration != "—":
+        meta += f" · {duration}"
+    return (
+        f'<a class="card match" href="{html.escape(report_url(token, locale, m.match_id), quote=True)}">'
+        f'<div class="meta"><span>{html.escape(meta)}</span>'
+        f'<span class="go">{html.escape(_t(locale, "report"))} ›</span></div>'
+        f"{line(1)}{line(2)}</a>"
+    )
+
+
+def _standings_table(locale: str, rows: list[_Row]) -> str:
+    def th(key: str, abbr: str | None = None) -> str:
+        if abbr is None:
+            return f'<th scope="col" class="num">{html.escape(_t(locale, key))}</th>'
+        return (
+            f'<th scope="col" class="num"><abbr title="{html.escape(_t(locale, key), quote=True)}">'
+            f"{html.escape(_t(locale, abbr))}</abbr></th>"
+        )
+
+    body = "".join(
+        "<tr>"
+        f'<td class="pos">{n}</td>'
+        f'<th scope="row"><span class="trow">{_badge(r.name, r.color, r.logo, "md")}'
+        f"<span>{html.escape(r.name)}</span></span></th>"
+        f'<td class="num">{r.played}</td><td class="num strong">{r.won}</td>'
+        f'<td class="num">{r.lost}</td>'
+        f'<td class="num">{r.sets_for}–{r.sets_against}</td>'
+        f'<td class="num">{r.points_for}–{r.points_against}</td>'
+        f'<td class="num dim">{r.ratio:.2f}</td>'
+        "</tr>"
+        for n, r in enumerate(rows, start=1)
+    )
+    return (
+        '<div class="card scroll"><table class="standings"><thead><tr>'
+        '<th scope="col" class="pos">#</th>'
+        f'<th scope="col">{html.escape(_history_t(locale, "team"))}</th>'
+        + th("played", "playedAbbr") + th("won", "wonAbbr") + th("lost", "lostAbbr")
+        + th("sets") + th("points") + th("ratio")
+        + f"</tr></thead><tbody>{body}</tbody></table></div>"
+    )
+
+
+def _winner_card(token: str, locale: str, phases: list[_Phase],
+                 matches: list[_Match]) -> str:
+    """The card at the top: champion, or leader of a deciding group stage."""
+    decider = next((p for p in phases if p.decides_winner), None)
+    if decider is None:
         return ""
-    options: list[tuple[int | None, str]] = [(None, _t(locale, "allPhases")), *phases]
-    return _chips([
-        (_url(token, sort=sort, direction=direction, day=day, phase=value, locale=locale),
-         label, value == active_phase)
-        for value, label in options
-    ])
-
-
-def _day_chips(token: str, locale: str, days: list[str], active_day: str,
-               phase: int | None, sort: str, direction: str) -> str:
-    if len(days) < 2:
+    in_phase = [m for m in matches if m.phase_id == decider.id]
+    if decider.is_group:
+        rows = _standings(in_phase)
+        if not rows:
+            return ""
+        top = rows[0]
+        return (
+            f'<div class="card hero" style="border-color:{top.color}">'
+            f'<div class="hero-team">{_badge(top.name, top.color, top.logo, "lg")}'
+            '<div><div class="hero-tag">'
+            f'{html.escape(_t(locale, "leader"))}</div>'
+            f'<div class="hero-name">{html.escape(top.name)}</div></div></div>'
+            f'<div class="hero-info"><div class="dim">{html.escape(decider.name)}</div>'
+            f'<div>{html.escape(_t(locale, "record", w=top.won, l=top.lost))}</div>'
+            f'<div class="dim">{html.escape(_t(locale, "sets"))} {top.sets_for}–{top.sets_against}'
+            f' · {html.escape(_t(locale, "points"))} {top.points_for}–{top.points_against}</div>'
+            "</div></div>"
+        )
+    decided = [m for m in in_phase if m.winner is not None]
+    if not decided:
         return ""
-    return _chips([
-        (_url(token, sort=sort, direction=direction, day=value, phase=phase, locale=locale),
-         label, value == active_day)
-        for value, label in [("", _t(locale, "allDays")), *((d, d) for d in days)]
-    ])
+    final = max(decided, key=lambda m: m.ended_at if m.ended_at is not None else float("-inf"))
+    assert final.winner is not None
+    w, lo = final.winner - 1, 2 - final.winner
+    winner = _team_label(locale, final.names[w], final.winner)
+    loser = _team_label(locale, final.names[lo], lo + 1)
+    color = final.colors[w]
+    scores = " · ".join(f"{s[w]}–{s[lo]}" for s in final.set_scores)
+    meta = f"{decider.name} · {_when(final)}"
+    duration = _fmt_duration(locale, final.duration_s)
+    if duration != "—":
+        meta += f" · {duration}"
+    return (
+        f'<a class="card hero" style="border-color:{color}" '
+        f'href="{html.escape(report_url(token, locale, final.match_id), quote=True)}">'
+        f'<div class="hero-team">{_badge(winner, color, final.logos[w], "lg")}'
+        '<div><div class="hero-tag">'
+        f'{html.escape(_t(locale, "champion"))}</div>'
+        f'<div class="hero-name">{html.escape(winner)}</div></div></div>'
+        f'<div class="hero-info"><div class="dim">{html.escape(meta)}</div>'
+        f"<div><strong>{html.escape(winner)} {final.sets[w]}</strong>"
+        f'<span class="dim"> – {final.sets[lo]} {html.escape(loser)}</span></div>'
+        f'<div class="dim">{html.escape(scores)}</div></div>'
+        f'<span class="go">{html.escape(_t(locale, "viewReport"))} ›</span></a>'
+    )
 
 
-def _render(token: str, locale: str, name: str, rows: list[dict], total: int,
-            days: list[str], phases: list[tuple[int, str]], sort: str, direction: str,
-            day: str, phase: int | None, page: int, pages: int) -> str:
-    phase_names = dict(phases)
-    span = ""
+_CSS = """\
+:root { color-scheme: light dark; --bg:#f5f6f8; --fg:#161a22; --muted:#5b6474; --line:#d5dae3;
+  --surface:#ffffff; --surface2:#eceff4; --link:#1d4ed8; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1016; --fg:#eef1f6; --muted:#a3adc2; --line:#2a3142;
+  --surface:#151a23; --surface2:#1c2230; --link:#a8c8ff; } }
+* { box-sizing: border-box; }
+body { margin:0; padding:20px 16px 48px; background:var(--bg); color:var(--fg);
+  font:15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
+main { max-width:1040px; margin:0 auto; display:flex; flex-direction:column; gap:28px; }
+a { color:var(--link); } a:hover { color:var(--fg); }
+.dim { color:var(--muted); } .strong { font-weight:700; }
+.eyebrow { margin:0; color:var(--muted); font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
+h1 { margin:6px 0 8px; font-size:clamp(34px,7vw,64px); line-height:1; font-weight:800; letter-spacing:-.01em; }
+.stats { display:flex; flex-wrap:wrap; gap:4px 20px; color:var(--muted); }
+.stats b { color:var(--fg); font-weight:600; }
+h2 { margin:0; font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+h3 { margin:0; font-size:15px; font-weight:600; }
+section { display:flex; flex-direction:column; gap:12px; }
+.phase-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; }
+.phase-head span { font-size:13px; color:var(--muted); }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:14px; }
+.scroll { overflow-x:auto; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:12px; }
+.badge { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; overflow:hidden;
+  width:28px; height:28px; border-radius:50%; border:2px solid; box-shadow:0 0 0 1px var(--line); background:var(--surface2); color:var(--fg);
+  font-size:11px; font-weight:800; letter-spacing:.02em; }
+.badge.md { width:32px; height:32px; font-size:12px; }
+.badge.lg { width:72px; height:72px; font-size:28px; }
+.badge img { width:100%; height:100%; object-fit:contain; }
+.hero { display:flex; flex-wrap:wrap; align-items:center; gap:16px 28px; padding:20px; color:var(--fg); text-decoration:none; }
+.hero-team { flex:1 1 260px; display:flex; align-items:center; gap:16px; min-width:0; }
+.hero-tag { color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.hero-name { font-size:clamp(26px,5vw,38px); font-weight:800; line-height:1.1; overflow-wrap:anywhere; }
+.hero-info { flex:1 1 280px; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.hero-info strong { font-weight:700; }
+.go { flex:0 0 auto; font-weight:600; color:var(--link); }
+.filters { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.filters .rows { display:flex; flex-direction:column; gap:8px; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.chips a { display:inline-flex; align-items:center; min-height:44px; padding:0 16px; border:1px solid var(--line);
+  border-radius:999px; color:var(--fg); text-decoration:none; font-size:14px; }
+.chips a:hover { background:var(--surface2); }
+.chips a.active { background:var(--fg); border-color:var(--fg); color:var(--bg); font-weight:600; }
+.teamf { display:inline-flex; align-items:center; gap:8px; font-size:14px; color:var(--muted); }
+.teamf select, .teamf button { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:10px;
+  background:var(--surface); color:var(--fg); font:inherit; }
+.match { display:flex; flex-direction:column; gap:8px; padding:14px 16px; color:var(--fg); text-decoration:none; }
+.match:hover, a.hero:hover { background:var(--surface2); color:var(--fg); }
+.meta { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:var(--muted); }
+.line { display:flex; align-items:center; gap:10px; color:var(--muted); }
+.line.won { color:var(--fg); }
+.line.won .tname { font-weight:700; }
+.tname { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.tsets { min-width:20px; text-align:right; font-size:22px; font-weight:800; line-height:1; }
+.tpts { display:flex; gap:2px; padding-left:10px; border-left:1px solid var(--line); font-size:14px; font-variant-numeric:tabular-nums; }
+.tpts span { min-width:26px; text-align:right; color:var(--muted); }
+.tpts span.sw { color:var(--fg); font-weight:600; }
+.standings { width:100%; min-width:600px; border-collapse:separate; border-spacing:0; }
+.standings th, .standings td { padding:12px 10px; border-bottom:1px solid var(--line); text-align:left; }
+.standings tbody tr:last-child th, .standings tbody tr:last-child td { border-bottom:0; }
+.standings thead th { font-size:12px; font-weight:500; color:var(--muted); }
+.standings abbr { text-decoration:none; }
+.standings .num { text-align:right; font-variant-numeric:tabular-nums; }
+.standings .pos { text-align:center; color:var(--muted); width:6%; }
+.standings tbody th { font-weight:600; }
+.trow { display:flex; align-items:center; gap:10px; }
+.empty { color:var(--muted); }
+"""
+
+
+def _team_names(matches: list[_Match]) -> dict[str, str]:
+    """Case-folded key -> display name for every named team (latest spelling)."""
+    names: dict[str, str] = {}
+    for m in matches:  # newest first, so the first spelling seen is the latest
+        for team in (1, 2):
+            key = m.team_key(team)
+            if key is not None:
+                names.setdefault(key, m.names[team - 1] or "")
+    return names
+
+
+def _header(locale: str, name: str, matches: list[_Match], days: list[str],
+            team_count: int) -> str:
+    esc = html.escape
+    stats = []
     if days:
-        span = days[0] if days[0] == days[-1] else f"{days[0]} – {days[-1]}"
-    sub_parts = [_t(locale, "matchCount", n=total)] + ([span] if span else [])
-    header = (
-        f"<p class='eyebrow'>{html.escape(_t(locale, 'tournament'))}</p>"
-        f"<h1>{html.escape(name)}</h1>"
-        f"<p class='sub'>{html.escape(' · '.join(sub_parts))}</p>"
+        stats.append(esc(days[0] if days[0] == days[-1] else f"{days[0]} – {days[-1]}"))
+    for key, n in (
+        ("teams", team_count), ("matches", len(matches)),
+        ("sets", sum(len(m.set_scores) for m in matches)),
+    ):
+        stats.append(f"<b>{n}</b> {esc(_noun(locale, key, n))}")
+    return (
+        f'<header><p class="eyebrow">{esc(_t(locale, "tournament"))}</p>'
+        f"<h1>{esc(name)}</h1>"
+        f'<div class="stats">{"".join(f"<span>{s}</span>" for s in stats)}</div></header>'
     )
-    chips = (
-        _phase_chips(token, locale, phases, phase, day, sort, direction)
-        + _day_chips(token, locale, days, day, phase, sort, direction)
+
+
+def _filters(token: str, locale: str, phases: list[_Phase], days: list[str],
+             team_names: dict[str, str], *, active_phase: int | None,
+             active_day: str, active_team: str) -> str:
+    esc = html.escape
+    rows = []
+    if phases:
+        phase_options: list[tuple[int | None, str]] = [
+            (None, _t(locale, "allPhases")), *((p.id, p.name) for p in phases),
+        ]
+        rows.append(_chips([
+            (_url(token, locale=locale, day=active_day, phase=value, team=active_team),
+             label, value == active_phase)
+            for value, label in phase_options
+        ]))
+    if len(days) >= 2:
+        rows.append(_chips([
+            (_url(token, locale=locale, day=value, phase=active_phase, team=active_team),
+             label, value == active_day)
+            for value, label in [("", _t(locale, "allDays")), *((d, d) for d in days)]
+        ]))
+    team_filter = ""
+    if len(team_names) >= 2:
+        # A plain GET form: the select submits on change, and a button covers
+        # readers without JavaScript. The other active filters ride along.
+        hidden = "".join(
+            f'<input type="hidden" name="{k}" value="{esc(v, quote=True)}">'
+            for k, v in (
+                ("phase", str(active_phase) if active_phase is not None else ""),
+                ("day", active_day), ("lang", locale),
+            ) if v
+        )
+        options = f'<option value="">{esc(_t(locale, "allTeams"))}</option>' + "".join(
+            f'<option value="{esc(key, quote=True)}"{" selected" if key == active_team else ""}>'
+            f"{esc(label)}</option>"
+            for key, label in sorted(team_names.items(), key=lambda kv: kv[1].casefold())
+        )
+        team_filter = (
+            f'<form class="teamf" method="get" action="/tournament/{esc(token, quote=True)}">'
+            f'{hidden}<label for="team">{esc(_history_t(locale, "team"))}</label>'
+            f'<select id="team" name="team" onchange="this.form.submit()">{options}</select>'
+            f'<noscript><button type="submit">{esc(_t(locale, "filter"))}</button></noscript>'
+            "</form>"
+        )
+    if not rows and not team_filter:
+        return ""
+    return (
+        f'<nav class="filters" aria-label="{esc(_t(locale, "filters"), quote=True)}">'
+        f'<div class="rows">{"".join(rows)}</div>{team_filter}</nav>'
     )
-    if not rows:
-        body = chips + f"<p class='empty'>{html.escape(_t(locale, 'empty'))}</p>"
+
+
+def _phase_section(token: str, locale: str, phase: _Phase | None, items: list[_Match],
+                   matches: list[_Match], *, selected: bool) -> str:
+    """One phase: its standings (group stages) and its visible match cards."""
+    esc = html.escape
+    standings = ""
+    if phase is not None and phase.is_group:
+        # Standings always cover the whole phase, whatever is filtered.
+        table = _standings([m for m in matches if m.phase_id == phase.id])
+        if table:
+            standings = f"<h3>{esc(_t(locale, 'standings'))}</h3>" + _standings_table(locale, table)
+    # A phase with no visible match is skipped — unless it is the one the
+    # reader picked and it still has standings to show.
+    if not items and not (standings and selected):
+        return ""
+    body = standings
+    if items:
+        if standings:
+            body += f"<h3>{esc(_t(locale, 'matches'))}</h3>"
+        body += _grid(token, locale, items)
+    title = phase.name if phase is not None else _t(locale, "noPhase")
+    return (
+        f'<section><div class="phase-head"><h2>{esc(title)}</h2>'
+        f"<span>{len(items)} {esc(_noun(locale, 'matches', len(items)))}</span></div>{body}</section>"
+    )
+
+
+def _grid(token: str, locale: str, items: list[_Match]) -> str:
+    return '<div class="grid">' + "".join(_match_card(token, locale, m) for m in items) + "</div>"
+
+
+def _sections(token: str, locale: str, phases: list[_Phase], matches: list[_Match],
+              visible: list[_Match], active_phase: int | None) -> str:
+    if not phases:
+        out = [f"<section>{_grid(token, locale, visible)}</section>"] if visible else []
     else:
-        trs = []
-        for m in rows:
-            report = (
-                f"/match/{m.get('match_id', '')}/report?"
-                + urlencode({"t": token, "lang": locale})
+        # Latest phase first: a reader usually wants the final before the pools.
+        out = [
+            _phase_section(
+                token, locale, p, [m for m in visible if m.phase_id == p.id], matches,
+                selected=active_phase == p.id,
             )
-            trs.append(
-                "<tr>"
-                f"<td>{html.escape(_fmt_date(m.get('ended_at')))}</td>"
-                + (
-                    f"<td>{html.escape(phase_names.get(m.get('phase_id') or 0, '—'))}</td>"
-                    if phases else ""
-                )
-                + f"<td>{_teams_cell(locale, m)}</td>"
-                f"<td>{html.escape(_fmt_duration(locale, m.get('duration_s')))}</td>"
-                f"<td><a class='btn' href='{html.escape(report)}'>"
-                f"{html.escape(_t(locale, 'open'))}</a></td>"
-                "</tr>"
-            )
-        head = (
-            "<tr>"
-            f"<th>{_sort_link(token, locale, _t(locale, 'date'), 'ended', sort, direction, day, phase)}</th>"
-            + (f"<th>{html.escape(_t(locale, 'phase'))}</th>" if phases else "")
-            + f"<th>{html.escape(_t(locale, 'match'))}</th>"
-            f"<th>{_sort_link(token, locale, _t(locale, 'duration'), 'duration', sort, direction, day, phase)}</th>"
-            "<th></th></tr>"
-        )
-        pager = ""
-        if pages > 1:
-            def _page_btn(target: int, key: str, on: bool) -> str:
-                if not on:
-                    return f"<span class='btn disabled'>{html.escape(_t(locale, key))}</span>"
-                href = _url(token, sort=sort, direction=direction, day=day,
-                            phase=phase, locale=locale, page=target)
-                return f"<a class='btn' href='{html.escape(href)}'>{html.escape(_t(locale, key))}</a>"
-            pager = (
-                "<div class='pager'>"
-                + _page_btn(page - 1, "prev", page > 1)
-                + f"<span>{html.escape(_t(locale, 'pageOf', page=page, pages=pages))}</span>"
-                + _page_btn(page + 1, "next", page < pages) + "</div>"
-            )
-        body = (
-            chips + "<table><thead>" + head + "</thead><tbody>"
-            + "".join(trs) + "</tbody></table>" + pager
-        )
+            for p in reversed(phases)
+        ]
+        out.append(_phase_section(
+            token, locale, None, [m for m in visible if m.phase_id is None], matches,
+            selected=False,
+        ))
+    rendered = "".join(out)
+    return rendered or f'<p class="empty">{html.escape(_t(locale, "empty"))}</p>'
+
+
+def _render(token: str, locale: str, name: str, phases: list[_Phase],
+            matches: list[_Match], *, active_phase: int | None, active_day: str,
+            active_team: str) -> str:
+    esc = html.escape
+    days = sorted({d for m in matches if (d := _day_key(m.ended_at))})
+    team_names = _team_names(matches)
+    if active_team not in team_names:
+        active_team = ""
+    visible = [
+        m for m in matches
+        if (active_phase is None or m.phase_id == active_phase)
+        and (not active_day or _day_key(m.ended_at) == active_day)
+        and (not active_team or active_team in (m.team_key(1), m.team_key(2)))
+    ]
     title = f"{_t(locale, 'tournament')} — {name}"
-    return f"""<!DOCTYPE html>
-<html lang="{html.escape(locale)}"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<title>{html.escape(title)}</title>
-<style>
-{_PAGE_CSS}
-.eyebrow {{ margin:0; color:#98a2b3; font-size:0.78rem; letter-spacing:0.06em; text-transform:uppercase; }}
-h1 {{ margin:4px 0 6px; font-size:1.6rem; }}
-.sub {{ margin:0 0 18px; color:#98a2b3; }}
-</style></head>
-<body>{header}{body}</body></html>"""
+    return (
+        f'<!DOCTYPE html>\n<html lang="{esc(locale)}"><head>\n'
+        '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">\n'
+        f"<title>{esc(title)}</title>\n<style>\n{_CSS}</style></head>\n"
+        f"<body><main>{_header(locale, name, matches, days, len(team_names))}"
+        f"{_winner_card(token, locale, phases, matches)}"
+        + _filters(
+            token, locale, phases, days, team_names,
+            active_phase=active_phase, active_day=active_day, active_team=active_team,
+        )
+        + _sections(token, locale, phases, matches, visible, active_phase)
+        + "</main></body></html>"
+    )
 
 
 @tournament_router.get(
@@ -200,50 +725,29 @@ h1 {{ margin:4px 0 6px; font-size:1.6rem; }}
 )
 def tournament_page(
     share_token: str,
-    sort: str = Query(default="ended"),
-    dir: str = Query(default="desc"),
     day: str = Query(default=""),
     phase: str = Query(default=""),
-    page: int = Query(default=1, ge=1),
+    team: str = Query(default="", max_length=200),
     lang: str | None = Query(default=None),
     accept_language: str | None = Header(default=None),
 ) -> HTMLResponse:
     locale = resolve_locale(lang if lang else accept_language)
-    sort = "duration" if sort == "duration" else "ended"
-    direction = "asc" if dir == "asc" else "desc"
-    active_day = _valid_day(day)
-
     with session_scope() as db:
         tournament = tournaments_service.get_by_share_token(db, share_token)
         if tournament is None:
             raise HTTPException(status_code=404, detail="Not found.")
-        days = sorted({
-            d for ts in tournaments_service.list_match_times(db, tournament.id)
-            if (d := _day_key(ts))
-        })
-        phases = [(p.id, p.name) for p in tournaments_service.list_phases(db, tournament.id)]
-        active_phase = _parse_phase(phase, {pid for pid, _ in phases})
-        ended_from: float | None = None
-        ended_to: float | None = None
-        if active_day:
-            ended_from, ended_to = _day_bounds(active_day)
-        total_all = tournaments_service.count_match_summaries(db, tournament.id)
-        total = (
-            tournaments_service.count_match_summaries(
-                db, tournament.id,
-                ended_from=ended_from, ended_to=ended_to, phase_id=active_phase,
-            ) if (active_day or active_phase is not None) else total_all
-        )
-        pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
-        page = min(page, pages)
-        rows = tournaments_service.list_match_summaries(
-            db, tournament.id,
-            ended_from=ended_from, ended_to=ended_to, phase_id=active_phase,
-            sort=sort, direction=direction,
-            limit=PAGE_SIZE, offset=(page - 1) * PAGE_SIZE,
-        )
+        phases = [
+            _Phase(p.id, p.name, bool(p.is_group), bool(p.decides_winner))
+            for p in tournaments_service.list_phases(db, tournament.id)
+        ]
+        matches = [
+            _match_from_report(report, phase_id)
+            for report, phase_id in tournaments_service.list_member_reports(db, tournament.id)
+        ]
         rendered = _render(
-            tournament.share_token, locale, tournament.name, rows, total_all,
-            days, phases, sort, direction, active_day, active_phase, page, pages,
+            tournament.share_token, locale, tournament.name, phases, matches,
+            active_phase=_parse_phase(phase, {p.id for p in phases}),
+            active_day=_valid_day(day),
+            active_team=team.strip().casefold(),
         )
     return HTMLResponse(rendered, headers=_HEADERS)

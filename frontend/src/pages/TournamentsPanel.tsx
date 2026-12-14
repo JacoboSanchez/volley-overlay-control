@@ -11,7 +11,12 @@ import {
   setTournamentMatchPhase,
   updateTournament,
 } from '../api/tournaments';
-import type { Tournament, TournamentDetail, TournamentPhase } from '../api/tournaments';
+import type {
+  Tournament,
+  TournamentDetail,
+  TournamentPhase,
+  TournamentPhaseInput,
+} from '../api/tournaments';
 import { useConfirm } from '../components/ConfirmProvider';
 import CopyField from '../components/CopyField';
 import EmptyState from '../components/EmptyState';
@@ -270,7 +275,7 @@ function TournamentView({
 
   /** Save the complete ordered phase list, then re-read (a deleted phase
    *  unassigns its matches server-side). */
-  function savePhases(next: { id?: number; name: string }[]): Promise<boolean> {
+  function savePhases(next: TournamentPhaseInput[]): Promise<boolean> {
     return run(async () => {
       await updateTournament(id, { phases: next });
       await load();
@@ -287,6 +292,19 @@ function TournamentView({
   function onRenamePhase(phase: TournamentPhase, name: string): Promise<boolean> {
     if (!detail) return Promise.resolve(false);
     return savePhases(detail.phases.map((p) => (p.id === phase.id ? { ...p, name } : p)));
+  }
+
+  function onSetGroup(phase: TournamentPhase, isGroup: boolean) {
+    if (!detail) return;
+    void savePhases(
+      detail.phases.map((p) => (p.id === phase.id ? { ...p, is_group: isGroup } : p)),
+    );
+  }
+
+  /** Only one phase decides the winner; ``null`` clears it. */
+  function onSetDecider(phaseId: number | null) {
+    if (!detail) return;
+    void savePhases(detail.phases.map((p) => ({ ...p, decides_winner: p.id === phaseId })));
   }
 
   function onMovePhase(index: number, delta: number) {
@@ -440,6 +458,7 @@ function TournamentView({
         <section className="acc-overlay-panel acc-tpanel-phases">
           <h4>{t('acc.tournaments.phasesTitle')}</h4>
           <p className="acc-muted">{t('acc.tournaments.phasesHint')}</p>
+          <p className="acc-muted">{t('acc.tournaments.phaseKindsHint')}</p>
           {detail.phases.map((p, i) => (
             <div key={p.id} className="acc-tphase">
               <PhaseNameInput
@@ -448,6 +467,25 @@ function TournamentView({
                 busy={busy}
                 onRename={(name) => onRenamePhase(p, name)}
               />
+              <label className="acc-tphase-opt">
+                <input
+                  type="checkbox"
+                  checked={p.is_group}
+                  aria-disabled={busy}
+                  onChange={(e) => onSetGroup(p, e.target.checked)}
+                />
+                <span>{t('acc.tournaments.phaseGroup')}</span>
+              </label>
+              <label className="acc-tphase-opt">
+                <input
+                  type="radio"
+                  name="tournament-phase-decides"
+                  checked={p.decides_winner}
+                  aria-disabled={busy}
+                  onChange={() => onSetDecider(p.id)}
+                />
+                <span>{t('acc.tournaments.phaseDecides')}</span>
+              </label>
               <button
                 type="button"
                 className="acc-iconbtn"
@@ -495,6 +533,18 @@ function TournamentView({
               </button>
             </div>
           ))}
+          {detail.phases.length > 0 && (
+            <label className="acc-tphase-opt acc-tphase-none">
+              <input
+                type="radio"
+                name="tournament-phase-decides"
+                checked={!detail.phases.some((p) => p.decides_winner)}
+                aria-disabled={busy}
+                onChange={() => onSetDecider(null)}
+              />
+              <span>{t('acc.tournaments.phaseDecidesNone')}</span>
+            </label>
+          )}
           <form
             className="acc-tphase"
             onSubmit={(e) => {

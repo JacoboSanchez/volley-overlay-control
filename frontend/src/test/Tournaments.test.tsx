@@ -59,6 +59,12 @@ const detail = (over: Partial<api.TournamentDetail> = {}): api.TournamentDetail 
   ...over,
 });
 
+const ph = (
+  id: number,
+  name: string,
+  over: Partial<api.TournamentPhase> = {},
+): api.TournamentPhase => ({ id, name, is_group: false, decides_winner: false, ...over });
+
 const overlays = [{ oid: 'court1', description: null }] as unknown as OverlayPayload[];
 
 beforeEach(() => {
@@ -264,7 +270,7 @@ describe('TournamentsPanel', () => {
   });
 
   it('adds a phase, files a match under it and filters by phase', async () => {
-    const withPhase = detail({ phases: [{ id: 7, name: 'Final' }] });
+    const withPhase = detail({ phases: [ph(7, 'Final')] });
     await openDetail(withPhase);
 
     // Filter: only the match filed under "Final" stays.
@@ -291,7 +297,7 @@ describe('TournamentsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add phase' }));
     await waitFor(() =>
       expect(api.updateTournament).toHaveBeenCalledWith(1, {
-        phases: [{ id: 7, name: 'Final' }, { name: 'Semi-final' }],
+        phases: [ph(7, 'Final'), { name: 'Semi-final' }],
       }),
     );
   });
@@ -299,10 +305,7 @@ describe('TournamentsPanel', () => {
   it('says so when a phase filter matches nothing, and falls back when that phase goes', async () => {
     await openDetail(
       detail({
-        phases: [
-          { id: 7, name: 'Final' },
-          { id: 8, name: 'Semi' },
-        ],
+        phases: [ph(7, 'Final'), ph(8, 'Semi')],
       }),
     );
     fireEvent.change(screen.getByTestId('tournament-phase-filter'), { target: { value: '8' } });
@@ -311,10 +314,10 @@ describe('TournamentsPanel', () => {
 
     // Removing the filtered phase re-reads the tournament; the filter resets to all.
     vi.mocked(api.updateTournament).mockResolvedValue(tournament());
-    vi.mocked(api.getTournament).mockResolvedValue(detail({ phases: [{ id: 7, name: 'Final' }] }));
+    vi.mocked(api.getTournament).mockResolvedValue(detail({ phases: [ph(7, 'Final')] }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove phase' })[1]!);
     await waitFor(() =>
-      expect(api.updateTournament).toHaveBeenCalledWith(1, { phases: [{ id: 7, name: 'Final' }] }),
+      expect(api.updateTournament).toHaveBeenCalledWith(1, { phases: [ph(7, 'Final')] }),
     );
     expect(await screen.findByText('Wolves')).toBeInTheDocument();
     expect(screen.getByTestId('tournament-phase-filter')).toHaveValue('');
@@ -323,10 +326,7 @@ describe('TournamentsPanel', () => {
   it('renames and reorders phases; a blank or rejected rename snaps back', async () => {
     await openDetail(
       detail({
-        phases: [
-          { id: 7, name: 'Final' },
-          { id: 8, name: 'Semi' },
-        ],
+        phases: [ph(7, 'Final'), ph(8, 'Semi')],
       }),
     );
     const input = () => screen.getAllByRole('textbox', { name: 'Phase name' })[0]!;
@@ -350,10 +350,7 @@ describe('TournamentsPanel', () => {
     fireEvent.blur(input());
     await waitFor(() =>
       expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
-        phases: [
-          { id: 7, name: 'Grand final' },
-          { id: 8, name: 'Semi' },
-        ],
+        phases: [ph(7, 'Grand final'), ph(8, 'Semi')],
       }),
     );
 
@@ -363,16 +360,13 @@ describe('TournamentsPanel', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Move down' })[0]!);
     await waitFor(() =>
       expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
-        phases: [
-          { id: 8, name: 'Semi' },
-          { id: 7, name: 'Final' },
-        ],
+        phases: [ph(8, 'Semi'), ph(7, 'Final')],
       }),
     );
   });
 
   it('keeps the typed phase name when adding it is rejected', async () => {
-    await openDetail(detail({ phases: [{ id: 7, name: 'Final' }] }));
+    await openDetail(detail({ phases: [ph(7, 'Final')] }));
     vi.mocked(api.updateTournament).mockRejectedValueOnce(new Error('dup'));
     fireEvent.change(screen.getByTestId('tournament-phase-input'), { target: { value: 'final' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add phase' }));
@@ -420,7 +414,7 @@ describe('TournamentsPanel', () => {
   });
 
   it('keeps keyboard focus while saving and after a row disappears', async () => {
-    await openDetail(detail({ phases: [{ id: 7, name: 'Final' }] }));
+    await openDetail(detail({ phases: [ph(7, 'Final')] }));
 
     // A control stays focusable (aria-disabled, not disabled) while a save is in flight.
     let finish: (v: api.Tournament) => void = () => {};
@@ -448,7 +442,7 @@ describe('TournamentsPanel', () => {
       match_count: 1,
     });
     vi.mocked(api.getTournament).mockResolvedValue(
-      detail({ phases: [{ id: 7, name: 'Final' }], matches: detail().matches.slice(1) }),
+      detail({ phases: [ph(7, 'Final')], matches: detail().matches.slice(1) }),
     );
     const remove = screen.getAllByRole('button', { name: 'Remove' })[0]!;
     remove.focus();
@@ -462,5 +456,46 @@ describe('TournamentsPanel', () => {
     vi.mocked(api.getTournament).mockResolvedValue(detail({ matches: [] }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove phase' }));
     await waitFor(() => expect(screen.getByTestId('tournament-phase-input')).toHaveFocus());
+  });
+
+  it('marks a group stage and moves the single winner-deciding phase', async () => {
+    await openDetail(
+      detail({ phases: [ph(7, 'Groups'), ph(8, 'Final', { decides_winner: true })] }),
+    );
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament());
+    const group = screen.getAllByRole('checkbox', { name: 'Group stage' });
+    const decides = screen.getAllByRole('radio', { name: 'Decides the winner' });
+    expect(group[0]).not.toBeChecked();
+    expect(decides[1]).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'No phase decides the winner' })).not.toBeChecked();
+
+    fireEvent.click(group[0]!);
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: [ph(7, 'Groups', { is_group: true }), ph(8, 'Final', { decides_winner: true })],
+      }),
+    );
+
+    // Choosing another phase clears the previous one in the same save.
+    await waitFor(() => expect(decides[0]).toHaveAttribute('aria-disabled', 'false'));
+    fireEvent.click(screen.getAllByRole('radio', { name: 'Decides the winner' })[0]!);
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: [ph(7, 'Groups', { decides_winner: true }), ph(8, 'Final')],
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: 'No phase decides the winner' })).toHaveAttribute(
+        'aria-disabled',
+        'false',
+      ),
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'No phase decides the winner' }));
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: [ph(7, 'Groups'), ph(8, 'Final')],
+      }),
+    );
   });
 });

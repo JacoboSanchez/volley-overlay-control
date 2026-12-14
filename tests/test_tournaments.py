@@ -36,6 +36,28 @@ def _archive(user_id, oid="court1", sets=(3, 1), names=("Wolves", "Hawks")):
     )
 
 
+def _played(user_id, names, scores, oid="court1"):
+    """Archive a match from its per-set ``(team 1, team 2)`` scores."""
+    won = [sum(a > b for a, b in scores), sum(b > a for a, b in scores)]
+    return match_archive.archive_match(
+        oid=make_skey(user_id, oid),
+        final_state={
+            f"team_{n}": {
+                "sets": won[n - 1],
+                "scores": {f"set_{i}": s[n - 1] for i, s in enumerate(scores, start=1)},
+            }
+            for n in (1, 2)
+        },
+        customization={"Team 1 Name": names[0], "Team 2 Name": names[1]},
+        winning_team=1 if won[0] > won[1] else 2,
+    )
+
+
+def _card(match_id):
+    """Marker for *match_id*'s card on the public page (its report link)."""
+    return f"/match/{match_id}/report?t="
+
+
 def _create(client, name="Winter Cup", **extra):
     res = client.post("/api/v1/tournaments", json={"name": name, **extra})
     assert res.status_code == 201, res.text
@@ -269,6 +291,44 @@ class TestShareAccess:
         res = client.get(f"/match/{m}/report")
         assert res.status_code == 200
         assert "/tournament/" not in res.text
+        assert "More matches from" not in res.text and 'class="phase-chip"' not in res.text
+
+    def test_report_names_its_phase_and_links_sibling_matches(self, client, anon):
+        uid = client.test_user_id
+        semi_a = _played(uid, ("Wolves", "Hawks"), [(25, 20), (25, 22)])
+        semi_b = _played(uid, ("Herons", "Owls"), [(25, 20), (25, 22)])
+        final = _played(uid, ("Wolves", "Herons"), [(20, 25), (25, 27)])
+        outsider = _played(uid, ("Ravens", "Crows"), [(25, 20), (25, 22)])
+        t = _create(client, name="Winter <Cup>", match_ids=[final, semi_a, semi_b])
+        token = t["share_token"]
+        res = client.patch(
+            f"/api/v1/tournaments/{t['id']}",
+            json={"phases": [{"name": "Semi-final"}, {"name": "Final"}]},
+        )
+        semi_phase = res.json()["phases"][0]["id"]
+        client.post(
+            f"/api/v1/tournaments/{t['id']}/matches/phase",
+            json={"match_ids": [semi_a, semi_b], "phase_id": semi_phase},
+        )
+
+        page = anon.get(f"/match/{semi_a}/report?t={token}").text
+        assert '<span class="phase-chip">Semi-final</span>' in page
+        assert "More matches from Winter &lt;Cup&gt;" in page
+        more = page[page.index('class="more"'):]
+        more = more[:more.index("</ul>")]
+        # Same-phase matches first; never the report itself or a non-member.
+        assert more.index(_card(semi_b)) < more.index(_card(final))
+        assert _card(semi_a) not in more and outsider not in more
+        assert "Herons 2–0 Owls" in more and "Wolves 0–2 Herons" in more
+        assert '<span class="ph">Semi-final</span>' in more
+        # Every sibling link keeps the reader inside the shared tournament.
+        assert more.count(f"t={token}") == 2
+
+        # A match with no phase shows no chip.
+        assert 'class="phase-chip"' not in anon.get(f"/match/{final}/report?t={token}").text
+        # The only match of a tournament has no siblings to list.
+        solo = _create(client, name="Solo", match_ids=[outsider])["share_token"]
+        assert "More matches from" not in anon.get(f"/match/{outsider}/report?t={solo}").text
 
 
 class TestPublicPage:
@@ -299,21 +359,51 @@ class TestPublicPage:
         # An impossible date degrades to "no filter" instead of a 500.
         assert anon.get(f"/tournament/{token}?day=2026-02-30").status_code == 200
 
-    def test_paginates_past_one_page(self, client, anon, monkeypatch):
-        from app.match_report import tournament as page_module
-
-        monkeypatch.setattr(page_module, "PAGE_SIZE", 2)
+    def test_lists_every_match_on_one_page(self, client, anon):
         uid = client.test_user_id
-        token = _create(
-            client, match_ids=[_archive(uid) for _ in range(3)],
-        )["share_token"]
-        first = anon.get(f"/tournament/{token}").text
-        assert first.count("Open report") == 2 and "Page 1 of 2" in first
-        second = anon.get(f"/tournament/{token}?page=2").text
-        assert second.count("Open report") == 1
-        # A page past the end clamps to the last one.
-        assert anon.get(f"/tournament/{token}?page=99").text.count("Open report") == 1
-        assert anon.get(f"/tournament/{token}?page=0").status_code == 422
+        ids = [_archive(uid) for _ in range(25)]
+        page = anon.get(f"/tournament/{_create(client, match_ids=ids)['share_token']}").text
+        assert all(_card(m) in page for m in ids)
+        assert "<b>25</b> matches" in page
+
+    def test_match_card_shows_set_scores_and_header_counts(self, client, anon):
+        uid = client.test_user_id
+        m = _played(uid, ("Wolves", "Hawks"), [(25, 20), (18, 25), (15, 9)])
+        token = _create(client, match_ids=[m])["share_token"]
+        page = anon.get(f"/tournament/{token}").text
+        assert "<b>2</b> teams" in page and "<b>3</b> sets played" in page
+        assert "<b>1</b> match<" in page
+        # Per-set points, the set winner's emphasised.
+        assert '<span class="sw">25</span><span>18</span><span class="sw">15</span>' in page
+        assert '<span>20</span><span class="sw">25</span><span>9</span>' in page
+        # The winner's line is the emphasised one.
+        won = page[page.index('<div class="line won">'):]
+        assert won.index("Wolves") < won.index('<div class="line">') < won.index("Hawks")
+        # No winner card without a phase that decides the winner.
+        assert "Champion" not in page and "Leader" not in page
+
+    def test_team_filter(self, client, anon):
+        uid = client.test_user_id
+        m1 = _played(uid, ("Wolves", "Hawks"), [(25, 20), (25, 20)])
+        m2 = _played(uid, ("Herons", "Owls"), [(25, 20), (25, 20)])
+        m3 = _played(uid, ("Owls", "WOLVES"), [(25, 20), (25, 20)])
+        token = _create(client, match_ids=[m1, m2, m3])["share_token"]
+        page = anon.get(f"/tournament/{token}").text
+        # Spelling variants are one team.
+        assert "<b>4</b> teams" in page and page.count("<option") == 5
+        wolves = anon.get(f"/tournament/{token}?team=WoLvEs").text
+        assert _card(m1) in wolves and _card(m3) in wolves and _card(m2) not in wolves
+        assert '<option value="wolves" selected>' in wolves
+        # An unknown team degrades to the unfiltered list.
+        unknown = anon.get(f"/tournament/{token}?team=nobody").text
+        assert all(_card(m) in unknown for m in (m1, m2, m3))
+        assert "selected" not in unknown
+
+    def test_team_names_are_escaped(self, client, anon):
+        uid = client.test_user_id
+        m = _played(uid, ('<b>"x"</b>', "Hawks"), [(25, 20), (25, 20)])
+        page = anon.get(f"/tournament/{_create(client, match_ids=[m])['share_token']}").text
+        assert '<b>"x"</b>' not in page and "&lt;b&gt;" in page
 
     def test_empty_tournament_renders(self, client, anon):
         token = _create(client)["share_token"]
@@ -443,13 +533,31 @@ class TestPhases:
         assert "All phases" in page and "Semi-final" in page
         assert "Wolves" in page and "Herons" in page
 
+        # One section per phase, the latest phase first.
+        assert page.index("<h2>Final</h2>") < page.index("<h2>Semi-final</h2>")
+        assert page.index(_card(m_final)) < page.index(_card(m_semi))
+
         only_final = anon.get(f"/tournament/{token}?phase={final['id']}").text
-        assert "Herons" in only_final and "Wolves" not in only_final
-        # The filter survives sorting links.
+        assert _card(m_final) in only_final and _card(m_semi) not in only_final
+        assert "<h2>Semi-final</h2>" not in only_final
+        # The filter survives the other filters' links.
         assert f"phase={final['id']}" in only_final
         # A stale / foreign phase id degrades to the unfiltered list.
         stale = anon.get(f"/tournament/{token}?phase=999999").text
-        assert "Wolves" in stale and "Herons" in stale
+        assert _card(m_semi) in stale and _card(m_final) in stale
+
+    def test_matches_without_a_phase_get_their_own_section(self, client, anon):
+        uid = client.test_user_id
+        m_final, m_loose = _archive(uid), _archive(uid)
+        t = _create(client, match_ids=[m_final, m_loose])
+        (final,) = self._phases(client, t["id"], [{"name": "Final"}])
+        client.post(
+            f"/api/v1/tournaments/{t['id']}/matches/phase",
+            json={"match_ids": [m_final], "phase_id": final["id"]},
+        )
+        page = anon.get(f"/tournament/{t['share_token']}").text
+        assert page.index("<h2>Final</h2>") < page.index("<h2>No phase</h2>")
+        assert page.index(_card(m_final)) < page.index(_card(m_loose))
 
     def test_malformed_phase_param_degrades_to_no_filter(self, client, anon):
         uid = client.test_user_id
@@ -472,8 +580,143 @@ class TestPhases:
         )
         token = t["share_token"]
         hit = anon.get(f"/tournament/{token}?phase={final['id']}").text
-        assert "Wolves" in hit
+        assert _card(m) in hit
         miss = anon.get(f"/tournament/{token}?phase={final['id']}&day=1999-01-01").text
-        assert "Wolves" not in miss and "No archived matches yet." in miss
+        assert _card(m) not in miss and "No archived matches yet." in miss
         # Each filter's links keep the other filter.
         assert f"phase={final['id']}" in miss and "day=1999-01-01" in miss
+
+    def test_phase_kinds_round_trip_and_survive_a_plain_reorder(self, client):
+        t = _create(client)
+        a, b = self._phases(client, t["id"], [
+            {"name": "Groups", "is_group": True},
+            {"name": "Final", "decides_winner": True},
+        ])
+        assert (a["is_group"], a["decides_winner"]) == (True, False)
+        assert (b["is_group"], b["decides_winner"]) == (False, True)
+        # A client that only reorders / renames (no flags) clears nothing.
+        b2, a2 = self._phases(client, t["id"], [
+            {"id": b["id"], "name": "Grand final"}, {"id": a["id"], "name": "Groups"},
+        ])
+        assert (a2["is_group"], b2["decides_winner"]) == (True, True)
+        # Flags can be turned off explicitly, and combined on one phase.
+        (only,) = self._phases(client, t["id"], [
+            {"id": a["id"], "name": "League", "is_group": True, "decides_winner": True},
+        ])
+        assert (only["is_group"], only["decides_winner"]) == (True, True)
+
+    def test_only_one_phase_can_decide_the_winner(self, client):
+        t = _create(client)
+        res = client.patch(f"/api/v1/tournaments/{t['id']}", json={"phases": [
+            {"name": "Semi", "decides_winner": True},
+            {"name": "Final", "decides_winner": True},
+        ]})
+        assert res.status_code == 400
+        assert client.get(f"/api/v1/tournaments/{t['id']}").json()["phases"] == []
+        # Moving the flag from one phase to another in one save is fine.
+        semi, final = self._phases(client, t["id"], [
+            {"name": "Semi", "decides_winner": True}, {"name": "Final"},
+        ])
+        semi2, final2 = self._phases(client, t["id"], [
+            {"id": semi["id"], "name": "Semi", "decides_winner": False},
+            {"id": final["id"], "name": "Final", "decides_winner": True},
+        ])
+        assert (semi2["decides_winner"], final2["decides_winner"]) == (False, True)
+
+
+class TestStandingsAndWinner:
+    def _setup(self, client, phases, assign):
+        """Create a tournament with *phases*; *assign* maps phase index -> match ids."""
+        ids = [m for group in assign.values() for m in group]
+        t = _create(client, match_ids=ids)
+        res = client.patch(f"/api/v1/tournaments/{t['id']}", json={"phases": phases})
+        assert res.status_code == 200, res.text
+        for index, group in assign.items():
+            client.post(
+                f"/api/v1/tournaments/{t['id']}/matches/phase",
+                json={"match_ids": group, "phase_id": res.json()["phases"][index]["id"]},
+            )
+        return t["share_token"], res.json()["phases"]
+
+    def _pool(self, uid):
+        return [
+            _played(uid, ("Wolves", "Hawks"), [(25, 20), (25, 22)]),
+            _played(uid, ("Hawks", "Owls"), [(25, 10), (20, 25), (15, 13)]),
+            _played(uid, ("owls", "Wolves"), [(25, 23), (19, 25), (10, 15)]),
+        ]
+
+    def test_group_stage_shows_standings(self, client, anon):
+        pool = self._pool(client.test_user_id)
+        token, _ = self._setup(client, [{"name": "Pool A", "is_group": True}], {0: pool})
+        page = anon.get(f"/tournament/{token}").text
+        assert "Standings" in page
+        body = page[page.index("<tbody>"):page.index("</tbody>")]
+        # Wolves 2-0, Hawks 1-1, Owls 0-2 (one team despite the two spellings).
+        assert body.index("Wolves") < body.index("Hawks") < body.index("owls")
+        assert body.count("<tr>") == 3
+        # Wolves: played 2, won 2, lost 0, sets 4-1, points 113-96.
+        assert (
+            '<td class="num">2</td><td class="num strong">2</td><td class="num">0</td>'
+            '<td class="num">4–1</td><td class="num">113–96</td>'
+        ) in body
+        # A group stage that does not decide the winner names no leader.
+        assert "Leader" not in page and "Champion" not in page
+
+    def test_standings_ignore_filters_and_stay_with_the_selected_phase(self, client, anon):
+        pool = self._pool(client.test_user_id)
+        token, phases = self._setup(client, [{"name": "Pool A", "is_group": True}], {0: pool})
+        page = anon.get(f"/tournament/{token}?team=hawks").text
+        assert _card(pool[2]) not in page
+        assert page[page.index("<tbody>"):].count("<tr>") == 3
+        # Filtered down to no match at all, the picked phase keeps its table.
+        empty = anon.get(f"/tournament/{token}?phase={phases[0]['id']}&day=1999-01-01").text
+        assert "Standings" in empty and "/report?t=" not in empty
+
+    def test_ordinary_phases_have_no_standings(self, client, anon):
+        pool = self._pool(client.test_user_id)
+        token, _ = self._setup(client, [{"name": "Round 1"}], {0: pool})
+        assert "Standings" not in anon.get(f"/tournament/{token}").text
+
+    def test_deciding_match_names_the_champion(self, client, anon):
+        uid = client.test_user_id
+        semi = _played(uid, ("Wolves", "Hawks"), [(25, 20), (25, 22)])
+        final = _played(uid, ("Wolves", "Owls"), [(20, 25), (25, 27)])
+        token, _ = self._setup(
+            client,
+            [{"name": "Semi-final"}, {"name": "Final", "decides_winner": True}],
+            {0: [semi], 1: [final]},
+        )
+        page = anon.get(f"/tournament/{token}").text
+        hero = page[page.index('class="card hero"'):page.index("</a>", page.index('class="card hero"'))]
+        assert "Champion" in hero and "Leader" not in hero
+        assert '<div class="hero-name">Owls</div>' in hero
+        assert "<strong>Owls 2</strong>" in hero and "25–20 · 27–25" in hero
+        # The card opens the deciding match's report.
+        assert _card(final) in page[:page.index('class="card hero"')] + hero
+        assert "Campeón" in anon.get(f"/tournament/{token}?lang=es").text
+
+    def test_no_champion_until_the_deciding_phase_has_a_match(self, client, anon):
+        uid = client.test_user_id
+        semi = _played(uid, ("Wolves", "Hawks"), [(25, 20), (25, 22)])
+        token, _ = self._setup(
+            client,
+            [{"name": "Semi-final"}, {"name": "Final", "decides_winner": True}],
+            {0: [semi]},
+        )
+        page = anon.get(f"/tournament/{token}").text
+        assert "Champion" not in page and 'class="card hero"' not in page
+
+    def test_deciding_group_stage_names_the_leader(self, client, anon):
+        pool = self._pool(client.test_user_id)
+        token, _ = self._setup(
+            client, [{"name": "League", "is_group": True, "decides_winner": True}], {0: pool},
+        )
+        page = anon.get(f"/tournament/{token}").text
+        start = page.index('class="card hero"')
+        hero = page[start:page.index("<nav", start)]
+        assert "Leader" in hero and "Champion" not in page
+        assert '<div class="hero-name">Wolves</div>' in hero
+        assert "2 won · 0 lost" in hero
+        # Not a link: the leader is a standing, not one match.
+        assert page[start - 5:start].endswith("<div ")
+        assert "Líder" in anon.get(f"/tournament/{token}?lang=es").text

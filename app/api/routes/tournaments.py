@@ -30,6 +30,12 @@ TournamentId = Annotated[int, Path(ge=1, le=_MAX_ID)]
 class PhaseOut(BaseModel):
     id: int
     name: str
+    is_group: bool = Field(
+        False, description="Group stage: the public page shows its standings",
+    )
+    decides_winner: bool = Field(
+        False, description="This phase decides the tournament winner (at most one)",
+    )
 
 
 class PhaseIn(BaseModel):
@@ -37,6 +43,12 @@ class PhaseIn(BaseModel):
         None, ge=1, le=_MAX_ID, description="Existing phase to keep; omit to create one",
     )
     name: str = Field(..., min_length=1, max_length=tournaments_service.PHASE_NAME_MAX_LENGTH)
+    is_group: bool | None = Field(
+        None, description="Omit to keep an existing phase's value (false for a new one)",
+    )
+    decides_winner: bool | None = Field(
+        None, description="Omit to keep an existing phase's value; only one phase may set it",
+    )
 
 
 class TournamentOut(BaseModel):
@@ -110,7 +122,13 @@ def _out(
         "share_url": f"{public_base_url(request)}/tournament/{row.share_token}",
         "match_count": match_count,
         "auto_add_oids": auto_add_oids,
-        "phases": [{"id": p.id, "name": p.name} for p in phases],
+        "phases": [
+            {
+                "id": p.id, "name": p.name,
+                "is_group": p.is_group, "decides_winner": p.decides_winner,
+            }
+            for p in phases
+        ],
         "created_at": row.created_at.timestamp() if row.created_at else None,
     }
 
@@ -223,7 +241,14 @@ def update_tournament(
         )
     if body.phases is not None:
         row = tournaments_service.set_phases(
-            db, user.id, tournament_id, [(p.id, p.name) for p in body.phases],
+            db, user.id, tournament_id,
+            [
+                tournaments_service.PhaseSpec(
+                    id=p.id, name=p.name,
+                    is_group=p.is_group, decides_winner=p.decides_winner,
+                )
+                for p in body.phases
+            ],
         )
     return _one(request, db, row)
 
