@@ -1,13 +1,15 @@
 """Access control for the packaged match-report route ``/match/{id}/report``.
 
-A report can be read three ways:
+A report can be read four ways:
 
 1. ``MATCH_REPORT_PUBLIC=true`` — open access (anyone with the
    non-guessable ``match_id`` can view it).
 2. a valid HMAC capability URL (``?exp=…&sig=…``), minted by the report's
    owner via ``POST /api/v1/matches/{id}/sign-url`` and signed with
    ``MATCH_REPORT_SIGNING_SECRET``.
-3. the report's **owner**, authenticated by their session cookie.
+3. a tournament share token (``?t=…``) whose tournament contains this
+   match — the owner grouped it into a tournament and shared that link.
+4. the report's **owner**, authenticated by their session cookie.
 """
 
 from __future__ import annotations
@@ -50,15 +52,32 @@ def cookie_user_owns(request: Request, match_id: str | None) -> bool:
         return owner_id == user.id
 
 
+def tournament_for_token(match_id: str | None, token: str | None) -> tuple[str, str] | None:
+    """``(share_token, name)`` of the tournament *token* names, iff it holds *match_id*."""
+    if not match_id or not token:
+        return None
+    from app import tournaments_service
+    from app.db.engine import session_scope
+
+    with session_scope() as db:
+        tournament = tournaments_service.share_token_grants(db, token, match_id)
+        if tournament is None:
+            return None
+        return tournament.share_token, tournament.name
+
+
 def check_read_access(
     request: Request,
     match_id: str | None = None,
     *,
     exp: str | None = None,
     sig: str | None = None,
+    tournament_token: str | None = None,
 ) -> None:
     """Raise ``HTTPException`` unless the caller may read this report."""
     if _public_mode_enabled():
+        return
+    if tournament_for_token(match_id, tournament_token) is not None:
         return
     if match_id is not None and (exp or sig):
         from app.match_report.signing import verify_signed_query

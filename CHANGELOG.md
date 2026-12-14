@@ -14,6 +14,31 @@ archive by hand.
 
 ## [Unreleased]
 
+### Added
+
+- **Tournaments: share a chosen set of match reports with one link.** On the
+  account Reports page, select matches and choose **Add to tournament…**, or
+  use the new **Tournaments** tab, to group matches from any of your
+  scoreboards under a name. Each tournament has a permanent public page at
+  `/tournament/<token>` that lists only those matches and opens their
+  reports without a login. It does not need `MATCH_REPORT_PUBLIC` and does
+  not reveal an overlay's output token. **Regenerate link** revokes the old
+  link; deleting a tournament keeps its reports.
+- **Tournament phases.** A tournament can define ordered phases (Group
+  stage, Semi-final, Final, …) and file each match under one. The shared
+  page gains a phase filter next to the day filter, and a Phase column.
+- **Auto-add.** A tournament can follow scoreboards so every match that
+  finishes on them joins it automatically.
+- New owner API under `/api/v1/tournaments`; `GET /api/v1/matches` summaries
+  now include the `tournaments` each match belongs to. Reports opened from a
+  tournament page link back to it, and their copy-link and CSV download keep
+  working for the recipient.
+
+### Changed
+
+- Database migration `0008_tournaments` adds four tables; it runs
+  automatically on startup.
+
 ## [7.7.4] - 2026-12-13
 
 ### Fixed

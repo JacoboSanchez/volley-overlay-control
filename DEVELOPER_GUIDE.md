@@ -398,9 +398,23 @@ The route is gated by `app/match_report/access.py`, which admits a reader if
 any of: the **owner's** session cookie is present; the URL carries a valid
 HMAC capability (`?exp=…&sig=…`, minted via
 `POST /api/v1/matches/{id}/sign-url` and signed with
-`MATCH_REPORT_SIGNING_SECRET` in `app/match_report/signing.py`); or
-`MATCH_REPORT_PUBLIC=true`. The old
+`MATCH_REPORT_SIGNING_SECRET` in `app/match_report/signing.py`); the URL
+carries a tournament share token (`?t=…`) for a tournament containing the
+match; or `MATCH_REPORT_PUBLIC=true`. The old
 `?token=` and admin paths are gone.
+
+#### Tournaments (`/tournament/{share_token}`)
+
+`app/tournaments_service.py` owns four tables (`app/db/models/tournament.py`):
+`tournaments` (owner, name, `share_token`), `tournament_matches` (membership,
+with an optional `phase_id`), `tournament_phases` (ordered, per tournament)
+and `tournament_auto_add` (overlay ids whose finished matches join). The owner
+API is `app/api/routes/tournaments.py`; the public page is
+`app/match_report/tournament.py`, which reuses the history page's helpers and
+CSS. `match_archive.archive_match` calls `auto_add_report` in a savepoint, so
+an auto-add failure can never lose the archived match. The service imports
+`match_archive` lazily because `app.api`'s package init imports the routes.
+The access model is in [AUTHENTICATION.md §7.2](AUTHENTICATION.md).
 
 ### C. Configuration & Extras
 

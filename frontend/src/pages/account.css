@@ -1656,6 +1656,209 @@
   }
 }
 
+/* ── Tournaments (Reports page tab, add dialog, tournament view) ───────── */
+.acc-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid #232833;
+  margin: 14px 0 16px;
+}
+.acc-tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #98a2b3;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 10px 14px;
+}
+.acc-tab:hover {
+  color: #e7e9ee;
+}
+.acc-tab.is-active {
+  border-bottom-color: #4f8cff;
+  color: #fff;
+}
+.acc-tpill {
+  margin: 0 4px 2px 0;
+}
+.acc-tdialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(440px, 84vw);
+}
+.acc-tdialog .dialog-title,
+.acc-tdialog .acc-muted,
+.acc-tdialog .acc-field {
+  margin: 0;
+}
+.acc-tdialog-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.acc-tdialog-option {
+  align-items: center;
+  border: 1px solid #2c333f;
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 14px;
+}
+.acc-tdialog-option.is-selected {
+  border-color: #4f8cff;
+}
+.acc-tdialog-option > span {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  gap: 2px;
+}
+.acc-tdialog-option small {
+  color: #98a2b3;
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+.acc-tdialog-check {
+  align-items: flex-start;
+  color: #cfd4dd;
+  cursor: pointer;
+  display: flex;
+  font-size: 0.9rem;
+  gap: 10px;
+  margin-top: 8px;
+}
+.acc-tdialog-check input {
+  margin-top: 3px;
+}
+.acc-tdialog-actions {
+  justify-content: flex-end;
+}
+.acc-tlist {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.acc-tcard {
+  background: #14171d;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.acc-tcard-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.acc-tcard-head strong {
+  font-size: 1rem;
+  margin-right: auto;
+}
+.acc-tback {
+  background: none;
+  border: 0;
+  color: #79a8ff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 6px 0;
+}
+.acc-thead {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 6px 0 4px;
+}
+.acc-thead h3,
+.acc-thead h4 {
+  margin: 0 auto 0 0;
+}
+.acc-thead h3 {
+  font-size: 1.3rem;
+}
+.acc-thead--matches {
+  margin-top: 24px;
+}
+.acc-thead-rename {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.acc-thead-rename .acc-input {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+.acc-tpanels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.acc-tpanels h4 {
+  margin: 0 0 4px;
+}
+.acc-tpanels .acc-muted {
+  margin: 0 0 10px;
+}
+.acc-tpanel-share {
+  flex: 3 1 380px;
+  min-width: 0;
+}
+.acc-tpanel-auto {
+  flex: 2 1 260px;
+  min-width: 0;
+}
+.acc-tpanel-phases {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.acc-tphase {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  max-width: 460px;
+}
+.acc-tphase .acc-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.acc-tphase .acc-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.acc-tshare-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.acc-tshare-row .acc-copy {
+  flex: 1 1 260px;
+  max-width: none;
+}
+.acc-tshare-foot {
+  align-items: center;
+  border-top: 1px solid #232833;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .acc-overlay-card.is-new {
     animation: none;

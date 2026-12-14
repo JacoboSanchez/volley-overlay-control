@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app import overlays_service
+from app import overlays_service, tournaments_service
 from app.api import action_log, match_archive
 from app.api.dependencies import get_session
 from app.api.overlay_links_service import build_overlay_links, public_base_url
@@ -185,6 +185,9 @@ def delete_my_overlay(
     after_rollback(db, lifecycle_lease.release)
     if not overlays_service.delete_overlay(db, user.id, oid):
         raise HTTPException(status_code=404, detail="Overlay not found.")
+    # A later overlay that reuses this id must not inherit the deleted one's
+    # tournament auto-add subscriptions.
+    tournaments_service.clear_auto_add_for_overlay(db, user.id, oid)
     after_commit(
         db,
         partial(_delete_overlay_runtime, skey, lifecycle_lease),

@@ -13,6 +13,10 @@ export interface MatchSummary {
   team_1_name?: string | null;
   team_2_name?: string | null;
   mode?: string | null;
+  /** Tournaments this match belongs to (only on the account reports list). */
+  tournaments?: { id: number; name: string }[];
+  /** The match's phase within a tournament (only on a tournament's match list). */
+  phase_id?: number | null;
 }
 
 export type MatchSort = 'ended' | 'duration';

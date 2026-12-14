@@ -75,7 +75,8 @@ placement and adjust the offset to leave a safe margin.
 
 ### Match History
 *   **Auto-archive on match end**: Every finished match is recorded as a row in the `match_reports` table (DB-backed, scoped to the owning user) with the final state, customization, audit log, and config — frozen so cosmetic edits made afterwards do not retroactively rewrite history. Browse your own reports from the account area via the server-filtered and paginated `GET /api/v1/matches`, fetch or delete one via `GET`/`DELETE /api/v1/matches/{id}`, or delete a selected group transactionally via `POST /api/v1/matches/bulk-delete`.
-*   **Print-friendly per-match report** at `/match/{match_id}/report` (designed for the browser's "Save as PDF" workflow). The route is gated three ways: the owner's session cookie, an owner-minted signed share URL (`POST /api/v1/matches/{match_id}/sign-url`, HMAC-keyed by the separately persisted `MATCH_REPORT_SIGNING_SECRET`), or fully open when `MATCH_REPORT_PUBLIC=true`.
+*   **Print-friendly per-match report** at `/match/{match_id}/report` (designed for the browser's "Save as PDF" workflow). The route is gated: the owner's session cookie, an owner-minted signed share URL (`POST /api/v1/matches/{match_id}/sign-url`, HMAC-keyed by the separately persisted `MATCH_REPORT_SIGNING_SECRET`), a tournament share link (below), or fully open when `MATCH_REPORT_PUBLIC=true`.
+*   **Tournaments — one link for a chosen set of reports**: On the account **Reports** page, select matches and choose **Add to tournament…** (or open the **Tournaments** tab) to group matches from any of your scoreboards under a name. Each tournament has one permanent share link (`/tournament/<token>`) that lists just those matches and opens their reports without a login — nothing else in your account is exposed, and `MATCH_REPORT_PUBLIC` is not needed. Optionally define **phases** (Group stage, Semi-final, Final, …) and file each match under one; visitors can filter the shared page by phase as well as by day. Tick scoreboards under **Add new matches automatically** to have finished matches join as you play. **Regenerate link** revokes the old link; deleting a tournament keeps its reports.
 *   **Per-OID action audit log** capturing every state mutation with a compact post-state snapshot, stored as append-only database rows keyed by the per-user storage key. Exposed read-only via `GET /api/v1/audit?oid=...`.
 *   **Outbound webhooks** on `set_end`, `match_end`, `timeout`, and `serve_change` events. Configure via `WEBHOOKS_URL` (single endpoint) or `WEBHOOKS_JSON` (multi-target with per-event filtering); bodies are HMAC-SHA256-signed when a secret is set.
 
@@ -509,8 +510,12 @@ Because whatever answers gets to set most of this app's configuration — includ
 | `/api/v1/matches/bulk-delete` | `POST` — transactionally delete up to 100 selected reports owned by the caller. |
 | `/api/v1/matches/{match_id}` | `GET`/`DELETE` — full archived match snapshot, or delete it. |
 | `/api/v1/matches/{match_id}/sign-url` | `POST` — owner mints an HMAC-signed share URL for the printable report. |
+| `/api/v1/tournaments[/{id}]` | `GET`/`POST`/`PATCH`/`DELETE` — the user's tournaments: named sets of their match reports with a permanent share link, optional phases, and auto-add scoreboards. |
+| `/api/v1/tournaments/{id}/matches[/remove\|/phase]` | `POST` — add matches, remove them, or file them under a phase. |
+| `/api/v1/tournaments/{id}/regenerate-token` | `POST` — mint a new share link, revoking the old one. |
 | `/api/v1/game/undo` | `POST` — pop the last forward `add_point`/`add_set`/`add_timeout` from the audit log and reverse it. Returns 200 with `success=false` and `message="Nothing to undo."` when the log is empty. |
-| `/match/{match_id}/report` | `GET` — print-friendly HTML match report. Reachable by the owner's session cookie, an owner-minted signed URL, or by anyone when `MATCH_REPORT_PUBLIC=true`. |
+| `/match/{match_id}/report` | `GET` — print-friendly HTML match report. Reachable by the owner's session cookie, an owner-minted signed URL, a tournament share link, or by anyone when `MATCH_REPORT_PUBLIC=true`. |
+| `/tournament/{share_token}` | `GET` — public tournament page: the tournament's matches (filterable by day and phase) with links to their reports. |
 | `/overlay/{public_token}` | Overlay HTML for OBS browser sources (built-in engine; no cookie). `?style=mosaic` renders a preview grid of every selectable style. |
 | `/follow/{public_token}` | Public mobile-first spectator page (no cookie). |
 | `/ws/{public_token}` | WebSocket for OBS browser sources (overlay state broadcast; no cookie). |

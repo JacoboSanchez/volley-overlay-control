@@ -94,6 +94,7 @@ volley-overlay-control/
 │   ├── match_report/          # Report/history routes, access, signing, stats, renderers, export, template
 │   ├── overlay_key.py         # Storage-key helpers — make_skey/split_skey ("<user_id>:<oid>")
 │   ├── overlays_service.py    # Per-user overlay CRUD + public_token / skey resolution
+│   ├── tournaments_service.py # Tournaments: shareable sets of match reports, phases, auto-add
 │   ├── teams_service.py       # DB-backed team lists, global catalog, groups, per-user custom teams + seeding
 │   ├── presets_service.py     # DB-backed overlay/theme presets
 │   ├── settings_service.py    # DB-backed app settings (env-seed-then-DB-override, e.g. REGISTRATION_OPEN)
@@ -293,7 +294,7 @@ Key variables:
 - **Error tracking:** Sentry is inert unless `SENTRY_DSN` is configured. `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`, and `SENTRY_TRACES_SAMPLE_RATE` tune it; the setup scrubs bodies, cookies, query strings, and capability-bearing URL paths (`/overlay/`, `/follow/`, `/ws/`, `/api/state/`, `/api/teams/`, `/matches/`, `/match/`) from error events and sampled transactions alike.
 - **Match behaviour:** `MATCH_GAME_POINTS`, `MATCH_GAME_POINTS_LAST_SET`, `MATCH_SETS`, `STALE_SET_THRESHOLD_MINUTES` (minutes a single set may run before the control-UI abandoned-match prompt fires; `0` disables).
 - **Overlay / serving:** `OVERLAY_PUBLIC_URL` (public base URL for OBS output links behind a proxy), `APP_PORT`, `ENABLE_MULTITHREAD`, `LOGGING_LEVEL`.
-- **Reports:** `MATCH_REPORT_PUBLIC=true` opens `/match/{id}/report` to anyone with the link (otherwise owner-cookie or signed URL).
+- **Reports:** `MATCH_REPORT_PUBLIC=true` opens `/match/{id}/report` to anyone with the link (otherwise owner-cookie, signed URL, or a tournament share link — no env var involved).
 
 Full list in [README.md](README.md).
 
@@ -316,6 +317,7 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/overlays/{oid}/regenerate-control-token` | `POST` — mint a fresh control token, revoking the previously-shared `/board?c=` link |
 | `/api/v1/admin/users`, `/api/v1/admin/registration` | Admin user management + registration toggle (`require_admin`) |
 | `/api/v1/matches/{match_id}/sign-url` | `POST` — owner mints an HMAC-signed (`MATCH_REPORT_SIGNING_SECRET`) capability URL for `/match/{id}/report` |
+| `/api/v1/tournaments[/{id}]`, `…/matches[/remove\|/phase]`, `…/regenerate-token` | Owner CRUD for tournaments — named sets of match reports with a permanent share token, optional phases and auto-add overlays (`app/tournaments_service.py`) |
 | `/api/v1/session/rules?oid=X` | `POST` — update match rules (mode, points, sets) for the session |
 | `/api/v1/audit?oid=X[&limit=N]` | Most-recent records from the per-overlay action audit log |
 | `/api/v1/audit/consistency?oid=X` | Replay the audit log and report where it disagrees with live state (`app/api/audit_replay.py`) |
@@ -323,7 +325,8 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/matches/{match_id}` | Full archived snapshot (final_state, customization, audit_log, config) |
 | `/api/v1/game/undo` | Pop the last forward add_point/add_set/add_timeout and reverse it |
 | `/api/v1/ws?oid=X` | Control WebSocket for real-time state updates |
-| `/match/{match_id}/report` | Print-friendly HTML match report (gated: owner cookie, signed URL, or `MATCH_REPORT_PUBLIC=true`) |
+| `/match/{match_id}/report` | Print-friendly HTML match report (gated: owner cookie, signed URL, tournament `?t=` token, or `MATCH_REPORT_PUBLIC=true`) |
+| `/tournament/{share_token}` | Public tournament page — member matches with day/phase filters (capability token) |
 | `/overlay/{public_token}` | Overlay HTML template for OBS browser sources (capability token) |
 | `/follow/{public_token}` | Lightweight spectator view over the same feed |
 | `/ws/{public_token}` | WebSocket for OBS browser sources (overlay state broadcast) |
@@ -432,7 +435,7 @@ Use `app/oid_utils.py` for `extract_oid()` and `compose_output()` — do not imp
 1. `auth_router` — `/api/v1/auth/*` (registered first so it is never shadowed)
 2. `admin_users_router` — `/api/v1/admin/*` user management
 3. `api_router` — `/api/v1/*` REST + WebSocket API
-4. `match_report_router` — `/match/{id}/report`
+4. `match_report_router` — `/match/{id}/report` (then `match_history_router` — `/matches/{public_token}` and `tournament_router` — `/tournament/{share_token}`)
 5. `metrics_router` — `/metrics` (before the SPA mount so the catch-all never shadows it)
 6. `overlay_router` — `/overlay/*`, `/follow/*`, `/ws/*`, `/api/state/*`, `/api/teams/*`, and public `/api/themes`
 7. `app.mount("/fonts", ...)` — scoreboard fonts

@@ -379,6 +379,7 @@ REPORT_TEMPLATE = """<!doctype html>
     {ended_at_display} &middot; {duration_label} {duration_display}
   </div>
   <div class="toolbar" data-permalink="{permalink}">
+    {tournament_back}
     <button type="button" data-action="print"
             data-include-prompt="{btn_print_include_prompt}">{btn_print}</button>
     <button type="button" data-action="copy"

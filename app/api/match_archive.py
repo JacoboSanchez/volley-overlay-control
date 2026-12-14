@@ -29,7 +29,7 @@ from typing import Any
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, nullslast, select
-from sqlalchemy.orm import load_only
+from sqlalchemy.orm import Session, load_only
 from sqlalchemy.sql import Select
 
 from app.api import action_log
@@ -162,7 +162,7 @@ def archive_match(
     duration = None if started_at is None else max(0.0, ended_at - float(started_at))
     try:
         with session_scope() as db:
-            db.add(MatchReport(
+            report = MatchReport(
                 match_id=match_id,
                 user_id=user_id,
                 oid=raw_oid,
@@ -176,11 +176,32 @@ def archive_match(
                 points_limit=points_limit,
                 points_limit_last_set=points_limit_last_set,
                 sets_limit=sets_limit,
-            ))
+            )
+            db.add(report)
+            db.flush()
+            _auto_add_to_tournaments(db, user_id, raw_oid, report.id)
     except Exception as exc:
         logger.warning("Failed to archive match for %r: %s", skey, exc)
         return None
     return match_id
+
+
+def _auto_add_to_tournaments(
+    db: Session, user_id: int, raw_oid: str, report_id: int,
+) -> None:
+    """Join the new report to the tournaments following its overlay.
+
+    Runs in a savepoint so a failure here can only lose the membership rows,
+    never the archived match itself.
+    """
+    # Function-local: ``tournaments_service`` imports this module.
+    from app import tournaments_service
+
+    try:
+        with db.begin_nested():
+            tournaments_service.auto_add_report(db, user_id, raw_oid, report_id)
+    except Exception as exc:
+        logger.warning("Tournament auto-add failed for report %s: %s", report_id, exc)
 
 
 def _scope_predicates[S: Select[Any]](

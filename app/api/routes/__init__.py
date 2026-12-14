@@ -22,6 +22,7 @@ from app.api.routes import (
     session,
     state,
     teams,
+    tournaments,
     websocket,
 )
 from app.api.routes.lifespan import router_lifespan
@@ -45,6 +46,7 @@ api_router.include_router(websocket.router)
 api_router.include_router(client_log.router)
 api_router.include_router(audit.router)
 api_router.include_router(matches.router)
+api_router.include_router(tournaments.router)
 api_router.include_router(live_stats.router)
 
 __all__ = ["api_router", "router_lifespan"]

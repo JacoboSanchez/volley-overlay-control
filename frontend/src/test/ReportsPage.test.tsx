@@ -18,7 +18,15 @@ vi.mock('../api/reports', () => ({
   deleteMatches: vi.fn(),
 }));
 
+vi.mock('../api/tournaments', () => ({
+  TOURNAMENT_MATCH_CHUNK: 100,
+  listTournaments: vi.fn(),
+  addTournamentMatches: vi.fn(),
+  createTournament: vi.fn(),
+}));
+
 import * as overlaysApi from '../api/overlays';
+import * as tournamentsApi from '../api/tournaments';
 import * as reportsApi from '../api/reports';
 
 const overlay = (oid: string) =>
@@ -277,5 +285,51 @@ describe('ReportsPage', () => {
     await waitFor(() => expect(reportsApi.deleteMatches).toHaveBeenCalledTimes(1));
     expect(vi.mocked(reportsApi.deleteMatches).mock.calls[0]?.[0]).toHaveLength(20);
     confirmSpy.mockRestore();
+  });
+
+  it('adds the selected matches to a tournament and shows membership', async () => {
+    reportRows = [
+      { ...match('m1', 2000, 600), tournaments: [{ id: 3, name: 'Autumn League' }] },
+      match('m2', 1000, 1200),
+    ];
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([
+      {
+        id: 3,
+        name: 'Autumn League',
+        share_token: 't',
+        share_url: 'https://x/tournament/t',
+        match_count: 1,
+        auto_add_oids: [],
+        phases: [],
+        created_at: 1,
+      },
+    ]);
+    vi.mocked(tournamentsApi.addTournamentMatches).mockResolvedValue(1);
+    renderWithI18n(<ReportsPage />);
+    // The membership pill for m1 comes from the list response.
+    expect(await screen.findByText('Autumn League')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add to tournament…' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select match' })[1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to tournament…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    await waitFor(() =>
+      expect(tournamentsApi.addTournamentMatches).toHaveBeenCalledWith(3, ['m2']),
+    );
+    // Selection is cleared once the matches were added.
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Add to tournament…' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('switches to the Tournaments tab', async () => {
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
+    renderWithI18n(<ReportsPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Tournaments' }));
+    expect(await screen.findByText(/No tournaments yet/)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Tournaments' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 });

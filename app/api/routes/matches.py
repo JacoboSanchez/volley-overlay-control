@@ -12,9 +12,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from app import tournaments_service
 from app.api import match_archive
 from app.auth.dependencies import require_user
+from app.db.engine import get_db
 from app.db.models.user import User
 from app.match_report.signing import make_signed_query
 from app.overlay_key import is_valid_skey, make_skey, split_skey
@@ -70,6 +73,7 @@ def list_matches(
     limit: int = Query(20, ge=1, le=100, description="Page size"),
     offset: int = Query(0, ge=0, description="Rows to skip (newest first)"),
     user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
     """Return one filtered/sorted page of the caller's archived matches.
 
@@ -106,9 +110,17 @@ def list_matches(
         ended_to=ended_to,
     )
     summaries = [s for s in raw if _owns(s.get("oid"), user)]
+    # Which tournaments each listed match belongs to, so the Reports page can
+    # show membership without one request per row.
+    memberships = tournaments_service.tournaments_for_matches(
+        db, user.id, [s["match_id"] for s in summaries],
+    )
     return {
         "count": total,
-        "matches": [_present(s) for s in summaries],
+        "matches": [
+            {**_present(s), "tournaments": memberships.get(s["match_id"], [])}
+            for s in summaries
+        ],
         "limit": limit,
         "offset": offset,
         "sort": sort,

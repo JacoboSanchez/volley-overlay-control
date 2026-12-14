@@ -12,6 +12,12 @@ from app.db.models.preset import Preset
 from app.db.models.report import MatchReport
 from app.db.models.setting import Setting
 from app.db.models.team import Team, TeamGroup, TeamGroupMember, UserGroupTeam
+from app.db.models.tournament import (
+    Tournament,
+    TournamentAutoAdd,
+    TournamentMatch,
+    TournamentPhase,
+)
 from app.db.models.user import AuthSession, User
 
 __all__ = [
@@ -23,6 +29,10 @@ __all__ = [
     "Team",
     "TeamGroup",
     "TeamGroupMember",
+    "Tournament",
+    "TournamentAutoAdd",
+    "TournamentMatch",
+    "TournamentPhase",
     "User",
     "UserGroupTeam",
     "UserOverlay",

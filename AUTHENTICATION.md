@@ -156,14 +156,15 @@ the document whose whole job is being unambiguous about access. It is also
 not `Y`: the owner's cookie is *one* accepted mode, not a requirement, and
 there is no `require_user` dependency to point at.
 
-The accepted modes differ per route — the signed-URL mode exists only for
-the report pair, so a signed report link does **not** open match history:
+The accepted modes differ per route — the signed-URL and tournament-token
+modes exist only for the report pair, so neither a signed report link nor a
+tournament link opens match history:
 
-| Route | `MATCH_REPORT_PUBLIC=true` | Signed URL (`?exp=&sig=`) | Owner cookie | Otherwise |
-| :--- | :-: | :-: | :-: | :--- |
-| `/match/{id}/report` | ✅ | ✅ | ✅ | `401` |
-| `/match/{id}/report.csv` | ✅ | ✅ (same signature) | ✅ | `401` |
-| `/matches/{public_token}` | ✅ | — none | ✅ | `401` |
+| Route | `MATCH_REPORT_PUBLIC=true` | Signed URL (`?exp=&sig=`) | Tournament token (`?t=`) | Owner cookie | Otherwise |
+| :--- | :-: | :-: | :-: | :-: | :--- |
+| `/match/{id}/report` | ✅ | ✅ | ✅ member matches only | ✅ | `401` |
+| `/match/{id}/report.csv` | ✅ | ✅ (same signature) | ✅ member matches only | ✅ | `401` |
+| `/matches/{public_token}` | ✅ | — none | — none | ✅ | `401` |
 
 One trap worth stating: a `{public_token}` in the path does **not** imply
 the token is the credential. On `/overlay/` and `/follow/` it is; on
@@ -268,6 +269,12 @@ board and cannot touch the owner's account.
 | `GET` | `/matches/{id}` | Y | Owner-only (`404` otherwise). |
 | `DELETE` | `/matches/{id}` | Y | Owner-only delete (§8 / §7.1). |
 | `POST` | `/matches/{id}/sign-url` | Y | Owner mints an HMAC capability URL for the gated match report. Body: `{"ttl_seconds": int}`. Response embeds the time-bounded bearer capability `?exp=&sig=`; the signing key remains server-side in `MATCH_REPORT_SIGNING_SECRET`. |
+| `GET` / `POST` | `/tournaments` | Y | The caller's tournaments (named, shareable sets of their own match reports — §7.2). Creating one mints its `share_token`. |
+| `GET` / `PATCH` / `DELETE` | `/tournaments/{tournament_id}` | Y | Owner-only (`404` otherwise). `PATCH` renames it or replaces its auto-add overlays / phase list; `DELETE` revokes the share link and keeps the reports. |
+| `POST` | `/tournaments/{tournament_id}/matches` | Y | Add up to 100 match ids; ids owned by another account are ignored. |
+| `POST` | `/tournaments/{tournament_id}/matches/remove` | Y | Remove matches from the tournament (the reports are kept). |
+| `POST` | `/tournaments/{tournament_id}/matches/phase` | Y | File member matches under one of the tournament's own phases, or clear it. |
+| `POST` | `/tournaments/{tournament_id}/regenerate-token` | Y | Mint a new `share_token`; the previous link stops working immediately. |
 | `GET` | `/icons` | Y | Icon library listing (globals + the caller's own + quota). |
 | `POST` | `/icons/mine` | Y | Multipart icon upload into the caller's personal library (server-side resize → WebP; quota-capped). |
 | `PATCH` / `DELETE` | `/icons/mine/{id}` | Y | Rename / delete an own icon (delete also clears referencing teams). `404` for ids outside the caller's scope. |
@@ -437,6 +444,7 @@ declarative themes (data validated against a schema, like the presets in
 | `GET` | `/match/{match_id}/report` | G | Print-friendly match report. `check_read_access` admits `MATCH_REPORT_PUBLIC=true`, then a valid HMAC signature, then the owner's cookie; otherwise **401** (§7.1). |
 | `GET` | `/match/{match_id}/report.csv` | G | Point-log CSV for the same match, gated identically. A signed *report* link's `exp`/`sig` open the CSV too — the signature covers `match_id\|exp`, not the path. |
 | `GET` | `/matches/{public_token}` | G | Per-overlay archived-match listing. **The token is an identifier here, not a credential**: it selects the overlay (`404` if unknown), then the same gate as the report runs — `MATCH_REPORT_PUBLIC=true` or the owner's cookie, else `401`. Unlike `/follow/{public_token}`, holding the token is not sufficient. |
+| `GET` | `/tournament/{share_token}` | — | Public tournament page (§7.2). **The token is the credential**: it lists that tournament's matches and nothing else; unknown or regenerated tokens return `404`. Each report link it renders carries `?t=<share_token>`. |
 | `GET` | `/**` (SPA fallback) | — | Serves `index.html` for unknown paths |
 
 Everything marked `—` above is intentionally public; the three `G` rows
@@ -729,7 +737,11 @@ cookies, headers, query parameters, and capability paths:
 * An overlay `public_token` appears in the path. A signed match-report
   capability appears as `?exp=&sig=`.
 
-Treat URLs containing `c`, `public_token`, or `sig` as bearer secrets. They can
+A tournament `share_token` appears in the `/tournament/` path and as `?t=` on
+the report links that page renders.
+
+Treat URLs containing `c`, `public_token`, `sig`, or a tournament token as
+bearer secrets. They can
 appear in browser history and in request/proxy logs unless the deployment
 redacts them.
 
@@ -751,7 +763,10 @@ Access to ``/match/{match_id}/report`` is resolved by
      signing key never leaves the server.
    * Rotating ``MATCH_REPORT_SIGNING_SECRET`` invalidates every outstanding
      signed URL. Rotating the cookie-only ``SESSION_SECRET`` does not.
-3. **Public mode.** ``MATCH_REPORT_PUBLIC=true`` opens the report to
+3. **Tournament share token.** ``?t=<share_token>`` is accepted when the
+   token names a tournament that contains this match (§7.2). A valid token
+   for a tournament the match is *not* in grants nothing.
+4. **Public mode.** ``MATCH_REPORT_PUBLIC=true`` opens the report to
    anyone who holds the non-guessable ``match_id``.
 
 Otherwise the route returns ``401`` (``WWW-Authenticate: Cookie``).
@@ -763,6 +778,37 @@ Deleting a match is owner-only (``DELETE /api/v1/matches/{id}``).
 > headers — is gone, along with the admin-password signing key. The
 > signed replacement is still a URL credential, but it is scoped to one
 > report and expires instead of exposing a global, long-lived password.
+
+### 7.2 Tournaments — a permanent, revocable link to a chosen set of reports
+
+A **tournament** is a named collection of an owner's archived matches, drawn
+from any of their overlays (`app/tournaments_service.py`). It exists so an
+owner can share *some* reports with one link, without `MATCH_REPORT_PUBLIC`
+(server-wide) and without handing out an overlay `public_token` (which also
+opens the live output and the whole per-overlay history).
+
+* **Credential.** Each tournament has an unguessable `share_token` (18 random
+  bytes, like the overlay tokens), stored in `tournaments.share_token`.
+  `/tournament/{share_token}` lists the member matches; each report link on
+  it carries `?t=<share_token>`, which `check_read_access` accepts only for
+  matches that are members *at request time*.
+* **Scope.** The token reveals the tournament's name, its phase names, and
+  the member matches' reports. It does not reveal the overlay ids, the
+  owner's other matches, any `public_token`, or any control surface.
+* **Lifetime.** Permanent. There is no expiry; revocation is explicit:
+  regenerating the token (`POST …/regenerate-token`) or deleting the
+  tournament invalidates the link at once, and removing a match from the
+  tournament (or deleting the match) closes that one report.
+* **Why stored rather than signed.** The HMAC report URL is capped at 30
+  days and cannot be revoked individually; a tournament link is meant to be
+  posted once and stay valid, so it must be revocable instead.
+* **Auto-add.** A tournament can follow overlays: every match archived on a
+  followed overlay joins it. A follower therefore exposes *future* reports
+  from that overlay through the existing link — the owner opts in per
+  overlay, and deleting the overlay drops the subscription.
+* **Leak hygiene.** The page is served with `Referrer-Policy: no-referrer`
+  and `noindex`; `/tournament/` is in the Sentry capability-path scrub list
+  and on the rate limiter's capability surface (token guessing counts 404s).
 
 ### 7.2 `/api/v1/ws` — three board credentials
 

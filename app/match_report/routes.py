@@ -17,6 +17,8 @@ admits a reader if any of:
 * the URL carries a valid HMAC capability (``?exp=…&sig=…``), minted
   by the owner via ``POST /api/v1/matches/{id}/sign-url`` and signed
   with ``MATCH_REPORT_SIGNING_SECRET``;
+* the URL carries a tournament share token (``?t=…``) and the match is a
+  member of that tournament (see :mod:`app.match_report.tournament`);
 * ``MATCH_REPORT_PUBLIC=true``, in which case any caller with the
   (non-guessable, hash-prefixed) ``match_id`` can read the report.
   This matches the ``/overlay/{public_token}`` model and is
@@ -37,7 +39,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
 from app.api import match_archive
-from app.match_report.access import check_read_access
+from app.match_report.access import check_read_access, tournament_for_token
 from app.match_report.cards import _render_highlights
 from app.match_report.charts import _render_charts
 from app.match_report.color_utils import (
@@ -122,6 +124,8 @@ def match_report(
                                description="Signed-URL expiry (unix seconds)."),
     sig: str | None = Query(default=None,
                                description="Signed-URL HMAC-SHA256 hex digest."),
+    t: str | None = Query(default=None, max_length=64,
+                             description="Tournament share token."),
     lang: str | None = Query(
         default=None,
         description=(
@@ -136,7 +140,7 @@ def match_report(
     ),
     accept_language: str | None = Header(default=None),
 ) -> HTMLResponse:
-    check_read_access(request, match_id, exp=exp, sig=sig)
+    check_read_access(request, match_id, exp=exp, sig=sig, tournament_token=t)
     payload = match_archive.load_match(match_id)
     if payload is None:
         raise HTTPException(status_code=404, detail="Match not found.")
@@ -296,7 +300,22 @@ def match_report(
     # once at the template kwarg) and produce ``&amp;amp;`` for any
     # ``&`` in a team name.
     match_label = f"{team1_name} {team1_sets} – {team2_sets} {team2_name}"
+    # A reader who arrived from a tournament page keeps that context: the
+    # copy-link / permalink / CSV carry the share token (so the copied link
+    # works for the next reader too) and the toolbar links back to the
+    # tournament. ``tournament`` is ``None`` for a token that does not cover
+    # this match, so a stray ``?t=`` never renders a link.
+    tournament = tournament_for_token(match_id, t)
     permalink = f"/match/{match_id}/report"
+    tournament_back = ""
+    if tournament is not None:
+        share_token, tournament_name = tournament
+        permalink += "?" + urlencode({"t": share_token})
+        back_href = f"/tournament/{share_token}?" + urlencode({"lang": locale})
+        tournament_back = (
+            f'<a class="toolbar-link" href="{html.escape(back_href, quote=True)}">'
+            f"\u2039 {html.escape(tournament_name)}</a>"
+        )
     og_description = (
         _t(locale, "ogDescription",
            sets=set_scores, date=_fmt_ts(payload.get("ended_at")))
@@ -307,7 +326,10 @@ def match_report(
     # identical access ladder admits them. Built server-side so the
     # link works without JS.
     csv_params = urlencode(
-        [(k, v) for k, v in (("exp", exp), ("sig", sig)) if v],
+        [(k, v) for k, v in (
+            ("exp", exp), ("sig", sig),
+            ("t", tournament[0] if tournament is not None else None),
+        ) if v],
     )
     csv_href = f"/match/{match_id}/report.csv" + (
         f"?{csv_params}" if csv_params else ""
@@ -410,6 +432,7 @@ def match_report(
         btn_csv=html.escape(_t(locale, "downloadCsv")),
         csv_href=html.escape(csv_href, quote=True),
         permalink=html.escape(permalink, quote=True),
+        tournament_back=tournament_back,
     )
     return HTMLResponse(content=rendered)
 
@@ -425,17 +448,19 @@ def match_report_csv(
                                description="Signed-URL expiry (unix seconds)."),
     sig: str | None = Query(default=None,
                                description="Signed-URL HMAC-SHA256 hex digest."),
+    t: str | None = Query(default=None, max_length=64,
+                             description="Tournament share token."),
 ) -> Response:
     """Machine-readable point log for the same archived match.
 
     Access mirrors ``/match/{id}/report`` exactly — owner cookie,
-    signed URL, or ``MATCH_REPORT_PUBLIC``. The signature covers only
+    signed URL, tournament share token, or ``MATCH_REPORT_PUBLIC``. The signature covers only
     ``match_id|exp`` (not the path), so a signed *report* link's
     ``exp``/``sig`` params deliberately open the CSV too: it exposes
     the same collapsed audit slice the report's timeline already
     renders, just in rows.
     """
-    check_read_access(request, match_id, exp=exp, sig=sig)
+    check_read_access(request, match_id, exp=exp, sig=sig, tournament_token=t)
     payload = match_archive.load_match(match_id)
     if payload is None:
         raise HTTPException(status_code=404, detail="Match not found.")

@@ -1,0 +1,104 @@
+/** Tournaments — shareable collections of match reports (``/api/v1/tournaments/*``). */
+
+import { request } from './http';
+import type { MatchSummary } from './reports';
+
+/** A named stage of a tournament (Semi-final, Final, …). */
+export interface TournamentPhase {
+  id: number;
+  name: string;
+}
+
+export interface Tournament {
+  id: number;
+  name: string;
+  share_token: string;
+  /** Public page; permanent until the owner regenerates it. */
+  share_url: string;
+  match_count: number;
+  /** Overlays whose finished matches join the tournament automatically. */
+  auto_add_oids: string[];
+  /** Ordered phases matches can be filed under. */
+  phases: TournamentPhase[];
+  created_at: number | null;
+}
+
+export interface TournamentDetail extends Tournament {
+  matches: MatchSummary[];
+}
+
+export interface TournamentMatchesResult {
+  requested: number;
+  changed: number;
+  match_count: number;
+}
+
+/** Server-side cap on ``match_ids`` per request (``app/api/routes/tournaments.py``). */
+export const TOURNAMENT_MATCH_CHUNK = 100;
+
+export function listTournaments(): Promise<Tournament[]> {
+  return request('GET', '/tournaments');
+}
+
+export function getTournament(id: number): Promise<TournamentDetail> {
+  return request('GET', `/tournaments/${id}`);
+}
+
+export function createTournament(body: {
+  name: string;
+  match_ids?: string[];
+  auto_add_oids?: string[];
+}): Promise<TournamentDetail> {
+  return request('POST', '/tournaments', body);
+}
+
+export function updateTournament(
+  id: number,
+  body: {
+    name?: string;
+    auto_add_oids?: string[];
+    /** The complete ordered list: omit ``id`` to create, leave a phase out to delete it. */
+    phases?: { id?: number; name: string }[];
+  },
+): Promise<Tournament> {
+  return request('PATCH', `/tournaments/${id}`, body);
+}
+
+export function deleteTournament(id: number): Promise<void> {
+  return request('DELETE', `/tournaments/${id}`);
+}
+
+export function regenerateTournamentLink(id: number): Promise<Tournament> {
+  return request('POST', `/tournaments/${id}/regenerate-token`);
+}
+
+/** Add every id, in chunks the API accepts; returns how many were newly added. */
+export async function addTournamentMatches(id: number, matchIds: string[]): Promise<number> {
+  let added = 0;
+  for (let i = 0; i < matchIds.length; i += TOURNAMENT_MATCH_CHUNK) {
+    const res = await request<TournamentMatchesResult>('POST', `/tournaments/${id}/matches`, {
+      match_ids: matchIds.slice(i, i + TOURNAMENT_MATCH_CHUNK),
+    });
+    added += res.changed;
+  }
+  return added;
+}
+
+export function removeTournamentMatches(
+  id: number,
+  matchIds: string[],
+): Promise<TournamentMatchesResult> {
+  return request('POST', `/tournaments/${id}/matches/remove`, { match_ids: matchIds });
+}
+
+/** File member matches under a phase; ``null`` clears it. */
+export function setTournamentMatchPhase(
+  id: number,
+  matchIds: string[],
+  phaseId: number | null,
+): Promise<TournamentMatchesResult> {
+  return request('POST', `/tournaments/${id}/matches/phase`, {
+    match_ids: matchIds,
+    phase_id: phaseId,
+  });
+}

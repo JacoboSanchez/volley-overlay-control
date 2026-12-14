@@ -668,6 +668,36 @@ Responses:
 
 `X-Forwarded-For` is honoured for rate-limit bucketing when the app sits behind a reverse proxy. Configure uvicorn with `--proxy-headers` to also rewrite `request.client.host`.
 
+### Tournaments
+
+Owner-only (`vsession` cookie). A tournament is a named set of the caller's
+archived matches with one permanent public link.
+
+| Method | Path | Body | Returns |
+|--------|------|------|---------|
+| `GET` | `/api/v1/tournaments` | — | `Tournament[]` |
+| `POST` | `/api/v1/tournaments` | `{name, match_ids?, auto_add_oids?}` | `201` `TournamentDetail` |
+| `GET` | `/api/v1/tournaments/{id}` | — | `TournamentDetail` |
+| `PATCH` | `/api/v1/tournaments/{id}` | `{name?, auto_add_oids?, phases?}` | `Tournament` |
+| `DELETE` | `/api/v1/tournaments/{id}` | — | `204` |
+| `POST` | `/api/v1/tournaments/{id}/matches` | `{match_ids}` (≤100) | `{requested, changed, match_count}` |
+| `POST` | `/api/v1/tournaments/{id}/matches/remove` | `{match_ids}` | same |
+| `POST` | `/api/v1/tournaments/{id}/matches/phase` | `{match_ids, phase_id \| null}` | same |
+| `POST` | `/api/v1/tournaments/{id}/regenerate-token` | — | `Tournament` (new `share_url`) |
+
+`Tournament` is `{id, name, share_token, share_url, match_count,
+auto_add_oids, phases: [{id, name}], created_at}`; `TournamentDetail` adds
+`matches` — the same summaries as `GET /api/v1/matches`, each with its
+`phase_id`. `PATCH`'s `phases` is the **complete ordered list**: an entry with
+an `id` keeps (and may rename / reorder) that phase, one without creates it,
+and a phase left out is deleted (its matches stay, unassigned). Match ids that
+are unknown or belong to another account are skipped, not rejected.
+`GET /api/v1/matches` summaries carry `tournaments: [{id, name}]`.
+
+The public page is `GET /tournament/{share_token}` (server-rendered HTML;
+`?day=YYYY-MM-DD`, `?phase=<id>`, `?sort=ended|duration`, `?dir=`, `?page=`,
+`?lang=`). Its report links are `/match/{id}/report?t=<share_token>`.
+
 ### Admin
 
 The `/api/v1/admin/*` surface backs the SPA admin page at `/admin`

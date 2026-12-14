@@ -901,6 +901,37 @@
         "title": "CreateOverlayRequest",
         "type": "object"
       },
+      "CreateTournamentRequest": {
+        "properties": {
+          "auto_add_oids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Auto Add Oids",
+            "type": "array"
+          },
+          "match_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Match Ids",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateTournamentRequest",
+        "type": "object"
+      },
       "CustomTeamRequest": {
         "properties": {
           "color": {
@@ -1750,6 +1781,51 @@
           "output_url"
         ],
         "title": "OverlayOut",
+        "type": "object"
+      },
+      "PhaseIn": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Existing phase to keep; omit to create one",
+            "title": "Id"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PhaseIn",
+        "type": "object"
+      },
+      "PhaseOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PhaseOut",
         "type": "object"
       },
       "PresetCreateRequest": {
@@ -2631,6 +2707,214 @@
         "title": "TempPasswordResponse",
         "type": "object"
       },
+      "TournamentDetailOut": {
+        "properties": {
+          "auto_add_oids": {
+            "description": "Overlays whose finished matches join automatically",
+            "items": {
+              "type": "string"
+            },
+            "title": "Auto Add Oids",
+            "type": "array"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "match_count": {
+            "title": "Match Count",
+            "type": "integer"
+          },
+          "matches": {
+            "description": "Member match summaries (each with its ``phase_id``), newest first",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phases": {
+            "description": "Ordered phases (e.g. Semi-final, Final) matches can be filed under",
+            "items": {
+              "$ref": "#/components/schemas/PhaseOut"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "share_token": {
+            "title": "Share Token",
+            "type": "string"
+          },
+          "share_url": {
+            "description": "Public page; permanent until regenerated",
+            "title": "Share Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "share_token",
+          "share_url",
+          "match_count",
+          "auto_add_oids",
+          "phases",
+          "matches"
+        ],
+        "title": "TournamentDetailOut",
+        "type": "object"
+      },
+      "TournamentMatchPhaseRequest": {
+        "properties": {
+          "match_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Match Ids",
+            "type": "array"
+          },
+          "phase_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Target phase, or null for no phase",
+            "title": "Phase Id"
+          }
+        },
+        "required": [
+          "match_ids",
+          "phase_id"
+        ],
+        "title": "TournamentMatchPhaseRequest",
+        "type": "object"
+      },
+      "TournamentMatchesRequest": {
+        "properties": {
+          "match_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Match Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "match_ids"
+        ],
+        "title": "TournamentMatchesRequest",
+        "type": "object"
+      },
+      "TournamentMatchesResponse": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "match_count": {
+            "title": "Match Count",
+            "type": "integer"
+          },
+          "requested": {
+            "title": "Requested",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requested",
+          "changed",
+          "match_count"
+        ],
+        "title": "TournamentMatchesResponse",
+        "type": "object"
+      },
+      "TournamentOut": {
+        "properties": {
+          "auto_add_oids": {
+            "description": "Overlays whose finished matches join automatically",
+            "items": {
+              "type": "string"
+            },
+            "title": "Auto Add Oids",
+            "type": "array"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "match_count": {
+            "title": "Match Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phases": {
+            "description": "Ordered phases (e.g. Semi-final, Final) matches can be filed under",
+            "items": {
+              "$ref": "#/components/schemas/PhaseOut"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "share_token": {
+            "title": "Share Token",
+            "type": "string"
+          },
+          "share_url": {
+            "description": "Public page; permanent until regenerated",
+            "title": "Share Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "share_token",
+          "share_url",
+          "match_count",
+          "auto_add_oids",
+          "phases"
+        ],
+        "title": "TournamentOut",
+        "type": "object"
+      },
       "UpdateOverlayRequest": {
         "properties": {
           "description": {
@@ -2701,6 +2985,56 @@
           }
         },
         "title": "UpdateProfileRequest",
+        "type": "object"
+      },
+      "UpdateTournamentRequest": {
+        "properties": {
+          "auto_add_oids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Add Oids"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PhaseIn"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The complete ordered phase list; phases left out are deleted",
+            "title": "Phases"
+          }
+        },
+        "title": "UpdateTournamentRequest",
         "type": "object"
       },
       "UserOut": {
@@ -13208,6 +13542,551 @@
         ]
       }
     },
+    "/api/v1/tournaments": {
+      "get": {
+        "operationId": "list_tournaments_api_v1_tournaments_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TournamentOut"
+                  },
+                  "title": "Response List Tournaments Api V1 Tournaments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List the caller's tournaments",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      },
+      "post": {
+        "operationId": "create_tournament_api_v1_tournaments_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTournamentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create a tournament (optionally with matches)",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}": {
+      "delete": {
+        "operationId": "delete_tournament_api_v1_tournaments__tournament_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "required": true,
+            "schema": {
+              "title": "Tournament Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete a tournament (its matches are kept)",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      },
+      "get": {
+        "operationId": "get_tournament_api_v1_tournaments__tournament_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "required": true,
+            "schema": {
+              "title": "Tournament Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One tournament with its matches",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      },
+      "patch": {
+        "operationId": "update_tournament_api_v1_tournaments__tournament_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "required": true,
+            "schema": {
+              "title": "Tournament Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTournamentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename a tournament, or replace its auto-add overlays or phases",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/matches": {
+      "post": {
+        "operationId": "add_tournament_matches_api_v1_tournaments__tournament_id__matches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "required": true,
+            "schema": {
+              "title": "Tournament Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TournamentMatchesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentMatchesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add the caller's matches to a tournament",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/matches/phase": {
+      "post": {
+        "operationId": "set_tournament_match_phase_api_v1_tournaments__tournament_id__matches_phase_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "required": true,
+            "schema": {
+              "title": "Tournament Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TournamentMatchPhaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentMatchesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "File member matches under a phase (or clear it)",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/matches/remove": {
+      "post": {
+        "operationId": "remove_tournament_matches_api_v1_tournaments__tournament_id__matches_remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "required": true,
+            "schema": {
+              "title": "Tournament Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TournamentMatchesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentMatchesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove matches from a tournament (the reports are kept)",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/tournaments/{tournament_id}/regenerate-token": {
+      "post": {
+        "operationId": "regenerate_tournament_token_api_v1_tournaments__tournament_id__regenerate_token_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tournament_id",
+            "required": true,
+            "schema": {
+              "title": "Tournament Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mint a new share link, revoking the old one",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
     "/follow/{public_token}": {
       "get": {
         "description": "Mobile-friendly read-only follow view.\n\nResolves the public token like ``/overlay/{token}`` and serves a\nlightweight template that consumes the same ``/ws/{token}`` feed\nthe OBS templates use. Public by design \u2014 the page exposes no\nwrite paths and inherits the same data exposure as the OBS\noverlay it shadows.",
@@ -13379,6 +14258,25 @@
             }
           },
           {
+            "description": "Tournament share token.",
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tournament share token.",
+              "title": "T"
+            }
+          },
+          {
             "description": "Force the report locale (en/es/pt/it/fr/de). When the operator shares the report from the React control UI, the share dialog appends ``?lang=<active-locale>`` so the spectator sees the same language the operator was using. Falls back to the request's ``Accept-Language`` header (browser preference) when omitted, then to English. Unsupported values fall back the same way.",
             "in": "query",
             "name": "lang",
@@ -13440,7 +14338,7 @@
     },
     "/match/{match_id}/report.csv": {
       "get": {
-        "description": "Machine-readable point log for the same archived match.\n\nAccess mirrors ``/match/{id}/report`` exactly \u2014 owner cookie,\nsigned URL, or ``MATCH_REPORT_PUBLIC``. The signature covers only\n``match_id|exp`` (not the path), so a signed *report* link's\n``exp``/``sig`` params deliberately open the CSV too: it exposes\nthe same collapsed audit slice the report's timeline already\nrenders, just in rows.",
+        "description": "Machine-readable point log for the same archived match.\n\nAccess mirrors ``/match/{id}/report`` exactly \u2014 owner cookie,\nsigned URL, tournament share token, or ``MATCH_REPORT_PUBLIC``. The signature covers only\n``match_id|exp`` (not the path), so a signed *report* link's\n``exp``/``sig`` params deliberately open the CSV too: it exposes\nthe same collapsed audit slice the report's timeline already\nrenders, just in rows.",
         "operationId": "match_report_csv_match__match_id__report_csv_get",
         "parameters": [
           {
@@ -13486,6 +14384,25 @@
               ],
               "description": "Signed-URL HMAC-SHA256 hex digest.",
               "title": "Sig"
+            }
+          },
+          {
+            "description": "Tournament share token.",
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tournament share token.",
+              "title": "T"
             }
           }
         ],
@@ -13838,6 +14755,128 @@
           }
         },
         "summary": "Serve Sw"
+      }
+    },
+    "/tournament/{share_token}": {
+      "get": {
+        "operationId": "tournament_page_tournament__share_token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_token",
+            "required": true,
+            "schema": {
+              "title": "Share Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "ended",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "title": "Dir",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Phase",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public tournament page (share-token capability)"
       }
     }
   }

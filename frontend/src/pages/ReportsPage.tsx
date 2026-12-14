@@ -3,15 +3,19 @@ import { getOverlays } from '../api/overlays';
 import type { OverlayPayload } from '../api/overlays';
 import { deleteMatches, listReportDays, listReports } from '../api/reports';
 import type { MatchSummary } from '../api/reports';
+import AddToTournamentDialog from '../components/AddToTournamentDialog';
 import EmptyState from '../components/EmptyState';
 import MatchCalendar from '../components/MatchCalendar';
+import MatchTeams from '../components/MatchTeams';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useSelection } from '../hooks/useSelection';
 import { useI18n } from '../i18n';
+import TournamentsPanel from './TournamentsPanel';
 
 type SortKey = 'ended' | 'duration';
 type SortDir = 'asc' | 'desc';
+type Tab = 'reports' | 'tournaments';
 
 const PAGE_SIZE = 20;
 const MATCH_MODES = ['indoor', 'beach', 'table_tennis'] as const;
@@ -38,6 +42,13 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(false);
   const [overlaysLoaded, setOverlaysLoaded] = useState(false);
   const [error, setError] = useState('');
+  // ``?tab=tournaments`` deep-links the Tournaments tab.
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'tournaments'
+      ? 'tournaments'
+      : 'reports',
+  );
+  const [addOpen, setAddOpen] = useState(false);
 
   // Delete handlers can outlive the render that created them. Keep the
   // currently displayed query scopes in refs so a completed deletion never
@@ -233,13 +244,38 @@ export default function ReportsPage() {
     await deleteIds(ids);
   }
 
+  async function onAddedToTournament(name: string, added: number) {
+    setAddOpen(false);
+    sel.clear();
+    toast(t('acc.tournaments.toastAdded', { n: added, name }));
+    // Refresh the Tournament column for the rows just added.
+    await load();
+  }
+
   return (
     <div>
       <h2>{t('acc.reports.title')}</h2>
       <p className="acc-muted">{t('acc.reports.intro')}</p>
       {error && <div className="acc-error">{error}</div>}
 
-      {overlaysLoaded && !error && overlays.length === 0 ? (
+      <div className="acc-tabs" role="tablist">
+        {(['reports', 'tournaments'] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={`acc-tab${tab === key ? ' is-active' : ''}`}
+            onClick={() => setTab(key)}
+          >
+            {t(key === 'reports' ? 'acc.tournaments.tabAll' : 'acc.tournaments.tabTournaments')}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'tournaments' ? (
+        <TournamentsPanel overlays={overlays} onAddMatches={() => setTab('reports')} />
+      ) : overlaysLoaded && !error && overlays.length === 0 ? (
         <EmptyState action={{ to: '/overlays', label: t('acc.cta.createScoreboard') }}>
           {t('acc.reports.emptyNoOverlays')}
         </EmptyState>
@@ -310,6 +346,16 @@ export default function ReportsPage() {
                 {someSelected && (
                   <button
                     type="button"
+                    className="acc-btn"
+                    disabled={deleting}
+                    onClick={() => setAddOpen(true)}
+                  >
+                    {t('acc.tournaments.addSelected')}
+                  </button>
+                )}
+                {someSelected && (
+                  <button
+                    type="button"
                     className="acc-btn danger"
                     disabled={deleting}
                     onClick={onDeleteSelected}
@@ -359,6 +405,7 @@ export default function ReportsPage() {
                         </button>
                       </th>
                       <th scope="col">{t('acc.reports.colMatch')}</th>
+                      <th scope="col">{t('acc.tournaments.col')}</th>
                       <th scope="col">
                         <button
                           type="button"
@@ -388,6 +435,15 @@ export default function ReportsPage() {
                         </td>
                         <td data-label={t('acc.reports.colMatch')}>
                           <MatchTeams m={m} />
+                        </td>
+                        <td
+                          data-label={m.tournaments?.length ? t('acc.tournaments.col') : undefined}
+                        >
+                          {m.tournaments?.map((x) => (
+                            <span key={x.id} className="acc-pill is-on acc-tpill">
+                              {x.name}
+                            </span>
+                          ))}
                         </td>
                         <td data-label={t('acc.reports.colDuration')}>
                           {m.duration_s
@@ -448,27 +504,13 @@ export default function ReportsPage() {
           )}
         </>
       )}
+      <AddToTournamentDialog
+        open={addOpen}
+        matchIds={sel.ids}
+        oid={oid}
+        onClose={() => setAddOpen(false)}
+        onAdded={onAddedToTournament}
+      />
     </div>
-  );
-}
-
-/** "Team 1  3–1  Team 2", with the winner's name highlighted. Falls back to
- *  "Team 1" / "Team 2" when a match was archived without custom names. */
-function MatchTeams({ m }: { m: MatchSummary }) {
-  const { t } = useI18n();
-  const n1 = m.team_1_name || t('acc.reports.team', { n: 1 });
-  const n2 = m.team_2_name || t('acc.reports.team', { n: 2 });
-  const s1 = m.team_1_sets ?? 0;
-  const s2 = m.team_2_sets ?? 0;
-  return (
-    <span className="acc-match-teams">
-      <span className={`acc-match-name${m.winning_team === 1 ? ' is-winner' : ''}`}>{n1}</span>
-      <span className="acc-match-score">
-        {s1}
-        <span className="acc-match-dash">–</span>
-        {s2}
-      </span>
-      <span className={`acc-match-name${m.winning_team === 2 ? ' is-winner' : ''}`}>{n2}</span>
-    </span>
   );
 }

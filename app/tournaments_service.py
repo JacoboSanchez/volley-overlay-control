@@ -1,0 +1,561 @@
+"""Tournaments — per-user, shareable collections of archived match reports.
+
+Owns the ``tournaments``, ``tournament_matches`` and ``tournament_auto_add``
+tables (see :mod:`app.db.models.tournament`). Every owner-facing function is
+scoped to a ``user_id``; the public surface resolves a tournament only by its
+unguessable ``share_token``.
+"""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from typing import Any
+
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, load_only
+
+from app import overlays_service
+from app.db.models.report import MatchReport
+from app.db.models.tournament import (
+    Tournament,
+    TournamentAutoAdd,
+    TournamentMatch,
+    TournamentPhase,
+)
+from app.service_errors import (
+    ConflictServiceError,
+    NotFoundServiceError,
+    ServiceError,
+)
+
+logger = logging.getLogger(__name__)
+
+_SHARE_TOKEN_BYTES = 18  # → 24-char url-safe token, same as overlay tokens
+NAME_MAX_LENGTH = 120
+MAX_TOURNAMENTS_PER_USER = 200
+MAX_MATCHES_PER_TOURNAMENT = 500
+PHASE_NAME_MAX_LENGTH = 60
+MAX_PHASES_PER_TOURNAMENT = 20
+
+
+class TournamentError(ServiceError):
+    """A caller-fixable tournament error (blank name, unknown overlay, ...)."""
+
+
+class TournamentNotFoundError(TournamentError, NotFoundServiceError):
+    """The tournament does not exist in the caller's scope."""
+
+    status_code = 404
+
+
+class TournamentLimitError(TournamentError, ConflictServiceError):
+    """A per-user or per-tournament cap would be exceeded."""
+
+    status_code = 409
+
+
+def _generate_share_token(db: Session) -> str:
+    for _ in range(8):
+        token = secrets.token_urlsafe(_SHARE_TOKEN_BYTES)
+        exists = db.execute(
+            select(Tournament.id).where(Tournament.share_token == token)
+        ).first()
+        if exists is None:
+            return token
+    raise TournamentError("Could not allocate a unique share token.")  # pragma: no cover
+
+
+def _clean_name(raw: str) -> str:
+    name = " ".join((raw or "").split())
+    if not name:
+        raise TournamentError("Tournament name must not be empty.")
+    if len(name) > NAME_MAX_LENGTH:
+        raise TournamentError(
+            f"Tournament name must be at most {NAME_MAX_LENGTH} characters."
+        )
+    return name
+
+
+def _owned(db: Session, user_id: int, tournament_id: int) -> Tournament:
+    row = db.execute(
+        select(Tournament).where(
+            Tournament.id == tournament_id, Tournament.user_id == user_id,
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise TournamentNotFoundError("Tournament not found.")
+    return row
+
+
+# -- owner CRUD -----------------------------------------------------------
+
+
+def list_tournaments(db: Session, user_id: int) -> list[Tournament]:
+    return list(db.execute(
+        select(Tournament)
+        .where(Tournament.user_id == user_id)
+        .order_by(Tournament.created_at.desc(), Tournament.id.desc())
+    ).scalars().all())
+
+
+def get_tournament(db: Session, user_id: int, tournament_id: int) -> Tournament:
+    return _owned(db, user_id, tournament_id)
+
+
+def create_tournament(db: Session, user_id: int, name: str) -> Tournament:
+    count = db.execute(
+        select(func.count()).select_from(Tournament).where(Tournament.user_id == user_id)
+    ).scalar_one()
+    if count >= MAX_TOURNAMENTS_PER_USER:
+        raise TournamentLimitError(
+            f"You can have at most {MAX_TOURNAMENTS_PER_USER} tournaments."
+        )
+    row = Tournament(
+        user_id=user_id, name=_clean_name(name), share_token=_generate_share_token(db),
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def rename_tournament(
+    db: Session, user_id: int, tournament_id: int, name: str,
+) -> Tournament:
+    row = _owned(db, user_id, tournament_id)
+    row.name = _clean_name(name)
+    db.flush()
+    return row
+
+
+def delete_tournament(db: Session, user_id: int, tournament_id: int) -> None:
+    db.delete(_owned(db, user_id, tournament_id))
+    db.flush()
+
+
+def regenerate_share_token(
+    db: Session, user_id: int, tournament_id: int,
+) -> Tournament:
+    """Mint a fresh share token; the previous link stops working at once."""
+    row = _owned(db, user_id, tournament_id)
+    row.share_token = _generate_share_token(db)
+    db.flush()
+    return row
+
+
+# -- membership -----------------------------------------------------------
+
+
+def match_count(db: Session, tournament_id: int) -> int:
+    return int(db.execute(
+        select(func.count()).select_from(TournamentMatch)
+        .where(TournamentMatch.tournament_id == tournament_id)
+    ).scalar_one())
+
+
+def match_counts(db: Session, tournament_ids: list[int]) -> dict[int, int]:
+    if not tournament_ids:
+        return {}
+    rows = db.execute(
+        select(TournamentMatch.tournament_id, func.count())
+        .where(TournamentMatch.tournament_id.in_(tournament_ids))
+        .group_by(TournamentMatch.tournament_id)
+    ).all()
+    return {int(tid): int(n) for tid, n in rows}
+
+
+def add_matches(
+    db: Session, user_id: int, tournament_id: int, match_ids: list[str],
+) -> int:
+    """Add the caller's own matches to their tournament. Returns rows added.
+
+    Ownership of the reports is part of the lookup, so ids belonging to
+    another account (or malformed / unknown ones) are silently skipped —
+    the same contract as the bulk delete.
+    """
+    tournament = _owned(db, user_id, tournament_id)
+    wanted = list(dict.fromkeys(m for m in match_ids if isinstance(m, str)))
+    if not wanted:
+        return 0
+    report_ids = db.execute(
+        select(MatchReport.id).where(
+            MatchReport.user_id == user_id, MatchReport.match_id.in_(wanted),
+        )
+    ).scalars().all()
+    existing = set(db.execute(
+        select(TournamentMatch.match_report_id).where(
+            TournamentMatch.tournament_id == tournament.id,
+            TournamentMatch.match_report_id.in_(report_ids),
+        )
+    ).scalars().all()) if report_ids else set()
+    fresh = [rid for rid in report_ids if rid not in existing]
+    if not fresh:
+        return 0
+    if match_count(db, tournament.id) + len(fresh) > MAX_MATCHES_PER_TOURNAMENT:
+        raise TournamentLimitError(
+            f"A tournament can hold at most {MAX_MATCHES_PER_TOURNAMENT} matches."
+        )
+    db.add_all(
+        TournamentMatch(tournament_id=tournament.id, match_report_id=rid)
+        for rid in fresh
+    )
+    db.flush()
+    return len(fresh)
+
+
+def remove_matches(
+    db: Session, user_id: int, tournament_id: int, match_ids: list[str],
+) -> int:
+    tournament = _owned(db, user_id, tournament_id)
+    wanted = list(dict.fromkeys(m for m in match_ids if isinstance(m, str)))
+    if not wanted:
+        return 0
+    report_ids = select(MatchReport.id).where(
+        MatchReport.user_id == user_id, MatchReport.match_id.in_(wanted),
+    )
+    result = db.execute(
+        sa_delete(TournamentMatch).where(
+            TournamentMatch.tournament_id == tournament.id,
+            TournamentMatch.match_report_id.in_(report_ids),
+        )
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+# ``match_archive`` is imported inside the functions that need it: it lives in
+# the ``app.api`` package, whose ``__init__`` imports the tournament routes,
+# which import this module.
+
+
+def _summaries_stmt(tournament_id: int) -> Any:
+    from app.api import match_archive
+
+    return (
+        select(MatchReport, TournamentMatch.phase_id)
+        .options(load_only(*match_archive._SUMMARY_COLUMNS))
+        .join(TournamentMatch, TournamentMatch.match_report_id == MatchReport.id)
+        .where(TournamentMatch.tournament_id == tournament_id)
+    )
+
+
+def list_match_summaries(
+    db: Session,
+    tournament_id: int,
+    *,
+    ended_from: float | None = None,
+    ended_to: float | None = None,
+    phase_id: int | None = None,
+    sort: str = "ended",
+    direction: str = "desc",
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    """Member matches as ``match_archive`` summaries (``oid`` is the skey).
+
+    Each summary also carries the match's ``phase_id`` in this tournament
+    (``None`` when unassigned).
+    """
+    from app.api import match_archive
+
+    stmt = match_archive._summary_filters(
+        _summaries_stmt(tournament_id), ended_from=ended_from, ended_to=ended_to,
+    )
+    if phase_id is not None:
+        stmt = stmt.where(TournamentMatch.phase_id == phase_id)
+    order_col = MatchReport.duration_s if sort == "duration" else MatchReport.ended_at
+    order_value = func.coalesce(order_col, 0.0)
+    if direction == "asc":
+        stmt = stmt.order_by(order_value.asc(), MatchReport.id.asc())
+    else:
+        stmt = stmt.order_by(order_value.desc(), MatchReport.id.desc())
+    if offset:
+        stmt = stmt.offset(offset)
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return [
+        {**match_archive._summary(report), "phase_id": pid}
+        for report, pid in db.execute(stmt).all()
+    ]
+
+
+def count_match_summaries(
+    db: Session,
+    tournament_id: int,
+    *,
+    ended_from: float | None = None,
+    ended_to: float | None = None,
+    phase_id: int | None = None,
+) -> int:
+    from app.api import match_archive
+
+    stmt = match_archive._summary_filters(
+        select(func.count()).select_from(MatchReport)
+        .join(TournamentMatch, TournamentMatch.match_report_id == MatchReport.id)
+        .where(TournamentMatch.tournament_id == tournament_id),
+        ended_from=ended_from, ended_to=ended_to,
+    )
+    if phase_id is not None:
+        stmt = stmt.where(TournamentMatch.phase_id == phase_id)
+    return int(db.execute(stmt).scalar_one())
+
+
+def list_match_times(db: Session, tournament_id: int) -> list[float]:
+    """Non-null end timestamps of the member matches (for the day filter)."""
+    rows = db.execute(
+        select(MatchReport.ended_at)
+        .join(TournamentMatch, TournamentMatch.match_report_id == MatchReport.id)
+        .where(
+            TournamentMatch.tournament_id == tournament_id,
+            MatchReport.ended_at.is_not(None),
+        )
+    ).scalars().all()
+    return [float(ts) for ts in rows if ts is not None]
+
+
+def tournaments_for_matches(
+    db: Session, user_id: int, match_ids: list[str],
+) -> dict[str, list[dict[str, Any]]]:
+    """``match_id -> [{id, name}, ...]`` for the caller's reports list."""
+    if not match_ids:
+        return {}
+    rows = db.execute(
+        select(MatchReport.match_id, Tournament.id, Tournament.name)
+        .join(TournamentMatch, TournamentMatch.match_report_id == MatchReport.id)
+        .join(Tournament, Tournament.id == TournamentMatch.tournament_id)
+        .where(
+            Tournament.user_id == user_id,
+            MatchReport.match_id.in_(match_ids),
+        )
+        .order_by(Tournament.name, Tournament.id)
+    ).all()
+    out: dict[str, list[dict[str, Any]]] = {}
+    for match_id, tid, name in rows:
+        out.setdefault(match_id, []).append({"id": int(tid), "name": name})
+    return out
+
+
+# -- phases ---------------------------------------------------------------
+
+
+def _clean_phase_name(raw: str) -> str:
+    name = " ".join((raw or "").split())
+    if not name:
+        raise TournamentError("Phase name must not be empty.")
+    if len(name) > PHASE_NAME_MAX_LENGTH:
+        raise TournamentError(
+            f"Phase name must be at most {PHASE_NAME_MAX_LENGTH} characters."
+        )
+    return name
+
+
+def list_phases(db: Session, tournament_id: int) -> list[TournamentPhase]:
+    return list(db.execute(
+        select(TournamentPhase)
+        .where(TournamentPhase.tournament_id == tournament_id)
+        .order_by(TournamentPhase.position, TournamentPhase.id)
+    ).scalars().all())
+
+
+def phases_by_tournament(
+    db: Session, tournament_ids: list[int],
+) -> dict[int, list[TournamentPhase]]:
+    if not tournament_ids:
+        return {}
+    rows = db.execute(
+        select(TournamentPhase)
+        .where(TournamentPhase.tournament_id.in_(tournament_ids))
+        .order_by(TournamentPhase.position, TournamentPhase.id)
+    ).scalars().all()
+    out: dict[int, list[TournamentPhase]] = {}
+    for row in rows:
+        out.setdefault(row.tournament_id, []).append(row)
+    return out
+
+
+def set_phases(
+    db: Session,
+    user_id: int,
+    tournament_id: int,
+    phases: list[tuple[int | None, str]],
+) -> Tournament:
+    """Replace the tournament's ordered phase list.
+
+    Each entry is ``(id, name)``: an existing ``id`` keeps that phase (and its
+    matches) while renaming / reordering it; ``None`` creates a phase. Phases
+    left out are deleted — their matches stay in the tournament, unassigned.
+    """
+    tournament = _owned(db, user_id, tournament_id)
+    if len(phases) > MAX_PHASES_PER_TOURNAMENT:
+        raise TournamentLimitError(
+            f"A tournament can have at most {MAX_PHASES_PER_TOURNAMENT} phases."
+        )
+    cleaned = [(pid, _clean_phase_name(name)) for pid, name in phases]
+    folded = [name.casefold() for _, name in cleaned]
+    if len(set(folded)) != len(folded):
+        raise TournamentError("Phase names must be unique within a tournament.")
+    existing = {p.id: p for p in list_phases(db, tournament.id)}
+    kept_ids = [pid for pid, _ in cleaned if pid is not None]
+    if len(set(kept_ids)) != len(kept_ids) or any(pid not in existing for pid in kept_ids):
+        raise TournamentError("Unknown phase.")
+    for existing_id, stale in existing.items():
+        if existing_id not in kept_ids:
+            db.delete(stale)
+    db.flush()
+    # A save can swap two names or reuse a just-deleted one; park the kept
+    # phases on throwaway names first so the unique (tournament_id, name)
+    # constraint never sees a transient duplicate.
+    for kept_id in kept_ids:
+        existing[kept_id].name = f"~{secrets.token_hex(16)}"
+    db.flush()
+    for position, (phase_id, name) in enumerate(cleaned):
+        if phase_id is None:
+            db.add(TournamentPhase(
+                tournament_id=tournament.id, name=name, position=position,
+            ))
+        else:
+            existing[phase_id].name = name
+            existing[phase_id].position = position
+    db.flush()
+    return tournament
+
+
+def set_match_phase(
+    db: Session,
+    user_id: int,
+    tournament_id: int,
+    match_ids: list[str],
+    phase_id: int | None,
+) -> int:
+    """Move member matches into *phase_id* (``None`` = no phase). Returns rows changed."""
+    tournament = _owned(db, user_id, tournament_id)
+    if phase_id is not None:
+        phase = db.get(TournamentPhase, phase_id)
+        if phase is None or phase.tournament_id != tournament.id:
+            raise TournamentError("Unknown phase.")
+    wanted = list(dict.fromkeys(m for m in match_ids if isinstance(m, str)))
+    if not wanted:
+        return 0
+    report_ids = select(MatchReport.id).where(
+        MatchReport.user_id == user_id, MatchReport.match_id.in_(wanted),
+    )
+    rows = db.execute(
+        select(TournamentMatch).where(
+            TournamentMatch.tournament_id == tournament.id,
+            TournamentMatch.match_report_id.in_(report_ids),
+        )
+    ).scalars().all()
+    for row in rows:
+        row.phase_id = phase_id
+    db.flush()
+    return len(rows)
+
+
+# -- auto-add -------------------------------------------------------------
+
+
+def auto_add_oids(db: Session, tournament_id: int) -> list[str]:
+    return list(db.execute(
+        select(TournamentAutoAdd.oid)
+        .where(TournamentAutoAdd.tournament_id == tournament_id)
+        .order_by(TournamentAutoAdd.oid)
+    ).scalars().all())
+
+
+def auto_add_oids_by_tournament(
+    db: Session, tournament_ids: list[int],
+) -> dict[int, list[str]]:
+    if not tournament_ids:
+        return {}
+    rows = db.execute(
+        select(TournamentAutoAdd.tournament_id, TournamentAutoAdd.oid)
+        .where(TournamentAutoAdd.tournament_id.in_(tournament_ids))
+        .order_by(TournamentAutoAdd.oid)
+    ).all()
+    out: dict[int, list[str]] = {}
+    for tid, oid in rows:
+        out.setdefault(int(tid), []).append(oid)
+    return out
+
+
+def set_auto_add_oids(
+    db: Session, user_id: int, tournament_id: int, oids: list[str],
+) -> Tournament:
+    """Replace the overlays whose finished matches join this tournament."""
+    tournament = _owned(db, user_id, tournament_id)
+    wanted = list(dict.fromkeys(oids))
+    for oid in wanted:
+        if overlays_service.get_overlay(db, user_id, oid) is None:
+            raise TournamentError(f"Unknown scoreboard: {oid!r}.")
+    db.execute(
+        sa_delete(TournamentAutoAdd)
+        .where(TournamentAutoAdd.tournament_id == tournament.id)
+    )
+    db.add_all(
+        TournamentAutoAdd(tournament_id=tournament.id, oid=oid) for oid in wanted
+    )
+    db.flush()
+    return tournament
+
+
+def auto_add_report(db: Session, user_id: int, oid: str, report_id: int) -> int:
+    """Add a just-archived report to every tournament following its overlay.
+
+    Called from ``match_archive.archive_match`` inside the archive
+    transaction. A tournament already at the cap is skipped (and logged)
+    rather than failing the archive.
+    """
+    tournament_ids = db.execute(
+        select(Tournament.id)
+        .join(TournamentAutoAdd, TournamentAutoAdd.tournament_id == Tournament.id)
+        .where(Tournament.user_id == user_id, TournamentAutoAdd.oid == oid)
+    ).scalars().all()
+    added = 0
+    for tid in tournament_ids:
+        if match_count(db, tid) >= MAX_MATCHES_PER_TOURNAMENT:
+            logger.warning("Tournament %s is full; match not auto-added.", tid)
+            continue
+        db.add(TournamentMatch(tournament_id=tid, match_report_id=report_id))
+        added += 1
+    if added:
+        db.flush()
+    return added
+
+
+def clear_auto_add_for_overlay(db: Session, user_id: int, oid: str) -> int:
+    """Stop following a deleted overlay (a recreated oid must not inherit it)."""
+    owned = select(Tournament.id).where(Tournament.user_id == user_id)
+    result = db.execute(
+        sa_delete(TournamentAutoAdd).where(
+            TournamentAutoAdd.oid == oid,
+            TournamentAutoAdd.tournament_id.in_(owned),
+        )
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+# -- public (share-token) surface -----------------------------------------
+
+
+def get_by_share_token(db: Session, token: str) -> Tournament | None:
+    if not token or len(token) > 64:
+        return None
+    return db.execute(
+        select(Tournament).where(Tournament.share_token == token)
+    ).scalar_one_or_none()
+
+
+def share_token_grants(db: Session, token: str, match_id: str) -> Tournament | None:
+    """The tournament *token* names, iff *match_id* is one of its members."""
+    tournament = get_by_share_token(db, token)
+    if tournament is None:
+        return None
+    member = db.execute(
+        select(TournamentMatch.id)
+        .join(MatchReport, MatchReport.id == TournamentMatch.match_report_id)
+        .where(
+            TournamentMatch.tournament_id == tournament.id,
+            MatchReport.match_id == match_id,
+        )
+    ).first()
+    return tournament if member is not None else None
