@@ -20,6 +20,8 @@ export interface AddToTournamentDialogProps {
   onClose: () => void;
   /** Fired after the matches were added; ``added`` excludes ones already in it. */
   onAdded: (tournamentName: string, added: number) => void;
+  /** Fired when a new tournament was created but not every match made it in. */
+  onPartial?: () => void;
 }
 
 /** Pick an existing tournament, or name a new one, for the selected matches. */
@@ -29,6 +31,7 @@ export default function AddToTournamentDialog({
   oid,
   onClose,
   onAdded,
+  onPartial,
 }: AddToTournamentDialogProps) {
   const { t } = useI18n();
   const [tournaments, setTournaments] = useState<Tournament[] | null>(null);
@@ -37,15 +40,24 @@ export default function AddToTournamentDialog({
   const [autoAdd, setAutoAdd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A failed list load is not "no tournaments": offering only "New" would
+  // invite a duplicate of one that already exists.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    setChoice(NEW);
+    setName('');
+    setAutoAdd(false);
+    setError('');
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     let stale = false;
     setTournaments(null);
-    setChoice(NEW);
-    setName('');
-    setAutoAdd(false);
-    setError('');
+    setLoadFailed(false);
     listTournaments()
       .then((rows) => {
         if (stale) return;
@@ -53,15 +65,25 @@ export default function AddToTournamentDialog({
         if (rows[0]) setChoice(String(rows[0].id));
       })
       .catch(() => {
-        if (!stale) setTournaments([]);
+        if (!stale) setLoadFailed(true);
       });
     return () => {
       stale = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   const isNew = choice === NEW;
   const canSubmit = !busy && tournaments !== null && (!isNew || name.trim().length > 0);
+
+  /** The tournament exists but the follow-up chunk failed: select it, so the
+   *  retry adds the rest (already-added matches are skipped) instead of
+   *  creating a second tournament with the same name. */
+  function onPartialFailure(created: Tournament) {
+    setTournaments((rows) => [created, ...(rows ?? []).filter((x) => x.id !== created.id)]);
+    setChoice(String(created.id));
+    setError(t('acc.tournaments.errorPartial', { name: created.name }));
+    onPartial?.();
+  }
 
   async function submit() {
     if (!canSubmit) return;
@@ -76,7 +98,12 @@ export default function AddToTournamentDialog({
         });
         let added = created.match_count;
         if (matchIds.length > TOURNAMENT_MATCH_CHUNK) {
-          added += await addTournamentMatches(created.id, matchIds.slice(TOURNAMENT_MATCH_CHUNK));
+          try {
+            added += await addTournamentMatches(created.id, matchIds.slice(TOURNAMENT_MATCH_CHUNK));
+          } catch {
+            onPartialFailure(created);
+            return;
+          }
         }
         onAdded(created.name, added);
       } else {
@@ -106,7 +133,18 @@ export default function AddToTournamentDialog({
         </h3>
         <p className="acc-muted">{t('acc.tournaments.dialogHint')}</p>
         {error && <div className="acc-error">{error}</div>}
-        {tournaments === null ? (
+        {loadFailed ? (
+          <div className="acc-error">
+            {t('acc.tournaments.errorLoad')}{' '}
+            <button
+              type="button"
+              className="acc-btn ghost"
+              onClick={() => setAttempt((n) => n + 1)}
+            >
+              {t('acc.tournaments.retry')}
+            </button>
+          </div>
+        ) : tournaments === null ? (
           <p className="acc-muted">{t('acc.common.loading')}</p>
         ) : (
           <div className="acc-tdialog-options" role="radiogroup">

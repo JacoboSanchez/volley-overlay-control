@@ -6,9 +6,9 @@ route is owner-only and scoped to the authenticated user; the public page
 lives in :mod:`app.match_report.tournament`.
 """
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -22,13 +22,20 @@ from app.overlay_key import is_valid_skey, split_skey
 
 router = APIRouter()
 
+# Ids are 32-bit integer primary keys. Bounding them at the boundary turns an
+# out-of-range value into a 422 instead of a database overflow error (500).
+_MAX_ID = 2**31 - 1
+TournamentId = Annotated[int, Path(ge=1, le=_MAX_ID)]
+
 class PhaseOut(BaseModel):
     id: int
     name: str
 
 
 class PhaseIn(BaseModel):
-    id: int | None = Field(None, description="Existing phase to keep; omit to create one")
+    id: int | None = Field(
+        None, ge=1, le=_MAX_ID, description="Existing phase to keep; omit to create one",
+    )
     name: str = Field(..., min_length=1, max_length=tournaments_service.PHASE_NAME_MAX_LENGTH)
 
 
@@ -77,7 +84,9 @@ class TournamentMatchesRequest(BaseModel):
 
 class TournamentMatchPhaseRequest(BaseModel):
     match_ids: list[str] = Field(min_length=1, max_length=100)
-    phase_id: int | None = Field(..., description="Target phase, or null for no phase")
+    phase_id: int | None = Field(
+        ..., ge=1, le=_MAX_ID, description="Target phase, or null for no phase",
+    )
 
 
 class TournamentMatchesResponse(BaseModel):
@@ -184,7 +193,7 @@ def create_tournament(
     summary="One tournament with its matches",
 )
 def get_tournament(
-    tournament_id: int,
+    tournament_id: TournamentId,
     request: Request,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
@@ -199,7 +208,7 @@ def get_tournament(
     summary="Rename a tournament, or replace its auto-add overlays or phases",
 )
 def update_tournament(
-    tournament_id: int,
+    tournament_id: TournamentId,
     body: UpdateTournamentRequest,
     request: Request,
     user: User = Depends(require_user),
@@ -225,7 +234,7 @@ def update_tournament(
     summary="Delete a tournament (its matches are kept)",
 )
 def delete_tournament(
-    tournament_id: int,
+    tournament_id: TournamentId,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> None:
@@ -238,7 +247,7 @@ def delete_tournament(
     summary="Add the caller's matches to a tournament",
 )
 def add_tournament_matches(
-    tournament_id: int,
+    tournament_id: TournamentId,
     body: TournamentMatchesRequest,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
@@ -257,7 +266,7 @@ def add_tournament_matches(
     summary="Remove matches from a tournament (the reports are kept)",
 )
 def remove_tournament_matches(
-    tournament_id: int,
+    tournament_id: TournamentId,
     body: TournamentMatchesRequest,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
@@ -278,7 +287,7 @@ def remove_tournament_matches(
     summary="File member matches under a phase (or clear it)",
 )
 def set_tournament_match_phase(
-    tournament_id: int,
+    tournament_id: TournamentId,
     body: TournamentMatchPhaseRequest,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
@@ -299,7 +308,7 @@ def set_tournament_match_phase(
     summary="Mint a new share link, revoking the old one",
 )
 def regenerate_tournament_token(
-    tournament_id: int,
+    tournament_id: TournamentId,
     request: Request,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),

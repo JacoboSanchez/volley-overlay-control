@@ -131,6 +131,72 @@ describe('AddToTournamentDialog', () => {
     expect(await screen.findByText('Could not add the matches.')).toBeInTheDocument();
     expect(onAdded).not.toHaveBeenCalled();
   });
+
+  it('reports a failed list load as an error and retries it', async () => {
+    vi.mocked(api.listTournaments).mockRejectedValueOnce(new Error('boom'));
+    renderWithI18n(
+      <AddToTournamentDialog
+        open
+        matchIds={['m1']}
+        oid="court1"
+        onClose={() => {}}
+        onAdded={() => {}}
+      />,
+    );
+    expect(await screen.findByText(/Could not load tournaments/)).toBeInTheDocument();
+    // Not presented as "you have no tournaments": nothing can be created yet.
+    expect(screen.queryByTestId('tournament-name-input')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create and add' })).toBeDisabled();
+
+    vi.mocked(api.listTournaments).mockResolvedValue([tournament()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('radio', { name: /Winter Cup/ })).toBeChecked();
+  });
+
+  it('sends more than 100 matches in chunks, and a retry never creates a second tournament', async () => {
+    const ids = Array.from({ length: 130 }, (_, i) => `m${i}`);
+    vi.mocked(api.listTournaments).mockResolvedValue([]);
+    vi.mocked(api.createTournament).mockResolvedValue(
+      detail({ id: 9, name: 'Spring Open', match_count: 100 }),
+    );
+    vi.mocked(api.addTournamentMatches).mockRejectedValueOnce(new Error('boom'));
+    const onAdded = vi.fn();
+    const onPartial = vi.fn();
+    renderWithI18n(
+      <AddToTournamentDialog
+        open
+        matchIds={ids}
+        oid=""
+        onClose={() => {}}
+        onAdded={onAdded}
+        onPartial={onPartial}
+      />,
+    );
+    fireEvent.change(await screen.findByTestId('tournament-name-input'), {
+      target: { value: 'Spring Open' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create and add' }));
+
+    expect(
+      await screen.findByText(/Spring Open was created, but some matches/),
+    ).toBeInTheDocument();
+    expect(api.createTournament).toHaveBeenCalledWith({
+      name: 'Spring Open',
+      match_ids: ids.slice(0, 100),
+    });
+    expect(api.addTournamentMatches).toHaveBeenCalledWith(9, ids.slice(100));
+    expect(onPartial).toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
+    // The created tournament is now the selected target…
+    expect(screen.getByRole('radio', { name: /Spring Open/ })).toBeChecked();
+
+    // …so retrying adds to it rather than creating a duplicate.
+    vi.mocked(api.addTournamentMatches).mockResolvedValue(30);
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(onAdded).toHaveBeenCalledWith('Spring Open', 30));
+    expect(api.createTournament).toHaveBeenCalledTimes(1);
+    expect(api.addTournamentMatches).toHaveBeenLastCalledWith(9, ids);
+  });
 });
 
 describe('TournamentsPanel', () => {
@@ -225,5 +291,128 @@ describe('TournamentsPanel', () => {
         phases: [{ id: 7, name: 'Final' }, { name: 'Semi-final' }],
       }),
     );
+  });
+
+  it('says so when a phase filter matches nothing, and falls back when that phase goes', async () => {
+    await openDetail(
+      detail({
+        phases: [
+          { id: 7, name: 'Final' },
+          { id: 8, name: 'Semi' },
+        ],
+      }),
+    );
+    fireEvent.change(screen.getByTestId('tournament-phase-filter'), { target: { value: '8' } });
+    expect(screen.getByText('No matches in this phase.')).toBeInTheDocument();
+    expect(screen.queryByText('No matches yet.')).not.toBeInTheDocument();
+
+    // Removing the filtered phase re-reads the tournament; the filter resets to all.
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament());
+    vi.mocked(api.getTournament).mockResolvedValue(detail({ phases: [{ id: 7, name: 'Final' }] }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove phase' })[1]!);
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenCalledWith(1, { phases: [{ id: 7, name: 'Final' }] }),
+    );
+    expect(await screen.findByText('Wolves')).toBeInTheDocument();
+    expect(screen.getByTestId('tournament-phase-filter')).toHaveValue('');
+  });
+
+  it('renames and reorders phases; a blank or rejected rename snaps back', async () => {
+    await openDetail(
+      detail({
+        phases: [
+          { id: 7, name: 'Final' },
+          { id: 8, name: 'Semi' },
+        ],
+      }),
+    );
+    const input = () => screen.getAllByRole('textbox', { name: 'Phase name' })[0]!;
+
+    // Blank: nothing is sent and the saved name returns.
+    fireEvent.change(input(), { target: { value: '   ' } });
+    fireEvent.blur(input());
+    expect(input()).toHaveValue('Final');
+    expect(api.updateTournament).not.toHaveBeenCalled();
+
+    // Rejected by the server (e.g. a duplicate name): snaps back too.
+    vi.mocked(api.updateTournament).mockRejectedValueOnce(new Error('dup'));
+    fireEvent.change(input(), { target: { value: 'Semi' } });
+    fireEvent.blur(input());
+    await waitFor(() => expect(api.updateTournament).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(input()).toHaveValue('Final'));
+
+    // Accepted: the whole ordered list goes out with the new name.
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament());
+    fireEvent.change(input(), { target: { value: 'Grand final' } });
+    fireEvent.blur(input());
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: [
+          { id: 7, name: 'Grand final' },
+          { id: 8, name: 'Semi' },
+        ],
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Move down' })[0]).toBeEnabled(),
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Move down' })[0]!);
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: [
+          { id: 8, name: 'Semi' },
+          { id: 7, name: 'Final' },
+        ],
+      }),
+    );
+  });
+
+  it('keeps the typed phase name when adding it is rejected', async () => {
+    await openDetail(detail({ phases: [{ id: 7, name: 'Final' }] }));
+    vi.mocked(api.updateTournament).mockRejectedValueOnce(new Error('dup'));
+    fireEvent.change(screen.getByTestId('tournament-phase-input'), { target: { value: 'final' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add phase' }));
+    await waitFor(() => expect(api.updateTournament).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add phase' })).toBeEnabled());
+    expect(screen.getByTestId('tournament-phase-input')).toHaveValue('final');
+  });
+
+  it('renames, regenerates the link and deletes', async () => {
+    await openDetail(detail());
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament({ name: 'Summer Cup' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tournament name' }), {
+      target: { value: 'Summer Cup' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('heading', { name: 'Summer Cup' })).toBeInTheDocument();
+    expect(api.updateTournament).toHaveBeenCalledWith(1, { name: 'Summer Cup' });
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.mocked(api.regenerateTournamentLink).mockResolvedValue(
+      tournament({ share_token: 'new', share_url: 'https://x/tournament/new' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate link' }));
+    expect(await screen.findByDisplayValue('https://x/tournament/new')).toBeInTheDocument();
+
+    vi.mocked(api.deleteTournament).mockResolvedValue(undefined);
+    vi.mocked(api.listTournaments).mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete tournament' }));
+    await waitFor(() => expect(api.deleteTournament).toHaveBeenCalledWith(1));
+    expect(await screen.findByText(/No tournaments yet/)).toBeInTheDocument();
+  });
+
+  it('recovers from a failed load with Try again', async () => {
+    vi.mocked(api.listTournaments).mockResolvedValue([tournament()]);
+    vi.mocked(api.getTournament).mockRejectedValueOnce(new Error('boom'));
+    renderWithI18n(<TournamentsPanel overlays={overlays} onAddMatches={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+    expect(await screen.findByText(/Could not load tournaments/)).toBeInTheDocument();
+
+    vi.mocked(api.getTournament).mockResolvedValue(detail());
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Share link')).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load tournaments/)).not.toBeInTheDocument();
   });
 });

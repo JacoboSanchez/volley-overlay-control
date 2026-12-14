@@ -332,4 +332,16 @@ describe('ReportsPage', () => {
       'true',
     );
   });
+
+  it('re-reads the report list when coming back from the Tournaments tab', async () => {
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
+    renderWithI18n(<ReportsPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Tournaments' }));
+    await screen.findByText(/No tournaments yet/);
+    const before = vi.mocked(reportsApi.listReports).mock.calls.length;
+    fireEvent.click(screen.getByRole('tab', { name: 'All reports' }));
+    await waitFor(() =>
+      expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
 });

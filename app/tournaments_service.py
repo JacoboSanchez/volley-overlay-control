@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, load_only
 
 from app import overlays_service
@@ -196,12 +197,20 @@ def add_matches(
         raise TournamentLimitError(
             f"A tournament can hold at most {MAX_MATCHES_PER_TOURNAMENT} matches."
         )
-    db.add_all(
-        TournamentMatch(tournament_id=tournament.id, match_report_id=rid)
-        for rid in fresh
-    )
-    db.flush()
-    return len(fresh)
+    # The existence check above races with a concurrent add of the same match
+    # (a double-submitted dialog). Insert each row in its own savepoint so the
+    # loser of that race skips the duplicate instead of failing the request
+    # on the unique (tournament_id, match_report_id) constraint.
+    added = 0
+    for rid in fresh:
+        try:
+            with db.begin_nested():
+                db.add(TournamentMatch(tournament_id=tournament.id, match_report_id=rid))
+                db.flush()
+        except IntegrityError:
+            continue
+        added += 1
+    return added
 
 
 def remove_matches(

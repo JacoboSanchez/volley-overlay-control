@@ -1788,6 +1788,8 @@
           "id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -2794,6 +2796,8 @@
           "phase_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -13661,6 +13665,8 @@
             "name": "tournament_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Tournament Id",
               "type": "integer"
             }
@@ -13710,6 +13716,8 @@
             "name": "tournament_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Tournament Id",
               "type": "integer"
             }
@@ -13766,6 +13774,8 @@
             "name": "tournament_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Tournament Id",
               "type": "integer"
             }
@@ -13834,6 +13844,8 @@
             "name": "tournament_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Tournament Id",
               "type": "integer"
             }
@@ -13902,6 +13914,8 @@
             "name": "tournament_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Tournament Id",
               "type": "integer"
             }
@@ -13970,6 +13984,8 @@
             "name": "tournament_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Tournament Id",
               "type": "integer"
             }
@@ -14038,6 +14054,8 @@
             "name": "tournament_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Tournament Id",
               "type": "integer"
             }

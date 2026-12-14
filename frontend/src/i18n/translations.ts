@@ -768,6 +768,10 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.matchesTitle': 'Matches in this tournament',
     'acc.tournaments.addMatches': 'Add matches…',
     'acc.tournaments.emptyMatches': 'No matches yet.',
+    'acc.tournaments.emptyPhaseMatches': 'No matches in this phase.',
+    'acc.tournaments.errorPartial':
+      '{name} was created, but some matches could not be added. Try again to add the rest.',
+    'acc.tournaments.retry': 'Try again',
     'acc.tournaments.remove': 'Remove',
     'acc.tournaments.toastRemoved': 'Match removed from the tournament',
     'acc.tournaments.phasesTitle': 'Phases',
@@ -1756,6 +1760,10 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.matchesTitle': 'Partidos de este torneo',
     'acc.tournaments.addMatches': 'Añadir partidos…',
     'acc.tournaments.emptyMatches': 'Aún no hay partidos.',
+    'acc.tournaments.emptyPhaseMatches': 'No hay partidos en esta fase.',
+    'acc.tournaments.errorPartial':
+      '{name} se ha creado, pero no se pudieron añadir algunos partidos. Inténtalo de nuevo para añadir el resto.',
+    'acc.tournaments.retry': 'Reintentar',
     'acc.tournaments.remove': 'Quitar',
     'acc.tournaments.toastRemoved': 'Partido quitado del torneo',
     'acc.tournaments.phasesTitle': 'Fases',
@@ -2743,6 +2751,10 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.matchesTitle': 'Jogos deste torneio',
     'acc.tournaments.addMatches': 'Adicionar jogos…',
     'acc.tournaments.emptyMatches': 'Ainda não há jogos.',
+    'acc.tournaments.emptyPhaseMatches': 'Não há jogos nesta fase.',
+    'acc.tournaments.errorPartial':
+      '{name} foi criado, mas não foi possível adicionar alguns jogos. Tente novamente para adicionar os restantes.',
+    'acc.tournaments.retry': 'Tentar novamente',
     'acc.tournaments.remove': 'Remover',
     'acc.tournaments.toastRemoved': 'Jogo removido do torneio',
     'acc.tournaments.phasesTitle': 'Fases',
@@ -3722,6 +3734,10 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.matchesTitle': 'Partite di questo torneo',
     'acc.tournaments.addMatches': 'Aggiungi partite…',
     'acc.tournaments.emptyMatches': 'Nessuna partita.',
+    'acc.tournaments.emptyPhaseMatches': 'Nessuna partita in questa fase.',
+    'acc.tournaments.errorPartial':
+      '{name} è stato creato, ma non è stato possibile aggiungere alcune partite. Riprova per aggiungere le altre.',
+    'acc.tournaments.retry': 'Riprova',
     'acc.tournaments.remove': 'Rimuovi',
     'acc.tournaments.toastRemoved': 'Partita rimossa dal torneo',
     'acc.tournaments.phasesTitle': 'Fasi',
@@ -4709,6 +4725,10 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.matchesTitle': 'Matchs de ce tournoi',
     'acc.tournaments.addMatches': 'Ajouter des matchs…',
     'acc.tournaments.emptyMatches': 'Aucun match pour l’instant.',
+    'acc.tournaments.emptyPhaseMatches': 'Aucun match dans cette phase.',
+    'acc.tournaments.errorPartial':
+      '{name} a été créé, mais certains matchs n’ont pas pu être ajoutés. Réessayez pour ajouter les autres.',
+    'acc.tournaments.retry': 'Réessayer',
     'acc.tournaments.remove': 'Retirer',
     'acc.tournaments.toastRemoved': 'Match retiré du tournoi',
     'acc.tournaments.phasesTitle': 'Phases',
@@ -5657,9 +5677,9 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.dialogTitle': '{n} Spiel(e) zu einem Turnier hinzufügen',
     'acc.tournaments.dialogHint': 'Ein Spiel kann zu mehreren Turnieren gehören.',
     'acc.tournaments.newOption': 'Neues Turnier',
-    'acc.tournaments.newOptionHint': 'Erstellt es und gibt dir einen Link zum Teilen',
+    'acc.tournaments.newOptionHint': 'Erstellt es und gibt Ihnen einen Link zum Teilen',
     'acc.tournaments.nameLabel': 'Turniername',
-    'acc.tournaments.autoAddOne': 'Künftige Spiele von {oid} automatisch hinzufügen',
+    'acc.tournaments.autoAddOne': 'Künftige Spiele von {oid} auch automatisch hinzufügen',
     'acc.tournaments.add': 'Hinzufügen',
     'acc.tournaments.createAndAdd': 'Erstellen und hinzufügen',
     'acc.tournaments.toastAdded': '{n} Spiel(e) zu {name} hinzugefügt',
@@ -5667,9 +5687,9 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.errorLoad': 'Turniere konnten nicht geladen werden.',
     'acc.tournaments.errorSave': 'Das Turnier konnte nicht gespeichert werden.',
     'acc.tournaments.intro':
-      'Fasse Spiele beliebiger Anzeigetafeln unter einem Namen zusammen und teile sie mit einem einzigen Link.',
+      'Fassen Sie Spiele beliebiger Anzeigetafeln unter einem Namen zusammen und teilen Sie sie mit einem einzigen Link.',
     'acc.tournaments.empty':
-      'Noch keine Turniere. Erstelle hier eines oder wähle Spiele unter Alle Berichte aus und klicke auf „Zu Turnier hinzufügen…“.',
+      'Noch keine Turniere. Erstellen Sie hier eines oder wählen Sie Spiele unter Alle Berichte aus und klicken Sie auf „Zu Turnier hinzufügen…“.',
     'acc.tournaments.create': 'Turnier erstellen',
     'acc.tournaments.matchCount': '{n} Spiel(e)',
     'acc.tournaments.manage': 'Verwalten',
@@ -5681,14 +5701,14 @@ export const translations: Record<string, TranslationDict> = {
       'Der geteilte Link funktioniert dann nicht mehr. Die Spielberichte bleiben erhalten.',
     'acc.tournaments.shareTitle': 'Link zum Teilen',
     'acc.tournaments.shareHint':
-      'Jeder mit diesem Link kann die Spiele dieses Turniers sehen und ihre Berichte öffnen, ohne sich anzumelden. Sonst wird nichts aus deinem Konto sichtbar.',
+      'Jeder mit diesem Link kann die Spiele dieses Turniers sehen und ihre Berichte öffnen, ohne sich anzumelden. Sonst wird nichts aus Ihrem Konto sichtbar.',
     'acc.tournaments.permanent': 'Dauerhaft',
     'acc.tournaments.permanentHint':
-      'Funktioniert, bis du ihn neu erzeugst oder das Turnier löschst.',
+      'Funktioniert, bis Sie ihn neu erzeugen oder das Turnier löschen.',
     'acc.tournaments.regenerate': 'Link neu erzeugen',
     'acc.tournaments.confirmRegenTitle': 'Link neu erzeugen?',
     'acc.tournaments.confirmRegenMsg':
-      'Der aktuelle Link funktioniert sofort nicht mehr. Du musst den neuen teilen.',
+      'Der aktuelle Link funktioniert sofort nicht mehr. Sie müssen den neuen teilen.',
     'acc.tournaments.toastRegenerated': 'Neuer Link erstellt',
     'acc.tournaments.autoAddTitle': 'Neue Spiele automatisch hinzufügen',
     'acc.tournaments.autoAddHint':
@@ -5696,11 +5716,15 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.matchesTitle': 'Spiele in diesem Turnier',
     'acc.tournaments.addMatches': 'Spiele hinzufügen…',
     'acc.tournaments.emptyMatches': 'Noch keine Spiele.',
+    'acc.tournaments.emptyPhaseMatches': 'Keine Spiele in dieser Phase.',
+    'acc.tournaments.errorPartial':
+      '{name} wurde erstellt, aber einige Spiele konnten nicht hinzugefügt werden. Versuchen Sie es erneut, um die übrigen hinzuzufügen.',
+    'acc.tournaments.retry': 'Erneut versuchen',
     'acc.tournaments.remove': 'Entfernen',
     'acc.tournaments.toastRemoved': 'Spiel aus dem Turnier entfernt',
     'acc.tournaments.phasesTitle': 'Phasen',
     'acc.tournaments.phasesHint':
-      'Benenne die Phasen des Turniers, etwa Gruppenphase, Halbfinale oder Finale, und ordne jedes Spiel einer zu. Besucher können die geteilte Seite nach Phase filtern.',
+      'Benennen Sie die Phasen des Turniers, etwa Gruppenphase, Halbfinale oder Finale, und ordnen Sie jedes Spiel einer zu. Besucher können die geteilte Seite nach Phase filtern.',
     'acc.tournaments.phaseAdd': 'Phase hinzufügen',
     'acc.tournaments.phaseName': 'Name der Phase',
     'acc.tournaments.phaseCol': 'Phase',

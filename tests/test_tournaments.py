@@ -2,6 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import overlays_service, tournaments_service
 from app.api import match_archive
@@ -106,6 +107,73 @@ class TestOwnerApi:
             assert c2.post(f"{base}/regenerate-token").status_code == 404
             assert c2.get("/api/v1/tournaments").json() == []
 
+    def test_other_user_cannot_touch_matches_or_settings(self, client, db_session):
+        m = _archive(client.test_user_id)
+        t = _create(client, match_ids=[m])
+        with TestClient(create_app()) as c2:
+            login_client(c2, db_session, username="intruder")
+            base = f"/api/v1/tournaments/{t['id']}"
+            ids = {"match_ids": [m]}
+            assert c2.post(f"{base}/matches", json=ids).status_code == 404
+            assert c2.post(f"{base}/matches/remove", json=ids).status_code == 404
+            assert c2.post(
+                f"{base}/matches/phase", json={**ids, "phase_id": None},
+            ).status_code == 404
+            assert c2.patch(base, json={"phases": [{"name": "Final"}]}).status_code == 404
+            assert c2.patch(base, json={"auto_add_oids": []}).status_code == 404
+        detail = client.get(f"/api/v1/tournaments/{t['id']}").json()
+        assert detail["match_count"] == 1 and detail["phases"] == []
+
+    def test_out_of_range_ids_are_rejected_not_500(self, client):
+        huge = 10**30
+        t = _create(client, match_ids=[_archive(client.test_user_id)])
+        assert client.get(f"/api/v1/tournaments/{huge}").status_code == 422
+        assert client.delete(f"/api/v1/tournaments/{huge}").status_code == 422
+        base = f"/api/v1/tournaments/{t['id']}"
+        res = client.post(
+            f"{base}/matches/phase", json={"match_ids": ["x"], "phase_id": huge},
+        )
+        assert res.status_code == 422
+        res = client.patch(base, json={"phases": [{"id": huge, "name": "Final"}]})
+        assert res.status_code == 422
+
+    def test_partially_valid_patch_changes_nothing(self, client, db_session):
+        overlays_service.create_overlay(db_session, client.test_user_id, "court1")
+        db_session.commit()
+        t = _create(client)
+        res = client.patch(f"/api/v1/tournaments/{t['id']}", json={
+            "name": "Renamed",
+            "auto_add_oids": ["court1"],
+            "phases": [{"name": "Final"}, {"name": "FINAL"}],
+        })
+        assert res.status_code == 400
+        after = client.get(f"/api/v1/tournaments/{t['id']}").json()
+        assert (after["name"], after["auto_add_oids"], after["phases"]) == (
+            "Winter Cup", [], [],
+        )
+
+    def test_losing_a_concurrent_add_skips_the_duplicate(self, client, db_session, monkeypatch):
+        """A double-submitted add must not surface the unique violation."""
+        uid = client.test_user_id
+        m1, m2 = _archive(uid), _archive(uid)
+        t = _create(client)
+        real_flush = db_session.flush
+        calls = {"n": 0}
+
+        def flaky_flush(*args, **kwargs):
+            # Simulate the other request winning the race for the first row.
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise IntegrityError("insert", {}, Exception("duplicate"))
+            return real_flush(*args, **kwargs)
+
+        monkeypatch.setattr(db_session, "flush", flaky_flush)
+        added = tournaments_service.add_matches(db_session, uid, t["id"], [m1, m2])
+        monkeypatch.undo()
+        db_session.commit()
+        assert added == 1
+        assert client.get(f"/api/v1/tournaments/{t['id']}").json()["match_count"] == 1
+
     def test_match_limit(self, client, monkeypatch):
         uid = client.test_user_id
         monkeypatch.setattr(tournaments_service, "MAX_MATCHES_PER_TOURNAMENT", 1)
@@ -176,6 +244,25 @@ class TestShareAccess:
         client.delete(f"/api/v1/tournaments/{t['id']}")
         assert anon.get(f"/match/{m2}/report?t={token}").status_code == 401
 
+    def test_token_for_one_tournament_does_not_open_anothers_match(self, client, anon):
+        uid = client.test_user_id
+        in_a, in_b = _archive(uid), _archive(uid)
+        token_a = _create(client, name="A", match_ids=[in_a])["share_token"]
+        _create(client, name="B", match_ids=[in_b])
+        assert anon.get(f"/match/{in_b}/report?t={token_a}").status_code == 401
+        assert anon.get(f"/match/{in_b}/report.csv?t={token_a}").status_code == 401
+
+    def test_print_footer_never_carries_the_token(self, client, anon):
+        m = _archive(client.test_user_id)
+        token = _create(client, match_ids=[m])["share_token"]
+        page = anon.get(f"/match/{m}/report?t={token}").text
+        footer = page[page.index('class="footer-permalink"') - 200:]
+        footer = footer[:footer.index("</a>")]
+        assert f"/match/{m}/report" in footer
+        assert token not in footer
+        # The copy-link button still hands the next reader a working link.
+        assert f'data-permalink="/match/{m}/report?t={token}"' in page
+
     def test_owner_report_without_token_has_no_back_link(self, client):
         m = _archive(client.test_user_id)
         _create(client, match_ids=[m])
@@ -211,6 +298,22 @@ class TestPublicPage:
         assert "Aún no hay partidos archivados." in res.text
         # An impossible date degrades to "no filter" instead of a 500.
         assert anon.get(f"/tournament/{token}?day=2026-02-30").status_code == 200
+
+    def test_paginates_past_one_page(self, client, anon, monkeypatch):
+        from app.match_report import tournament as page_module
+
+        monkeypatch.setattr(page_module, "PAGE_SIZE", 2)
+        uid = client.test_user_id
+        token = _create(
+            client, match_ids=[_archive(uid) for _ in range(3)],
+        )["share_token"]
+        first = anon.get(f"/tournament/{token}").text
+        assert first.count("Open report") == 2 and "Page 1 of 2" in first
+        second = anon.get(f"/tournament/{token}?page=2").text
+        assert second.count("Open report") == 1
+        # A page past the end clamps to the last one.
+        assert anon.get(f"/tournament/{token}?page=99").text.count("Open report") == 1
+        assert anon.get(f"/tournament/{token}?page=0").status_code == 422
 
     def test_empty_tournament_renders(self, client, anon):
         token = _create(client)["share_token"]
@@ -347,3 +450,30 @@ class TestPhases:
         # A stale / foreign phase id degrades to the unfiltered list.
         stale = anon.get(f"/tournament/{token}?phase=999999").text
         assert "Wolves" in stale and "Herons" in stale
+
+    def test_malformed_phase_param_degrades_to_no_filter(self, client, anon):
+        uid = client.test_user_id
+        t = _create(client, match_ids=[_archive(uid)])
+        self._phases(client, t["id"], [{"name": "Final"}])
+        token = t["share_token"]
+        for junk in ("%C2%B2", "9" * 5000, "-1", "abc", "1e3", "%20"):
+            res = anon.get(f"/tournament/{token}?phase={junk}")
+            assert res.status_code == 200, junk
+            assert "Wolves" in res.text
+
+    def test_day_and_phase_filters_combine(self, client, anon):
+        uid = client.test_user_id
+        m = _archive(uid)
+        t = _create(client, match_ids=[m])
+        (final,) = self._phases(client, t["id"], [{"name": "Final"}])
+        client.post(
+            f"/api/v1/tournaments/{t['id']}/matches/phase",
+            json={"match_ids": [m], "phase_id": final["id"]},
+        )
+        token = t["share_token"]
+        hit = anon.get(f"/tournament/{token}?phase={final['id']}").text
+        assert "Wolves" in hit
+        miss = anon.get(f"/tournament/{token}?phase={final['id']}&day=1999-01-01").text
+        assert "Wolves" not in miss and "No archived matches yet." in miss
+        # Each filter's links keep the other filter.
+        assert f"phase={final['id']}" in miss and "day=1999-01-01" in miss

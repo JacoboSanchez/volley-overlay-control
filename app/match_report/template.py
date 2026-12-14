@@ -446,7 +446,7 @@ REPORT_TEMPLATE = """<!doctype html>
   <div class="footer-line">{footer_text}</div>
   <div class="footer-line">
     <strong>{permalink_label}:</strong>
-    <a href="{permalink}" class="footer-permalink">{permalink_display}</a>
+    <a href="{footer_permalink}" class="footer-permalink">{permalink_display}</a>
   </div>
   <div class="footer-line">
     <strong>{generated_label}:</strong> {generated_at_display}

@@ -244,6 +244,14 @@ export default function ReportsPage() {
     await deleteIds(ids);
   }
 
+  function selectTab(next: Tab) {
+    if (next === tab) return;
+    setTab(next);
+    // Tournaments can be renamed / deleted and matches removed in the
+    // Tournaments tab, so the Tournament column is re-read on the way back.
+    if (next === 'reports') void load();
+  }
+
   async function onAddedToTournament(name: string, added: number) {
     setAddOpen(false);
     sel.clear();
@@ -266,7 +274,7 @@ export default function ReportsPage() {
             role="tab"
             aria-selected={tab === key}
             className={`acc-tab${tab === key ? ' is-active' : ''}`}
-            onClick={() => setTab(key)}
+            onClick={() => selectTab(key)}
           >
             {t(key === 'reports' ? 'acc.tournaments.tabAll' : 'acc.tournaments.tabTournaments')}
           </button>
@@ -274,7 +282,7 @@ export default function ReportsPage() {
       </div>
 
       {tab === 'tournaments' ? (
-        <TournamentsPanel overlays={overlays} onAddMatches={() => setTab('reports')} />
+        <TournamentsPanel overlays={overlays} onAddMatches={() => selectTab('reports')} />
       ) : overlaysLoaded && !error && overlays.length === 0 ? (
         <EmptyState action={{ to: '/overlays', label: t('acc.cta.createScoreboard') }}>
           {t('acc.reports.emptyNoOverlays')}
@@ -510,6 +518,7 @@ export default function ReportsPage() {
         oid={oid}
         onClose={() => setAddOpen(false)}
         onAdded={onAddedToTournament}
+        onPartial={() => void load()}
       />
     </div>
   );

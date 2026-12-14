@@ -301,12 +301,17 @@ def match_report(
     # ``&`` in a team name.
     match_label = f"{team1_name} {team1_sets} – {team2_sets} {team2_name}"
     # A reader who arrived from a tournament page keeps that context: the
-    # copy-link / permalink / CSV carry the share token (so the copied link
+    # copy-link button / CSV carry the share token (so the copied link
     # works for the next reader too) and the toolbar links back to the
     # tournament. ``tournament`` is ``None`` for a token that does not cover
     # this match, so a stray ``?t=`` never renders a link.
     tournament = tournament_for_token(match_id, t)
-    permalink = f"/match/{match_id}/report"
+    # The footer permalink is what ends up on paper / in a saved PDF, so it
+    # stays the bare report URL: printing one report must not hand out the
+    # token that opens the whole tournament. Only the interactive copy-link
+    # button (``permalink``) carries it.
+    footer_permalink = f"/match/{match_id}/report"
+    permalink = footer_permalink
     tournament_back = ""
     if tournament is not None:
         share_token, tournament_name = tournament
@@ -417,7 +422,8 @@ def match_report(
         timeline_hint=html.escape(_t(locale, "timelineHint")),
         footer_text=html.escape(_t(locale, "footer")),
         permalink_label=html.escape(_t(locale, "permalinkLabel")),
-        permalink_display=html.escape(permalink),
+        permalink_display=html.escape(footer_permalink),
+        footer_permalink=html.escape(footer_permalink, quote=True),
         generated_label=html.escape(_t(locale, "generatedLabel")),
         # Same shape (and same local-time enhancement) as the started /
         # ended cells in the match-facts table, so the footer reads

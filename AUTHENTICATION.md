@@ -806,6 +806,10 @@ opens the live output and the whole per-overlay history).
   followed overlay joins it. A follower therefore exposes *future* reports
   from that overlay through the existing link — the owner opts in per
   overlay, and deleting the overlay drops the subscription.
+* **Printed reports.** A report opened through a tournament link shows the
+  bare `/match/{id}/report` URL in its print footer, never the token: a
+  printed or saved-as-PDF report must not open the rest of the tournament.
+  Only the interactive copy-link button and the CSV link carry `?t=`.
 * **Leak hygiene.** The page is served with `Referrer-Policy: no-referrer`
   and `noindex`; `/tournament/` is in the Sentry capability-path scrub list
   and on the rate limiter's capability surface (token guessing counts 404s).

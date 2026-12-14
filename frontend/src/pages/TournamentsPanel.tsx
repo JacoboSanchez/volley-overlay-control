@@ -162,6 +162,7 @@ function TournamentView({
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
+    setError('');
     try {
       const res = await getTournament(id);
       if (mine === seq.current) setDetail(res);
@@ -174,28 +175,38 @@ function TournamentView({
     void load();
   }, [load]);
 
-  /** Run one mutation with the shared in-flight guard and error toast. */
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
+  /** Run one mutation with the shared in-flight guard and error toast.
+   *  Resolves to whether it went through. */
+  async function run(action: () => Promise<void>): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
     try {
       await action();
+      return true;
     } catch {
       toast(t('acc.tournaments.errorSave'), 'error');
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  if (error) {
+  const retry = (
+    <div className="acc-error">
+      {error}{' '}
+      <button type="button" className="acc-btn ghost" onClick={() => void load()}>
+        {t('acc.tournaments.retry')}
+      </button>
+    </div>
+  );
+  if (!detail) {
     return (
       <div>
         <BackButton onBack={onBack} total={total} />
-        <div className="acc-error">{error}</div>
+        {error ? retry : <p className="acc-muted">{t('acc.common.loading')}</p>}
       </div>
     );
   }
-  if (!detail) return <p className="acc-muted">{t('acc.common.loading')}</p>;
 
   const followed = new Set(detail.auto_add_oids);
 
@@ -250,24 +261,23 @@ function TournamentView({
 
   /** Save the complete ordered phase list, then re-read (a deleted phase
    *  unassigns its matches server-side). */
-  function savePhases(next: { id?: number; name: string }[]) {
-    void run(async () => {
+  function savePhases(next: { id?: number; name: string }[]): Promise<boolean> {
+    return run(async () => {
       await updateTournament(id, { phases: next });
       await load();
     });
   }
 
-  function onAddPhase() {
+  async function onAddPhase() {
     const name = newPhase.trim();
     if (!name || !detail) return;
-    setNewPhase('');
-    savePhases([...detail.phases, { name }]);
+    // Keep the typed name until the save goes through (a duplicate is rejected).
+    if (await savePhases([...detail.phases, { name }])) setNewPhase('');
   }
 
-  function onRenamePhase(phase: TournamentPhase, raw: string) {
-    const name = raw.trim();
-    if (!detail || !name || name === phase.name) return;
-    savePhases(detail.phases.map((p) => (p.id === phase.id ? { ...p, name } : p)));
+  function onRenamePhase(phase: TournamentPhase, name: string): Promise<boolean> {
+    if (!detail) return Promise.resolve(false);
+    return savePhases(detail.phases.map((p) => (p.id === phase.id ? { ...p, name } : p)));
   }
 
   function onMovePhase(index: number, delta: number) {
@@ -276,7 +286,7 @@ function TournamentView({
     const [moved] = next.splice(index, 1);
     if (!moved) return;
     next.splice(index + delta, 0, moved);
-    savePhases(next);
+    void savePhases(next);
   }
 
   function onSetPhase(m: MatchSummary, value: string) {
@@ -321,6 +331,7 @@ function TournamentView({
   return (
     <div>
       <BackButton onBack={onBack} total={total} />
+      {error && retry}
       <div className="acc-thead">
         {renaming ? (
           <form
@@ -409,18 +420,11 @@ function TournamentView({
           <p className="acc-muted">{t('acc.tournaments.phasesHint')}</p>
           {detail.phases.map((p, i) => (
             <div key={p.id} className="acc-tphase">
-              <input
-                // Re-keyed on the saved name so a rejected rename snaps back.
-                key={p.name}
-                className="acc-input"
-                defaultValue={p.name}
-                maxLength={60}
-                aria-label={t('acc.tournaments.phaseName')}
+              <PhaseNameInput
+                name={p.name}
+                label={t('acc.tournaments.phaseName')}
                 disabled={busy}
-                onBlur={(e) => onRenamePhase(p, e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur();
-                }}
+                onRename={(name) => onRenamePhase(p, name)}
               />
               <button
                 type="button"
@@ -452,7 +456,7 @@ function TournamentView({
                 title={t('acc.tournaments.phaseRemove')}
                 aria-label={t('acc.tournaments.phaseRemove')}
                 disabled={busy}
-                onClick={() => savePhases(detail.phases.filter((x) => x.id !== p.id))}
+                onClick={() => void savePhases(detail.phases.filter((x) => x.id !== p.id))}
               >
                 <span className="material-icons" aria-hidden="true">
                   delete
@@ -464,7 +468,7 @@ function TournamentView({
             className="acc-tphase"
             onSubmit={(e) => {
               e.preventDefault();
-              onAddPhase();
+              void onAddPhase();
             }}
           >
             <input
@@ -510,7 +514,13 @@ function TournamentView({
         </button>
       </div>
       {visibleMatches.length === 0 ? (
-        <EmptyState>{t('acc.tournaments.emptyMatches')}</EmptyState>
+        <EmptyState>
+          {t(
+            detail.matches.length === 0
+              ? 'acc.tournaments.emptyMatches'
+              : 'acc.tournaments.emptyPhaseMatches',
+          )}
+        </EmptyState>
       ) : (
         <table className="acc-table">
           <thead>
@@ -584,6 +594,47 @@ function TournamentView({
         </table>
       )}
     </div>
+  );
+}
+
+/** A phase's name, editable in place and saved on blur / Enter. The draft is
+ *  local so a blank or rejected rename snaps back to the saved name. */
+function PhaseNameInput({
+  name,
+  label,
+  disabled,
+  onRename,
+}: {
+  name: string;
+  label: string;
+  disabled: boolean;
+  onRename: (name: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+
+  async function commit() {
+    const next = draft.trim();
+    if (!next || next === name) {
+      setDraft(name);
+      return;
+    }
+    if (!(await onRename(next))) setDraft(name);
+  }
+
+  return (
+    <input
+      className="acc-input"
+      value={draft}
+      maxLength={60}
+      aria-label={label}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => void commit()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
   );
 }
 

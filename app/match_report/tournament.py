@@ -43,6 +43,21 @@ tournament_router = APIRouter()
 _HEADERS = {"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
 
 
+def _parse_phase(raw: str, known: set[int]) -> int | None:
+    """The phase id *raw* names, or ``None`` (= no phase filter).
+
+    Anything that is not one of this tournament's phase ids degrades to "no
+    filter": a stale id, another tournament's id, or junk. ``isdigit`` alone
+    is not enough to guard ``int()`` — it accepts characters such as ``²``
+    that ``int`` rejects, and an absurdly long digit string trips Python's
+    int-conversion limit — so restrict to short ASCII digit strings.
+    """
+    if not (raw.isascii() and raw.isdigit() and len(raw) <= 10):
+        return None
+    value = int(raw)
+    return value if value in known else None
+
+
 def _url(token: str, *, sort: str, direction: str, day: str, phase: int | None,
          locale: str, page: int = 1) -> str:
     params: dict[str, object] = {"sort": sort, "dir": direction}
@@ -207,10 +222,7 @@ def tournament_page(
             if (d := _day_key(ts))
         })
         phases = [(p.id, p.name) for p in tournaments_service.list_phases(db, tournament.id)]
-        # An unknown / stale phase id degrades to "no phase filter".
-        active_phase = next(
-            (pid for pid, _ in phases if phase.isdigit() and pid == int(phase)), None,
-        )
+        active_phase = _parse_phase(phase, {pid for pid, _ in phases})
         ended_from: float | None = None
         ended_to: float | None = None
         if active_day:
