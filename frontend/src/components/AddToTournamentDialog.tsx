@@ -147,7 +147,11 @@ export default function AddToTournamentDialog({
         ) : tournaments === null ? (
           <p className="acc-muted">{t('acc.common.loading')}</p>
         ) : (
-          <div className="acc-tdialog-options" role="radiogroup">
+          <div
+            className="acc-tdialog-options"
+            role="radiogroup"
+            aria-labelledby="add-tournament-title"
+          >
             {tournaments.map((x) => (
               <label
                 key={x.id}

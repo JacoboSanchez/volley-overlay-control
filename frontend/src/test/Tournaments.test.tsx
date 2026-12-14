@@ -151,6 +151,9 @@ describe('AddToTournamentDialog', () => {
     vi.mocked(api.listTournaments).mockResolvedValue([tournament()]);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('radio', { name: /Winter Cup/ })).toBeChecked();
+    expect(
+      screen.getByRole('radiogroup', { name: /Add 1 match.* to a tournament/ }),
+    ).toBeInTheDocument();
   });
 
   it('sends more than 100 matches in chunks, and a retry never creates a second tournament', async () => {
@@ -414,5 +417,50 @@ describe('TournamentsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Share link')).toBeInTheDocument();
     expect(screen.queryByText(/Could not load tournaments/)).not.toBeInTheDocument();
+  });
+
+  it('keeps keyboard focus while saving and after a row disappears', async () => {
+    await openDetail(detail({ phases: [{ id: 7, name: 'Final' }] }));
+
+    // A control stays focusable (aria-disabled, not disabled) while a save is in flight.
+    let finish: (v: api.Tournament) => void = () => {};
+    vi.mocked(api.updateTournament).mockReturnValue(
+      new Promise<api.Tournament>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const follow = screen.getByRole('checkbox', { name: 'court1' });
+    follow.focus();
+    fireEvent.click(follow);
+    await waitFor(() => expect(follow).toHaveAttribute('aria-disabled', 'true'));
+    expect(follow).not.toBeDisabled();
+    expect(follow).toHaveFocus();
+    // …and a second action during the save is ignored.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
+    expect(api.removeTournamentMatches).not.toHaveBeenCalled();
+    finish(tournament({ auto_add_oids: ['court1'] }));
+    await waitFor(() => expect(follow).toHaveAttribute('aria-disabled', 'false'));
+
+    // Removing a match unmounts its row: focus lands on the section heading.
+    vi.mocked(api.removeTournamentMatches).mockResolvedValue({
+      requested: 1,
+      changed: 1,
+      match_count: 1,
+    });
+    vi.mocked(api.getTournament).mockResolvedValue(
+      detail({ phases: [{ id: 7, name: 'Final' }], matches: detail().matches.slice(1) }),
+    );
+    const remove = screen.getAllByRole('button', { name: 'Remove' })[0]!;
+    remove.focus();
+    fireEvent.click(remove);
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: /Matches in this tournament/ })).toHaveFocus(),
+    );
+
+    // Removing a phase: focus moves to the new-phase field.
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament());
+    vi.mocked(api.getTournament).mockResolvedValue(detail({ matches: [] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove phase' }));
+    await waitFor(() => expect(screen.getByTestId('tournament-phase-input')).toHaveFocus());
   });
 });

@@ -344,4 +344,36 @@ describe('ReportsPage', () => {
       expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(before),
     );
   });
+
+  it('exposes the tabs to assistive tech and moves between them with the arrow keys', async () => {
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
+    renderWithI18n(<ReportsPage />);
+    const all = await screen.findByRole('tab', { name: 'All reports' });
+    const tournaments = screen.getByRole('tab', { name: 'Tournaments' });
+    expect(screen.getByRole('tablist', { name: 'Match reports' })).toBeInTheDocument();
+    expect(screen.getByRole('tabpanel', { name: 'All reports' })).toBeInTheDocument();
+    // Roving tabindex: only the selected tab is in the Tab order.
+    expect(all).toHaveAttribute('tabindex', '0');
+    expect(tournaments).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(all, { key: 'ArrowRight' });
+    expect(tournaments).toHaveAttribute('aria-selected', 'true');
+    expect(tournaments).toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: 'Tournaments' })).toBeInTheDocument();
+
+    fireEvent.keyDown(tournaments, { key: 'Home' });
+    expect(all).toHaveAttribute('aria-selected', 'true');
+    expect(all).toHaveFocus();
+  });
+
+  it('marks the empty Tournament cell so the phone layout can drop it', async () => {
+    reportRows = [
+      { ...match('m1', 2000, 600), tournaments: [{ id: 3, name: 'Autumn League' }] },
+      match('m2', 1000, 600),
+    ];
+    renderWithI18n(<ReportsPage />);
+    const pill = await screen.findByText('Autumn League');
+    expect(pill.closest('td')).not.toHaveClass('acc-td-empty');
+    expect(document.querySelectorAll('td.acc-td-empty')).toHaveLength(1);
+  });
 });

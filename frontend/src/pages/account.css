@@ -1615,6 +1615,9 @@
      its meaning. Cells tagged with ``data-label`` show that column name above
      the value on mobile (the primary cell and the actions cell stay
      label-less). */
+  .acc-table td.acc-td-empty {
+    display: none;
+  }
   .acc-table td[data-label]::before {
     content: attr(data-label);
     display: block;
@@ -1680,6 +1683,17 @@
 .acc-tab.is-active {
   border-bottom-color: #4f8cff;
   color: #fff;
+}
+.acc-tab:focus-visible,
+.acc-thead h4:focus-visible {
+  outline: 2px solid #4f8cff;
+  outline-offset: 2px;
+}
+/* Busy controls stay focusable (see TournamentView.run), so they are dimmed
+   through aria-disabled instead of the disabled attribute. */
+.acc-tview [aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
 }
 .acc-tpill {
   margin: 0 4px 2px 0;

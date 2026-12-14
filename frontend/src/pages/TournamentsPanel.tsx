@@ -159,6 +159,8 @@ function TournamentView({
   // Only the newest load may write state (a slow earlier response must not
   // undo a fresher one after a remove / regenerate).
   const seq = useRef(0);
+  const matchesHeading = useRef<HTMLHeadingElement>(null);
+  const newPhaseInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
@@ -176,7 +178,12 @@ function TournamentView({
   }, [load]);
 
   /** Run one mutation with the shared in-flight guard and error toast.
-   *  Resolves to whether it went through. */
+   *  Resolves to whether it went through.
+   *
+   *  While one is in flight the controls are ``aria-disabled`` rather than
+   *  ``disabled``: disabling the focused control would drop keyboard focus
+   *  to the top of the page. This guard is what actually blocks a second
+   *  action. */
   async function run(action: () => Promise<void>): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
@@ -221,6 +228,7 @@ function TournamentView({
   }
 
   async function onDelete() {
+    if (busy) return;
     const ok = await confirm({
       title: t('acc.tournaments.confirmDeleteTitle'),
       message: t('acc.tournaments.confirmDeleteMsg'),
@@ -235,6 +243,7 @@ function TournamentView({
   }
 
   async function onRegenerate() {
+    if (busy) return;
     const ok = await confirm({
       title: t('acc.tournaments.confirmRegenTitle'),
       message: t('acc.tournaments.confirmRegenMsg'),
@@ -325,11 +334,14 @@ function TournamentView({
       await removeTournamentMatches(id, [m.match_id]);
       toast(t('acc.tournaments.toastRemoved'));
       await load();
+      // The row (and its focused Remove button) is gone: park focus on the
+      // section heading instead of letting it fall back to the page top.
+      matchesHeading.current?.focus();
     });
   }
 
   return (
-    <div>
+    <div className="acc-tview">
       <BackButton onBack={onBack} total={total} />
       {error && retry}
       <div className="acc-thead">
@@ -348,7 +360,12 @@ function TournamentView({
               aria-label={t('acc.tournaments.nameLabel')}
               onChange={(e) => setDraftName(e.target.value)}
             />
-            <button type="submit" className="acc-btn" disabled={busy || !draftName.trim()}>
+            <button
+              type="submit"
+              className="acc-btn"
+              disabled={!draftName.trim()}
+              aria-disabled={busy}
+            >
               {t('acc.common.save')}
             </button>
             <button type="button" className="acc-btn ghost" onClick={() => setRenaming(false)}>
@@ -371,7 +388,7 @@ function TournamentView({
             <button
               type="button"
               className="acc-btn danger ghost"
-              disabled={busy}
+              aria-disabled={busy}
               onClick={onDelete}
             >
               {t('acc.tournaments.deleteTournament')}
@@ -395,7 +412,12 @@ function TournamentView({
               <span className="acc-pill is-on">{t('acc.tournaments.permanent')}</span>{' '}
               <span className="acc-muted">{t('acc.tournaments.permanentHint')}</span>
             </span>
-            <button type="button" className="acc-btn ghost" disabled={busy} onClick={onRegenerate}>
+            <button
+              type="button"
+              className="acc-btn ghost"
+              aria-disabled={busy}
+              onClick={onRegenerate}
+            >
               {t('acc.tournaments.regenerate')}
             </button>
           </div>
@@ -408,7 +430,7 @@ function TournamentView({
               <input
                 type="checkbox"
                 checked={followed.has(o.oid)}
-                disabled={busy}
+                aria-disabled={busy}
                 onChange={(e) => onToggleFollow(o.oid, e.target.checked)}
               />
               <span>{o.description ? `${o.oid} — ${o.description}` : o.oid}</span>
@@ -423,7 +445,7 @@ function TournamentView({
               <PhaseNameInput
                 name={p.name}
                 label={t('acc.tournaments.phaseName')}
-                disabled={busy}
+                busy={busy}
                 onRename={(name) => onRenamePhase(p, name)}
               />
               <button
@@ -431,8 +453,10 @@ function TournamentView({
                 className="acc-iconbtn"
                 title={t('acc.tournaments.phaseMoveUp')}
                 aria-label={t('acc.tournaments.phaseMoveUp')}
-                disabled={busy || i === 0}
-                onClick={() => onMovePhase(i, -1)}
+                aria-disabled={busy || i === 0}
+                onClick={() => {
+                  if (i > 0) onMovePhase(i, -1);
+                }}
               >
                 <span className="material-icons" aria-hidden="true">
                   expand_less
@@ -443,8 +467,10 @@ function TournamentView({
                 className="acc-iconbtn"
                 title={t('acc.tournaments.phaseMoveDown')}
                 aria-label={t('acc.tournaments.phaseMoveDown')}
-                disabled={busy || i === detail.phases.length - 1}
-                onClick={() => onMovePhase(i, 1)}
+                aria-disabled={busy || i === detail.phases.length - 1}
+                onClick={() => {
+                  if (i < detail.phases.length - 1) onMovePhase(i, 1);
+                }}
               >
                 <span className="material-icons" aria-hidden="true">
                   expand_more
@@ -455,8 +481,13 @@ function TournamentView({
                 className="acc-iconbtn"
                 title={t('acc.tournaments.phaseRemove')}
                 aria-label={t('acc.tournaments.phaseRemove')}
-                disabled={busy}
-                onClick={() => void savePhases(detail.phases.filter((x) => x.id !== p.id))}
+                aria-disabled={busy}
+                onClick={() => {
+                  void savePhases(detail.phases.filter((x) => x.id !== p.id)).then((ok) => {
+                    // Its row is gone; keep focus inside the phases panel.
+                    if (ok) newPhaseInput.current?.focus();
+                  });
+                }}
               >
                 <span className="material-icons" aria-hidden="true">
                   delete
@@ -472,6 +503,7 @@ function TournamentView({
             }}
           >
             <input
+              ref={newPhaseInput}
               className="acc-input"
               value={newPhase}
               maxLength={60}
@@ -480,7 +512,12 @@ function TournamentView({
               onChange={(e) => setNewPhase(e.target.value)}
               data-testid="tournament-phase-input"
             />
-            <button type="submit" className="acc-btn ghost" disabled={busy || !newPhase.trim()}>
+            <button
+              type="submit"
+              className="acc-btn ghost"
+              disabled={!newPhase.trim()}
+              aria-disabled={busy}
+            >
               {t('acc.tournaments.phaseAdd')}
             </button>
           </form>
@@ -488,7 +525,7 @@ function TournamentView({
       </div>
 
       <div className="acc-thead acc-thead--matches">
-        <h4>
+        <h4 ref={matchesHeading} tabIndex={-1}>
           {t('acc.tournaments.matchesTitle')}{' '}
           <span className="acc-pill">{visibleMatches.length}</span>
         </h4>
@@ -548,7 +585,7 @@ function TournamentView({
                       className="acc-input acc-filter-select"
                       value={m.phase_id ?? ''}
                       aria-label={t('acc.tournaments.phaseCol')}
-                      disabled={busy}
+                      aria-disabled={busy}
                       onChange={(e) => onSetPhase(m, e.target.value)}
                     >
                       <option value="">{t('acc.tournaments.phaseNone')}</option>
@@ -581,7 +618,7 @@ function TournamentView({
                     <button
                       type="button"
                       className="acc-btn danger ghost"
-                      disabled={busy}
+                      aria-disabled={busy}
                       onClick={() => onRemove(m)}
                     >
                       {t('acc.tournaments.remove')}
@@ -602,12 +639,12 @@ function TournamentView({
 function PhaseNameInput({
   name,
   label,
-  disabled,
+  busy,
   onRename,
 }: {
   name: string;
   label: string;
-  disabled: boolean;
+  busy: boolean;
   onRename: (name: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(name);
@@ -628,7 +665,8 @@ function PhaseNameInput({
       value={draft}
       maxLength={60}
       aria-label={label}
-      disabled={disabled}
+      readOnly={busy}
+      aria-disabled={busy}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => void commit()}
       onKeyDown={(e) => {
