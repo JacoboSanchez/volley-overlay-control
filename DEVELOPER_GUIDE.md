@@ -415,8 +415,9 @@ match; or `MATCH_REPORT_PUBLIC=true`. The old
 `app/tournaments_service.py` owns four tables (`app/db/models/tournament.py`):
 `tournaments` (owner, name, `share_token`), `tournament_matches` (membership,
 with an optional `phase_id`), `tournament_phases` (ordered, per tournament,
-with the `is_group` / `decides_winner` flags — the service allows at most one
-deciding phase) and `tournament_auto_add` (overlay ids whose finished matches
+with the `is_group` / `decides_winner` / `auto_add_target` flags — the service
+allows at most one deciding phase and at most one auto-add target, the phase
+automatically added matches are filed under) and `tournament_auto_add` (overlay ids whose finished matches
 join). The owner API is `app/api/routes/tournaments.py`; the public page is
 `app/match_report/tournament.py`. It loads every member match's summary
 columns in one query (`list_member_reports`, no audit logs) and computes the

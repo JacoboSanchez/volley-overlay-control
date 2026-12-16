@@ -263,15 +263,15 @@ board and cannot touch the owner's account.
 | `DELETE` | `/my/groups/{group_id}/teams/{team_id}` | Y | Remove one. |
 | `GET` / `POST` | `/customization/presets` | Y | The caller's saved theme presets. |
 | `DELETE` | `/customization/presets/{slug}` | Y | |
-| `GET` | `/matches` | Y | Lists only the caller's archived matches; filtering, sorting and paging remain owner-scoped. |
+| `GET` | `/matches` | Y | Lists only the caller's archived matches; filtering, sorting and paging remain owner-scoped. `not_in_tournament` (also on `/matches/days`) must name one of the caller's own tournaments (`404` otherwise). |
 | `GET` | `/matches/days` | Y | Distinct local calendar days from only the caller's archived matches. |
 | `POST` | `/matches/bulk-delete` | Y | Owner-scoped transactional delete of up to 100 archived match ids; ids owned by another account are ignored. |
 | `GET` | `/matches/{id}` | Y | Owner-only (`404` otherwise). |
 | `DELETE` | `/matches/{id}` | Y | Owner-only delete (§8 / §7.1). |
 | `POST` | `/matches/{id}/sign-url` | Y | Owner mints an HMAC capability URL for the gated match report. Body: `{"ttl_seconds": int}`. Response embeds the time-bounded bearer capability `?exp=&sig=`; the signing key remains server-side in `MATCH_REPORT_SIGNING_SECRET`. |
 | `GET` / `POST` | `/tournaments` | Y | The caller's tournaments (named, shareable sets of their own match reports — §7.2). Creating one mints its `share_token`. |
-| `GET` / `PATCH` / `DELETE` | `/tournaments/{tournament_id}` | Y | Owner-only (`404` otherwise). `PATCH` renames it or replaces its auto-add overlays / phase list; `DELETE` revokes the share link and keeps the reports. |
-| `POST` | `/tournaments/{tournament_id}/matches` | Y | Add up to 100 match ids; ids owned by another account are ignored. |
+| `GET` / `PATCH` / `DELETE` | `/tournaments/{tournament_id}` | Y | Owner-only (`404` otherwise). `PATCH` renames it or replaces its auto-add overlays / phase list / auto-add phase; `DELETE` revokes the share link and keeps the reports. |
+| `POST` | `/tournaments/{tournament_id}/matches` | Y | Add up to 100 match ids, optionally under one of the tournament's own phases; ids owned by another account are ignored. |
 | `POST` | `/tournaments/{tournament_id}/matches/remove` | Y | Remove matches from the tournament (the reports are kept). |
 | `POST` | `/tournaments/{tournament_id}/matches/phase` | Y | File member matches under one of the tournament's own phases, or clear it. |
 | `POST` | `/tournaments/{tournament_id}/regenerate-token` | Y | Mint a new `share_token`; the previous link stops working immediately. |
