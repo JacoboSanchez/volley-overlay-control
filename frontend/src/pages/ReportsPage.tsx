@@ -7,11 +7,13 @@ import AddToTournamentDialog from '../components/AddToTournamentDialog';
 import EmptyState from '../components/EmptyState';
 import MatchCalendar from '../components/MatchCalendar';
 import MatchTeams from '../components/MatchTeams';
+import TabList from '../components/TabList';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useSelection } from '../hooks/useSelection';
 import { useI18n } from '../i18n';
 import TournamentsPanel from './TournamentsPanel';
+import TournamentView from './TournamentView';
 
 type SortKey = 'ended' | 'duration';
 type SortDir = 'asc' | 'desc';
@@ -44,13 +46,14 @@ export default function ReportsPage() {
   const [overlaysLoaded, setOverlaysLoaded] = useState(false);
   const [error, setError] = useState('');
   // ``?tab=tournaments`` deep-links the Tournaments tab.
-  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const [tab, setTab] = useState<Tab>(() =>
     new URLSearchParams(window.location.search).get('tab') === 'tournaments'
       ? 'tournaments'
       : 'reports',
   );
   const [addOpen, setAddOpen] = useState(false);
+  // The tournament being managed; its view takes over the whole page.
+  const [openTournament, setOpenTournament] = useState<number | null>(null);
 
   // Delete handlers can outlive the render that created them. Keep the
   // currently displayed query scopes in refs so a completed deletion never
@@ -254,28 +257,19 @@ export default function ReportsPage() {
     if (next === 'reports') void load();
   }
 
-  /** Select a tab and move keyboard focus to it (arrow keys, and the
-   *  "Add matches…" hand-off whose own button unmounts with its panel). */
-  function focusTab(next: Tab) {
-    selectTab(next);
-    tabRefs.current[next]?.focus();
-  }
+  // Leaving a tournament unmounts whatever had focus there: land on the tab
+  // the operator came back to instead of the top of the page.
+  const leftTournament = useRef(false);
+  useEffect(() => {
+    if (!leftTournament.current) return;
+    leftTournament.current = false;
+    document.getElementById(`reports-tab-${tab}`)?.focus();
+  });
 
-  function onTabKeyDown(e: React.KeyboardEvent) {
-    const i = TABS.indexOf(tab);
-    const next =
-      e.key === 'ArrowRight'
-        ? TABS[(i + 1) % TABS.length]
-        : e.key === 'ArrowLeft'
-          ? TABS[(i + TABS.length - 1) % TABS.length]
-          : e.key === 'Home'
-            ? TABS[0]
-            : e.key === 'End'
-              ? TABS[TABS.length - 1]
-              : undefined;
-    if (!next) return;
-    e.preventDefault();
-    focusTab(next);
+  function exitTournament(next: Tab) {
+    leftTournament.current = true;
+    setOpenTournament(null);
+    selectTab(next);
   }
 
   async function onAddedToTournament(name: string, added: number) {
@@ -286,38 +280,31 @@ export default function ReportsPage() {
     await load();
   }
 
+  if (openTournament !== null) {
+    return <TournamentView id={openTournament} overlays={overlays} onExit={exitTournament} />;
+  }
+
   return (
     <div>
       <h2>{t('acc.reports.title')}</h2>
       <p className="acc-muted">{t('acc.reports.intro')}</p>
       {error && <div className="acc-error">{error}</div>}
 
-      <div className="acc-tabs" role="tablist" aria-label={t('acc.reports.title')}>
-        {TABS.map((key) => (
-          <button
-            key={key}
-            ref={(el) => {
-              tabRefs.current[key] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`reports-tab-${key}`}
-            aria-selected={tab === key}
-            aria-controls="reports-tabpanel"
-            // Roving tabindex: Tab reaches the selected tab, arrows move between them.
-            tabIndex={tab === key ? 0 : -1}
-            className={`acc-tab${tab === key ? ' is-active' : ''}`}
-            onClick={() => selectTab(key)}
-            onKeyDown={onTabKeyDown}
-          >
-            {t(key === 'reports' ? 'acc.tournaments.tabAll' : 'acc.tournaments.tabTournaments')}
-          </button>
-        ))}
-      </div>
+      <TabList
+        tabs={TABS.map((key) => ({
+          key,
+          label: t(key === 'reports' ? 'acc.tournaments.tabAll' : 'acc.tournaments.tabTournaments'),
+        }))}
+        value={tab}
+        onChange={selectTab}
+        idPrefix="reports-tab"
+        panelId="reports-tabpanel"
+        ariaLabel={t('acc.reports.title')}
+      />
 
       <div role="tabpanel" id="reports-tabpanel" aria-labelledby={`reports-tab-${tab}`}>
         {tab === 'tournaments' ? (
-          <TournamentsPanel overlays={overlays} onAddMatches={() => focusTab('reports')} />
+          <TournamentsPanel overlays={overlays} onOpen={setOpenTournament} />
         ) : overlaysLoaded && !error && overlays.length === 0 ? (
           <EmptyState action={{ to: '/overlays', label: t('acc.cta.createScoreboard') }}>
             {t('acc.reports.emptyNoOverlays')}

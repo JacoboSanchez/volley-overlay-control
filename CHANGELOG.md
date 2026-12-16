@@ -16,32 +16,47 @@ archive by hand.
 
 ### Added
 
-- **Tournaments: share a chosen set of match reports with one link.** On the
-  account Reports page, select matches and choose **Add to tournament…**, or
-  use the new **Tournaments** tab, to group matches from any of your
-  scoreboards under a name. Each tournament has a permanent public page at
-  `/tournament/<token>` that lists only those matches and opens their
+- **Tournaments: share a chosen set of match reports with one link.** The
+  account Reports page has a new **Tournaments** tab. **New tournament**
+  asks for a name, a format and the scoreboards to follow; the format
+  (**Just a list**, **League**, or **Groups and knockout**) only pre-fills
+  the phases, which stay editable. Each tournament has a permanent public
+  page at `/tournament/<token>` that lists only its matches and opens their
   reports without a login. It does not need `MATCH_REPORT_PUBLIC` and does
   not reveal an overlay's output token. **Regenerate link** revokes the old
   link; deleting a tournament keeps its reports.
+- **Managing a tournament.** An opened tournament has three tabs.
+  **Matches** lists its matches in the sections of the shared page; **Add
+  matches** picks finished matches from all your scoreboards at once
+  (filterable by scoreboard and day, hiding the ones already in) and files
+  them under a phase in the same step, and a selection bar moves matches to
+  another phase or takes them out. **Phases** orders the phases and chooses
+  the winner. **Sharing and settings** holds the share link, automatic
+  adding, the name and deletion. Selecting matches in the report list and
+  choosing **Add to tournament…** still works, and can file them under a
+  phase too.
 - **Tournament phases.** A tournament can define ordered phases (Group
-  stage, Semi-final, Final, …) and file each match under one. Two per-phase
-  options shape the shared page: **Group stage** (any number of phases)
-  shows a standings table for that phase, and **Decides the winner** (at
-  most one phase) names the tournament's **Champion** — the winner of that
-  phase's match — or, when that phase is also a group stage, the standings
-  **Leader**.
+  stage, Semi-finals, Final, …). Each phase is either **Matches only** or a
+  **Group stage, with standings** (any number of them), which shows a
+  standings table on the shared page. **The tournament is won by** picks
+  at most one phase: its latest match names the **Champion**, or, when that
+  phase is a group stage, the top of its standings is the **Leader**.
 - **Shared tournament page.** Matches are grouped by phase, latest phase
   first, as cards with the per-set scores. The header shows the dates and
   the number of teams, matches and sets played; visitors can filter by
   phase, day and team. Group stages get a standings table (played, won,
   lost, sets, points, points ratio), where teams are matched by name.
 - **Auto-add.** A tournament can follow scoreboards so every match that
-  finishes on them joins it automatically.
+  finishes on them joins it automatically, filed under the phase chosen in
+  **File them under** (none by default; the League and Groups and knockout
+  formats start with their first phase). Move it on as the tournament
+  advances.
 - New owner API under `/api/v1/tournaments`; `GET /api/v1/matches` summaries
-  now include the `tournaments` each match belongs to. Reports opened from a
-  tournament page link back to it, and their copy-link and CSV download keep
-  working for the recipient.
+  now include the `tournaments` each match belongs to, and it and
+  `GET /api/v1/matches/days` accept `not_in_tournament=<id>` to leave out
+  the matches a tournament of the caller's already holds. Reports opened
+  from a tournament page link back to it, and their copy-link and CSV
+  download keep working for the recipient.
 
 ### Changed
 
@@ -62,8 +77,9 @@ archive by hand.
   languages work as before.
 - The report and the shared tournament page follow the reader's light or
   dark colour scheme and share one look.
-- Database migrations `0008_tournaments` (four tables) and
-  `0009_tournament_phase_kinds` (two phase columns) run automatically on
+- Database migrations `0008_tournaments` (four tables),
+  `0009_tournament_phase_kinds` (two phase columns) and
+  `0010_tournament_auto_add_phase` (one phase column) run automatically on
   startup.
 
 ## [7.7.4] - 2026-12-13

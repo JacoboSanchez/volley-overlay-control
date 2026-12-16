@@ -1684,8 +1684,7 @@
   border-bottom-color: #4f8cff;
   color: #fff;
 }
-.acc-tab:focus-visible,
-.acc-thead h4:focus-visible {
+.acc-tab:focus-visible {
   outline: 2px solid #4f8cff;
   outline-offset: 2px;
 }
@@ -1755,12 +1754,14 @@
 .acc-tdialog-actions {
   justify-content: flex-end;
 }
-.acc-tlist {
+/* The tournaments list. Its own names: ``.acc-tlist`` / ``.acc-tcard`` belong
+   to the team lists, and sharing them restyled those cards. */
+.acc-trn-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.acc-tcard {
+.acc-trn-item {
   background: #14171d;
   border-radius: 10px;
   display: flex;
@@ -1768,105 +1769,448 @@
   gap: 10px;
   padding: 14px 16px;
 }
-.acc-tcard-head {
+.acc-trn-item-head {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
 }
-.acc-tcard-head strong {
+.acc-trn-item-head strong {
   font-size: 1rem;
   margin-right: auto;
+  overflow-wrap: anywhere;
 }
-.acc-tback {
+/* Tournament view: breadcrumb, header, then one tab per job. */
+.acc-trn-crumbs {
+  align-items: center;
+  color: #98a2b3;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+}
+.acc-trn-crumbs button {
   background: none;
   border: 0;
   color: #79a8ff;
   cursor: pointer;
   font: inherit;
-  font-size: 0.9rem;
-  padding: 6px 0;
+  min-height: 32px;
+  padding: 4px 2px;
 }
-.acc-thead {
-  align-items: center;
+.acc-trn-crumbs button:hover {
+  text-decoration: underline;
+}
+.acc-trn-crumbs [aria-current='page'] {
+  color: #e7e9ee;
+  overflow-wrap: anywhere;
+}
+.acc-trn-head {
+  align-items: flex-start;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 6px 0 4px;
 }
-.acc-thead h3,
-.acc-thead h4 {
-  margin: 0 auto 0 0;
+.acc-trn-head-title {
+  flex: 1 1 320px;
+  min-width: 0;
 }
-.acc-thead h3 {
-  font-size: 1.3rem;
+.acc-trn-head-title h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
-.acc-thead--matches {
+.acc-trn-head-title h2:focus-visible {
+  outline: 2px solid #4f8cff;
+  outline-offset: 4px;
+}
+.acc-trn-head-title p {
+  margin: 4px 0 0;
+}
+.acc-trn-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 4px 0 14px;
+}
+.acc-trn-toolbar p {
+  flex: 1 1 320px;
+  margin: 0;
+}
+.acc-trn-section {
   margin-top: 24px;
 }
-.acc-thead-rename {
+.acc-trn-section-head {
+  align-items: center;
   display: flex;
-  flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 10px;
+  min-height: 40px;
 }
-.acc-thead-rename .acc-input {
-  flex: 1 1 220px;
-  max-width: 360px;
+.acc-trn-section-head h3 {
+  font-size: 1.05rem;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
-.acc-tpanels {
+.acc-trn-section-add {
+  margin-left: auto;
+}
+.acc-trn-section > .acc-muted {
+  margin: 2px 0 0;
+}
+/* Every section's table shares one column grid, so the phases line up. */
+.acc-trn-matches {
+  table-layout: fixed;
+}
+.acc-trn-matches th:nth-child(1) {
+  width: 36px;
+}
+.acc-trn-matches th:nth-child(2) {
+  width: 24%;
+}
+.acc-trn-matches th:nth-child(3) {
+  width: 13%;
+}
+.acc-trn-matches th:nth-child(5) {
+  width: 11%;
+}
+.acc-trn-matches th:nth-child(6) {
+  width: 150px;
+}
+.acc-trn-empty {
+  border: 1px dashed #333b49;
+  border-radius: 12px;
+  color: #98a2b3;
+  font-size: 0.9rem;
+  margin: 10px 0 0;
+  padding: 14px 16px;
+}
+.acc-pill.is-warn {
+  background: #33270f;
+  color: #f1c069;
+}
+.acc-pill.is-info {
+  background: #162544;
+  color: #9dc0ff;
+}
+.acc-trn-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 32px;
+  padding: 20px;
+}
+.acc-trn-start-main {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.acc-trn-start-main h3 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.acc-trn-start-main p {
+  margin: 6px 0 16px;
+}
+.acc-trn-steps {
+  display: flex;
+  flex: 1 1 340px;
+  flex-direction: column;
+  gap: 14px;
+  list-style: none;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.acc-trn-steps li {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+}
+.acc-trn-steps li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.acc-trn-step-n {
+  align-items: center;
+  background: #20262f;
+  border-radius: 999px;
+  color: #c2c8d2;
+  display: inline-flex;
+  flex: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+.acc-trn-cards {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
 }
-.acc-tpanels h4 {
+.acc-trn-cards > section {
+  margin-top: 0;
+  min-width: 0;
+  padding: 18px 20px;
+}
+.acc-trn-card-wide {
+  flex: 1 1 100%;
+}
+.acc-trn-card {
+  flex: 1 1 320px;
+}
+.acc-trn-cards h3 {
+  font-size: 1.05rem;
   margin: 0 0 4px;
 }
-.acc-tpanels .acc-muted {
-  margin: 0 0 10px;
+.acc-trn-cards .acc-muted {
+  margin: 0 0 12px;
 }
-.acc-tpanel-share {
-  flex: 3 1 380px;
+.acc-trn-phases {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.acc-trn-phase {
+  align-items: center;
+  border-bottom: 1px solid #232833;
+  display: grid;
+  gap: 8px 10px;
+  grid-template-columns: 24px minmax(140px, 1fr) minmax(200px, 280px) minmax(90px, auto) auto;
+  padding: 8px 0;
+}
+.acc-trn-phase-n {
+  color: #98a2b3;
+  font-weight: 700;
+  text-align: center;
+}
+.acc-trn-cards .acc-trn-phase-count {
+  margin: 0;
+  white-space: nowrap;
+}
+.acc-trn-phase-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.acc-trn-phase-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 520px;
+}
+.acc-trn-phase-add .acc-input {
+  flex: 1 1 220px;
   min-width: 0;
 }
-.acc-tpanel-auto {
-  flex: 2 1 260px;
-  min-width: 0;
+.acc-trn-outline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
 }
-.acc-tpanel-phases {
-  flex: 1 1 100%;
-  min-width: 0;
+.acc-trn-outline li {
+  border-left: 2px solid #2c333f;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 12px;
 }
-.acc-tphase {
+.acc-trn-cards .acc-trn-outline .acc-muted {
+  margin: 0;
+}
+.acc-trn-permanent {
+  align-items: center;
+  display: flex;
+  flex: 1 1 260px;
+  gap: 10px;
+}
+.acc-trn-cards .acc-trn-permanent .acc-muted {
+  margin: 0;
+}
+.acc-trn-autophase {
+  border-top: 1px solid #232833;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.acc-trn-autophase .acc-field {
+  margin-bottom: 8px;
+  max-width: 280px;
+}
+.acc-trn-cards .acc-trn-autophase .acc-muted {
+  margin: 0;
+}
+.acc-trn-rename {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.acc-trn-rename .acc-field {
+  flex: 1 1 240px;
+  margin-bottom: 0;
+  max-width: 380px;
+}
+.acc-trn-danger {
+  align-items: center;
+  border-top: 1px solid #232833;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.acc-trn-cards .acc-trn-danger .acc-muted {
+  flex: 1 1 260px;
+  margin: 0;
+}
+/* New-tournament dialog and the match picker. */
+.acc-trn-fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.acc-trn-fieldset legend {
+  color: #98a2b3;
+  font-size: 0.8rem;
+  margin-bottom: 6px;
+  padding: 0;
+}
+.acc-trn-fieldset .acc-muted {
+  margin: 8px 0 0;
+}
+.acc-tdialog.acc-trn-newdialog {
+  max-height: 82dvh;
+  overflow-y: auto;
+  width: min(520px, 84vw);
+}
+.acc-tdialog.acc-trn-picker {
+  max-height: 84dvh;
+  width: min(880px, 86vw);
+}
+.acc-trn-picker-filters {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-  max-width: 760px;
+  gap: 10px 14px;
 }
-.acc-tphase .acc-input {
-  flex: 1 1 180px;
-  min-width: 0;
+.acc-trn-picker-filters .acc-filter-select {
+  max-width: 100%;
 }
-.acc-tphase-opt {
+.acc-tdialog-check.acc-trn-picker-hide {
   align-items: center;
-  cursor: pointer;
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 6px;
-  white-space: nowrap;
+  margin-top: 0;
 }
-.acc-tphase-none {
-  color: #98a2b3;
+.acc-trn-picker-hide input {
+  margin-top: 0;
+}
+.acc-trn-picker-list {
+  border: 1px solid #232833;
+  border-radius: 10px;
+  flex: 1 1 auto;
+  min-height: 96px;
+  overflow: auto;
+}
+.acc-trn-picker-list .acc-table {
+  margin-top: 0;
+}
+.acc-trn-picker-list > p {
+  border: 0;
+  margin: 0;
+  padding: 16px;
+}
+.acc-trn-inpill {
+  margin-left: 8px;
+}
+.acc-row.acc-trn-picker-pages {
+  align-items: center;
+  margin-bottom: 0;
+}
+.acc-trn-picker-foot {
+  align-items: center;
+  border-top: 1px solid #232833;
   display: flex;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
 }
-.acc-tphase .acc-btn {
-  flex: 0 0 auto;
-  white-space: nowrap;
+.acc-trn-spacer {
+  margin-right: auto;
+}
+@media (max-width: 720px) {
+  .acc-trn-head > .acc-btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .acc-trn-phase {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+  .acc-trn-phase > :nth-child(n + 3) {
+    grid-column: 2;
+  }
+  .acc-trn-phase-actions {
+    justify-content: flex-start;
+  }
+  /* Compact match cards: teams and score first, then when / where / how long
+     on one muted line — the stacked label-per-value layout of the other
+     tables makes a ten-match tournament several screens long. */
+  .acc-trn-matches tr {
+    align-items: center;
+    column-gap: 4px;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    padding: 8px 6px;
+  }
+  .acc-trn-matches td {
+    padding: 3px 6px;
+  }
+  .acc-trn-matches td[data-label]::before {
+    display: none;
+  }
+  .acc-trn-matches td:nth-child(1) {
+    grid-area: 1 / 1 / span 2 / auto;
+  }
+  .acc-trn-matches td:nth-child(4) {
+    grid-area: 1 / 2 / auto / span 2;
+  }
+  .acc-trn-matches td:nth-child(2) {
+    color: #98a2b3;
+    font-size: 0.82rem;
+    grid-area: 2 / 2;
+  }
+  .acc-trn-matches td:nth-child(3) {
+    grid-area: 2 / 3;
+    justify-self: end;
+  }
+  .acc-trn-matches td:nth-child(5) {
+    color: #98a2b3;
+    font-size: 0.82rem;
+    grid-area: 3 / 2;
+  }
+  .acc-trn-matches td:nth-child(6) {
+    grid-area: 3 / 3;
+    justify-self: end;
+  }
+  .acc-trn-matches td:nth-child(6) .acc-row {
+    margin-bottom: 0;
+  }
+  .acc-trn-matches td .acc-btn {
+    margin: 0;
+  }
+  .acc-trn-picker-foot .acc-btn {
+    flex: 1 1 auto;
+  }
+  .acc-trn-spacer {
+    display: none;
+  }
+  .acc-trn-picker-list {
+    border: 0;
+  }
 }
 .acc-tshare-row {
   align-items: center;

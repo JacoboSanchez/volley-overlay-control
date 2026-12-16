@@ -720,3 +720,144 @@ class TestStandingsAndWinner:
         # Not a link: the leader is a standing, not one match.
         assert page[start - 5:start].endswith("<div ")
         assert "Líder" in anon.get(f"/tournament/{token}?lang=es").text
+
+
+class TestSetupFlow:
+    """Creating with phases, filing on add, the auto-add phase, the picker filter."""
+
+    def test_create_with_a_phase_template(self, client):
+        t = _create(client, phases=[
+            {"name": "Group stage", "is_group": True},
+            {"name": "Semi-finals"},
+            {"name": "Final", "decides_winner": True},
+        ])
+        assert [
+            (p["name"], p["is_group"], p["decides_winner"]) for p in t["phases"]
+        ] == [
+            ("Group stage", True, False), ("Semi-finals", False, False), ("Final", False, True),
+        ]
+        assert t["auto_add_phase_id"] is None
+
+    def test_create_can_point_automatic_adding_at_a_phase(self, client):
+        t = _create(
+            client, phases=[{"name": "Groups"}, {"name": "Final"}], auto_add_phase_index=1,
+        )
+        assert t["auto_add_phase_id"] == t["phases"][1]["id"]
+        res = client.post("/api/v1/tournaments", json={
+            "name": "x", "phases": [{"name": "Final"}], "auto_add_phase_index": 1,
+        })
+        assert res.status_code == 400
+        assert [x["id"] for x in client.get("/api/v1/tournaments").json()] == [t["id"]]
+
+    def test_a_rejected_phase_list_creates_nothing(self, client):
+        res = client.post("/api/v1/tournaments", json={
+            "name": "x", "phases": [{"name": "Final"}, {"name": "final"}],
+        })
+        assert res.status_code == 400
+        # A phase id cannot be claimed while creating.
+        res = client.post("/api/v1/tournaments", json={
+            "name": "x", "phases": [{"id": 1, "name": "Final"}],
+        })
+        assert res.status_code == 400
+        assert client.get("/api/v1/tournaments").json() == []
+
+    def test_adding_files_only_the_new_matches_under_the_phase(self, client):
+        uid = client.test_user_id
+        m1, m2 = _archive(uid), _archive(uid)
+        t = _create(client, match_ids=[m1], phases=[{"name": "Semi"}, {"name": "Final"}])
+        semi, final = t["phases"]
+        url = f"/api/v1/tournaments/{t['id']}/matches"
+        client.post(f"{url}/phase", json={"match_ids": [m1], "phase_id": semi["id"]})
+        res = client.post(url, json={"match_ids": [m1, m2], "phase_id": final["id"]})
+        assert res.json()["changed"] == 1
+        detail = client.get(f"/api/v1/tournaments/{t['id']}").json()
+        assert {m["match_id"]: m["phase_id"] for m in detail["matches"]} == {
+            m1: semi["id"], m2: final["id"],
+        }
+
+    def test_adding_under_another_tournaments_phase_is_rejected(self, client):
+        m = _archive(client.test_user_id)
+        other = _create(client, name="Other", phases=[{"name": "Final"}])
+        t = _create(client)
+        res = client.post(f"/api/v1/tournaments/{t['id']}/matches", json={
+            "match_ids": [m], "phase_id": other["phases"][0]["id"],
+        })
+        assert res.status_code == 400
+        assert client.get(f"/api/v1/tournaments/{t['id']}").json()["match_count"] == 0
+
+    def test_auto_added_matches_arrive_in_the_chosen_phase(self, client, db_session):
+        uid = client.test_user_id
+        overlays_service.create_overlay(db_session, uid, "court1")
+        db_session.commit()
+        t = _create(
+            client, auto_add_oids=["court1"], phases=[{"name": "Groups"}, {"name": "Final"}],
+        )
+        groups, final = t["phases"]
+        url = f"/api/v1/tournaments/{t['id']}"
+
+        unfiled = _archive(uid)
+        res = client.patch(url, json={"auto_add_phase_id": groups["id"]})
+        assert res.json()["auto_add_phase_id"] == groups["id"]
+        in_groups = _archive(uid)
+        # Moving it on as the tournament advances; the phase list keeps it.
+        client.patch(url, json={"auto_add_phase_id": final["id"]})
+        res = client.patch(url, json={"phases": [
+            {"id": final["id"], "name": "Final"}, {"id": groups["id"], "name": "Groups"},
+        ]})
+        assert res.json()["auto_add_phase_id"] == final["id"]
+        in_final = _archive(uid)
+        # An omitted field leaves it alone; an explicit null clears it.
+        assert client.patch(url, json={"name": "Cup"}).json()["auto_add_phase_id"] == final["id"]
+        res = client.patch(url, json={"auto_add_phase_id": None})
+        assert res.json()["auto_add_phase_id"] is None
+        cleared = _archive(uid)
+
+        detail = client.get(url).json()
+        assert {m["match_id"]: m["phase_id"] for m in detail["matches"]} == {
+            unfiled: None, in_groups: groups["id"], in_final: final["id"], cleared: None,
+        }
+
+    def test_auto_add_phase_is_validated_and_dies_with_its_phase(self, client):
+        other = _create(client, name="Other", phases=[{"name": "Final"}])
+        t = _create(client, phases=[{"name": "Final"}])
+        url = f"/api/v1/tournaments/{t['id']}"
+        res = client.patch(url, json={"auto_add_phase_id": other["phases"][0]["id"]})
+        assert res.status_code == 400
+        client.patch(url, json={"auto_add_phase_id": t["phases"][0]["id"]})
+        # One request can replace the phases and point at a kept one; deleting
+        # the target phase simply clears it.
+        res = client.patch(url, json={"phases": []})
+        assert res.json()["auto_add_phase_id"] is None
+
+    def test_match_list_can_leave_out_a_tournaments_members(self, client, db_session):
+        uid = client.test_user_id
+        inside, outside = _archive(uid), _archive(uid, oid="court2")
+        t = _create(client, match_ids=[inside])
+        other_tournament = _create(client, name="Other", match_ids=[outside])
+
+        res = client.get("/api/v1/matches", params={"not_in_tournament": t["id"]}).json()
+        assert res["count"] == 1
+        assert [m["match_id"] for m in res["matches"]] == [outside]
+        # Membership of a different tournament does not hide a match.
+        assert res["matches"][0]["tournaments"][0]["id"] == other_tournament["id"]
+        res = client.get(
+            "/api/v1/matches", params={"not_in_tournament": t["id"], "oid": "court1"},
+        ).json()
+        assert res["count"] == 0 and res["matches"] == []
+
+        all_days = client.get("/api/v1/matches/days").json()["days"]
+        assert len(all_days) == 1
+        client.post(f"/api/v1/tournaments/{t['id']}/matches", json={"match_ids": [outside]})
+        res = client.get("/api/v1/matches/days", params={"not_in_tournament": t["id"]})
+        assert res.json() == {"days": []}
+
+    def test_match_list_rejects_someone_elses_tournament(self, client, db_session):
+        other = make_user(db_session, "other")
+        foreign = tournaments_service.create_tournament(db_session, other.id, "Theirs")
+        db_session.commit()
+        for path in ("/api/v1/matches", "/api/v1/matches/days"):
+            res = client.get(path, params={"not_in_tournament": foreign.id})
+            assert res.status_code == 404, path
+        assert client.get(
+            "/api/v1/matches", params={"not_in_tournament": 2**31},
+        ).status_code == 422

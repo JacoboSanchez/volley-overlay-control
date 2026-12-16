@@ -21,6 +21,7 @@ vi.mock('../api/reports', () => ({
 vi.mock('../api/tournaments', () => ({
   TOURNAMENT_MATCH_CHUNK: 100,
   listTournaments: vi.fn(),
+  getTournament: vi.fn(),
   addTournamentMatches: vi.fn(),
   createTournament: vi.fn(),
 }));
@@ -301,6 +302,7 @@ describe('ReportsPage', () => {
         match_count: 1,
         auto_add_oids: [],
         phases: [],
+        auto_add_phase_id: null,
         created_at: 1,
       },
     ]);
@@ -314,7 +316,7 @@ describe('ReportsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to tournament…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
     await waitFor(() =>
-      expect(tournamentsApi.addTournamentMatches).toHaveBeenCalledWith(3, ['m2']),
+      expect(tournamentsApi.addTournamentMatches).toHaveBeenCalledWith(3, ['m2'], null),
     );
     // Selection is cleared once the matches were added.
     await waitFor(() =>
@@ -330,6 +332,51 @@ describe('ReportsPage', () => {
     expect(screen.getByRole('tab', { name: 'Tournaments' })).toHaveAttribute(
       'aria-selected',
       'true',
+    );
+  });
+
+  it('hands the whole page to an opened tournament, and takes it back', async () => {
+    const cup = {
+      id: 3,
+      name: 'Autumn League',
+      share_token: 't',
+      share_url: 'https://x/tournament/t',
+      match_count: 0,
+      auto_add_oids: [],
+      phases: [],
+      auto_add_phase_id: null,
+      created_at: 1,
+    };
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([cup]);
+    vi.mocked(tournamentsApi.getTournament).mockResolvedValue({ ...cup, matches: [] });
+    renderWithI18n(<ReportsPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Tournaments' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Autumn League' }));
+
+    // The tournament's own title and tabs replace the Reports ones.
+    expect(await screen.findByRole('heading', { name: 'Autumn League' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Match reports' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'All reports' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Matches (0)' })).toBeInTheDocument();
+
+    // "Tournaments" in the breadcrumb returns to the list, focus on its tab.
+    fireEvent.click(screen.getByRole('button', { name: 'Tournaments' }));
+    const tab = await screen.findByRole('tab', { name: 'Tournaments' });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(tab).toHaveFocus());
+    expect(await screen.findByRole('button', { name: 'Open Autumn League' })).toBeInTheDocument();
+
+    // "Reports" goes all the way back to the report list.
+    fireEvent.click(screen.getByRole('button', { name: 'Open Autumn League' }));
+    await screen.findByRole('heading', { name: 'Autumn League' });
+    const before = vi.mocked(reportsApi.listReports).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
+    expect(await screen.findByRole('tab', { name: 'All reports' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await waitFor(() =>
+      expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(before),
     );
   });
 

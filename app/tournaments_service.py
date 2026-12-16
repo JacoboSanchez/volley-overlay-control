@@ -167,16 +167,30 @@ def match_counts(db: Session, tournament_ids: list[int]) -> dict[int, int]:
     return {int(tid): int(n) for tid, n in rows}
 
 
+def _phase_of(db: Session, tournament: Tournament, phase_id: int) -> TournamentPhase:
+    phase = db.get(TournamentPhase, phase_id)
+    if phase is None or phase.tournament_id != tournament.id:
+        raise TournamentError("Unknown phase.")
+    return phase
+
+
 def add_matches(
-    db: Session, user_id: int, tournament_id: int, match_ids: list[str],
+    db: Session,
+    user_id: int,
+    tournament_id: int,
+    match_ids: list[str],
+    phase_id: int | None = None,
 ) -> int:
     """Add the caller's own matches to their tournament. Returns rows added.
 
     Ownership of the reports is part of the lookup, so ids belonging to
     another account (or malformed / unknown ones) are silently skipped —
-    the same contract as the bulk delete.
+    the same contract as the bulk delete. *phase_id* files the matches this
+    call adds under that phase; ones already in the tournament keep theirs.
     """
     tournament = _owned(db, user_id, tournament_id)
+    if phase_id is not None:
+        _phase_of(db, tournament, phase_id)
     wanted = list(dict.fromkeys(m for m in match_ids if isinstance(m, str)))
     if not wanted:
         return 0
@@ -206,7 +220,9 @@ def add_matches(
     for rid in fresh:
         try:
             with db.begin_nested():
-                db.add(TournamentMatch(tournament_id=tournament.id, match_report_id=rid))
+                db.add(TournamentMatch(
+                    tournament_id=tournament.id, match_report_id=rid, phase_id=phase_id,
+                ))
                 db.flush()
         except IntegrityError:
             continue
@@ -431,9 +447,7 @@ def set_match_phase(
     """Move member matches into *phase_id* (``None`` = no phase). Returns rows changed."""
     tournament = _owned(db, user_id, tournament_id)
     if phase_id is not None:
-        phase = db.get(TournamentPhase, phase_id)
-        if phase is None or phase.tournament_id != tournament.id:
-            raise TournamentError("Unknown phase.")
+        _phase_of(db, tournament, phase_id)
     wanted = list(dict.fromkeys(m for m in match_ids if isinstance(m, str)))
     if not wanted:
         return 0
@@ -499,24 +513,57 @@ def set_auto_add_oids(
     return tournament
 
 
+def auto_add_phase_id(phases: list[TournamentPhase]) -> int | None:
+    """The phase automatically added matches are filed under, if one is set."""
+    return next((p.id for p in phases if p.auto_add_target), None)
+
+
+def set_auto_add_phase(
+    db: Session, user_id: int, tournament_id: int, phase_id: int | None,
+) -> Tournament:
+    """Choose the phase automatically added matches are filed under.
+
+    ``None`` clears it: they then join the tournament unassigned.
+    """
+    tournament = _owned(db, user_id, tournament_id)
+    if phase_id is not None:
+        _phase_of(db, tournament, phase_id)
+    for phase in list_phases(db, tournament.id):
+        phase.auto_add_target = phase.id == phase_id
+    db.flush()
+    return tournament
+
+
 def auto_add_report(db: Session, user_id: int, oid: str, report_id: int) -> int:
     """Add a just-archived report to every tournament following its overlay.
 
     Called from ``match_archive.archive_match`` inside the archive
     transaction. A tournament already at the cap is skipped (and logged)
-    rather than failing the archive.
+    rather than failing the archive. The match is filed under the
+    tournament's auto-add phase when it has one.
     """
     tournament_ids = db.execute(
         select(Tournament.id)
         .join(TournamentAutoAdd, TournamentAutoAdd.tournament_id == Tournament.id)
         .where(Tournament.user_id == user_id, TournamentAutoAdd.oid == oid)
     ).scalars().all()
+    targets = {
+        int(tid): int(pid)
+        for tid, pid in db.execute(
+            select(TournamentPhase.tournament_id, TournamentPhase.id).where(
+                TournamentPhase.tournament_id.in_(tournament_ids),
+                TournamentPhase.auto_add_target.is_(True),
+            )
+        ).all()
+    } if tournament_ids else {}
     added = 0
     for tid in tournament_ids:
         if match_count(db, tid) >= MAX_MATCHES_PER_TOURNAMENT:
             logger.warning("Tournament %s is full; match not auto-added.", tid)
             continue
-        db.add(TournamentMatch(tournament_id=tid, match_report_id=report_id))
+        db.add(TournamentMatch(
+            tournament_id=tid, match_report_id=report_id, phase_id=targets.get(tid),
+        ))
         added += 1
     if added:
         db.flush()

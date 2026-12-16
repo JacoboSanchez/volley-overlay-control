@@ -33,6 +33,8 @@ export interface Tournament {
   auto_add_oids: string[];
   /** Ordered phases matches can be filed under. */
   phases: TournamentPhase[];
+  /** The phase automatically added matches are filed under, if any. */
+  auto_add_phase_id: number | null;
   created_at: number | null;
 }
 
@@ -61,6 +63,10 @@ export function createTournament(body: {
   name: string;
   match_ids?: string[];
   auto_add_oids?: string[];
+  /** Phases to start with, in playing order. */
+  phases?: TournamentPhaseInput[];
+  /** Index into ``phases`` of the one automatically added matches are filed under. */
+  auto_add_phase_index?: number;
 }): Promise<TournamentDetail> {
   return request('POST', '/tournaments', body);
 }
@@ -72,6 +78,8 @@ export function updateTournament(
     auto_add_oids?: string[];
     /** The complete ordered list: omit ``id`` to create, leave a phase out to delete it. */
     phases?: TournamentPhaseInput[];
+    /** ``null`` clears it: automatically added matches then arrive unfiled. */
+    auto_add_phase_id?: number | null;
   },
 ): Promise<Tournament> {
   return request('PATCH', `/tournaments/${id}`, body);
@@ -85,23 +93,42 @@ export function regenerateTournamentLink(id: number): Promise<Tournament> {
   return request('POST', `/tournaments/${id}/regenerate-token`);
 }
 
-/** Add every id, in chunks the API accepts; returns how many were newly added. */
-export async function addTournamentMatches(id: number, matchIds: string[]): Promise<number> {
-  let added = 0;
+/** Send *matchIds* to one of the bulk match endpoints in chunks the API
+ *  accepts, sequentially; returns how many rows changed in total. A failing
+ *  chunk rejects, and earlier chunks stay applied — callers should refresh. */
+async function inChunks(
+  path: string,
+  matchIds: string[],
+  extra: Record<string, unknown> = {},
+): Promise<number> {
+  let changed = 0;
   for (let i = 0; i < matchIds.length; i += TOURNAMENT_MATCH_CHUNK) {
-    const res = await request<TournamentMatchesResult>('POST', `/tournaments/${id}/matches`, {
+    const res = await request<TournamentMatchesResult>('POST', path, {
       match_ids: matchIds.slice(i, i + TOURNAMENT_MATCH_CHUNK),
+      ...extra,
     });
-    added += res.changed;
+    changed += res.changed;
   }
-  return added;
+  return changed;
 }
 
-export function removeTournamentMatches(
+/** Add every id; returns how many were newly added. With *phaseId* the newly
+ *  added matches are filed under that phase (ones already in keep theirs). */
+export function addTournamentMatches(
   id: number,
   matchIds: string[],
-): Promise<TournamentMatchesResult> {
-  return request('POST', `/tournaments/${id}/matches/remove`, { match_ids: matchIds });
+  phaseId: number | null = null,
+): Promise<number> {
+  return inChunks(
+    `/tournaments/${id}/matches`,
+    matchIds,
+    phaseId === null ? {} : { phase_id: phaseId },
+  );
+}
+
+/** Take matches out of the tournament; returns how many were removed. */
+export function removeTournamentMatches(id: number, matchIds: string[]): Promise<number> {
+  return inChunks(`/tournaments/${id}/matches/remove`, matchIds);
 }
 
 /** File member matches under a phase; ``null`` clears it. */
@@ -109,9 +136,6 @@ export function setTournamentMatchPhase(
   id: number,
   matchIds: string[],
   phaseId: number | null,
-): Promise<TournamentMatchesResult> {
-  return request('POST', `/tournaments/${id}/matches/phase`, {
-    match_ids: matchIds,
-    phase_id: phaseId,
-  });
+): Promise<number> {
+  return inChunks(`/tournaments/${id}/matches/phase`, matchIds, { phase_id: phaseId });
 }

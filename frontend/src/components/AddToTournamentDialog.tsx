@@ -38,6 +38,8 @@ export default function AddToTournamentDialog({
   const [choice, setChoice] = useState<string>(NEW);
   const [name, setName] = useState('');
   const [autoAdd, setAutoAdd] = useState(false);
+  // '' = no phase, otherwise a phase id of the chosen tournament.
+  const [phase, setPhase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // A failed list load is not "no tournaments": offering only "New" would
@@ -50,6 +52,7 @@ export default function AddToTournamentDialog({
     setChoice(NEW);
     setName('');
     setAutoAdd(false);
+    setPhase('');
     setError('');
   }, [open]);
 
@@ -73,6 +76,9 @@ export default function AddToTournamentDialog({
   }, [open, attempt]);
 
   const isNew = choice === NEW;
+  const chosen = tournaments?.find((x) => String(x.id) === choice);
+  // A phase id belongs to one tournament: ignore one left over from another.
+  const activePhase = chosen?.phases.some((p) => String(p.id) === phase) ? phase : '';
   const canSubmit = !busy && tournaments !== null && (!isNew || name.trim().length > 0);
 
   /** The tournament exists but the follow-up chunk failed: select it, so the
@@ -107,10 +113,13 @@ export default function AddToTournamentDialog({
         }
         onAdded(created.name, added);
       } else {
-        const target = tournaments?.find((x) => String(x.id) === choice);
-        if (!target) return;
-        const added = await addTournamentMatches(target.id, matchIds);
-        onAdded(target.name, added);
+        if (!chosen) return;
+        const added = await addTournamentMatches(
+          chosen.id,
+          matchIds,
+          activePhase ? Number(activePhase) : null,
+        );
+        onAdded(chosen.name, added);
       }
     } catch {
       setError(t('acc.tournaments.errorAdd'));
@@ -182,6 +191,24 @@ export default function AddToTournamentDialog({
               </span>
             </label>
           </div>
+        )}
+        {chosen && chosen.phases.length > 0 && (
+          <label className="acc-field">
+            <span>{t('acc.tournaments.fileUnder')}</span>
+            <select
+              className="acc-input"
+              value={activePhase}
+              onChange={(e) => setPhase(e.target.value)}
+              data-testid="add-tournament-phase"
+            >
+              <option value="">{t('acc.tournaments.phaseNone')}</option>
+              {chosen.phases.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         {isNew && tournaments !== null && (
           <>

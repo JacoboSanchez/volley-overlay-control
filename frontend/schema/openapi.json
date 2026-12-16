@@ -95,6 +95,38 @@
         "title": "AddPointRequest",
         "type": "object"
       },
+      "AddTournamentMatchesRequest": {
+        "properties": {
+          "match_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Match Ids",
+            "type": "array"
+          },
+          "phase_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "File the matches this request adds under this phase",
+            "title": "Phase Id"
+          }
+        },
+        "required": [
+          "match_ids"
+        ],
+        "title": "AddTournamentMatchesRequest",
+        "type": "object"
+      },
       "AdminCreateUserRequest": {
         "properties": {
           "display_name": {
@@ -911,6 +943,20 @@
             "title": "Auto Add Oids",
             "type": "array"
           },
+          "auto_add_phase_index": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 20.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Index into ``phases`` of the one automatically added matches are filed under",
+            "title": "Auto Add Phase Index"
+          },
           "match_ids": {
             "items": {
               "type": "string"
@@ -924,6 +970,15 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "phases": {
+            "description": "Phases to start with, in order (their ``id`` must be omitted)",
+            "items": {
+              "$ref": "#/components/schemas/PhaseIn"
+            },
+            "maxItems": 20,
+            "title": "Phases",
+            "type": "array"
           }
         },
         "required": [
@@ -2755,6 +2810,18 @@
             "title": "Auto Add Oids",
             "type": "array"
           },
+          "auto_add_phase_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phase automatically added matches are filed under, if any",
+            "title": "Auto Add Phase Id"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -2902,6 +2969,18 @@
             "title": "Auto Add Oids",
             "type": "array"
           },
+          "auto_add_phase_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phase automatically added matches are filed under, if any",
+            "title": "Auto Add Phase Id"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -3043,6 +3122,20 @@
               }
             ],
             "title": "Auto Add Oids"
+          },
+          "auto_add_phase_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phase automatically added matches are filed under; send null to clear it, omit to leave it unchanged",
+            "title": "Auto Add Phase Id"
           },
           "name": {
             "anyOf": [
@@ -11205,6 +11298,26 @@
             }
           },
           {
+            "description": "Leave out the matches already in this tournament of the caller's",
+            "in": "query",
+            "name": "not_in_tournament",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Leave out the matches already in this tournament of the caller's",
+              "title": "Not In Tournament"
+            }
+          },
+          {
             "in": "cookie",
             "name": "vsession",
             "required": false,
@@ -11366,6 +11479,26 @@
               "minLength": 1,
               "title": "Tz",
               "type": "string"
+            }
+          },
+          {
+            "description": "Leave out the matches already in this tournament of the caller's",
+            "in": "query",
+            "name": "not_in_tournament",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Leave out the matches already in this tournament of the caller's",
+              "title": "Not In Tournament"
             }
           },
           {
@@ -13865,7 +13998,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Rename a tournament, or replace its auto-add overlays or phases",
+        "summary": "Rename a tournament, or replace its auto-add overlays, phases or auto-add phase",
         "tags": [
           "Scoreboard API v1"
         ]
@@ -13907,7 +14040,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TournamentMatchesRequest"
+                "$ref": "#/components/schemas/AddTournamentMatchesRequest"
               }
             }
           },

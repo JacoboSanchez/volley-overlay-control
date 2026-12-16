@@ -14,7 +14,8 @@ tournament, unassigned.
 
 ``TournamentAutoAdd`` names the overlays whose newly archived matches join the
 tournament automatically. It stores the bare ``oid`` string, like
-``match_reports.oid``, so it needs no foreign key to ``user_overlays``.
+``match_reports.oid``, so it needs no foreign key to ``user_overlays``. Those
+matches are filed under the phase flagged ``auto_add_target``, if any.
 """
 
 from __future__ import annotations
@@ -60,6 +61,11 @@ class TournamentPhase(Base):
     # service): the winner of its match, or the standings leader when the
     # phase is also a group stage.
     decides_winner: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False,
+    )
+    # At most one phase per tournament (enforced by the service) receives the
+    # matches that join automatically; with none they arrive unassigned.
+    auto_add_target: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False,
     )
 

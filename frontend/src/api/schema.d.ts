@@ -1822,7 +1822,7 @@ export interface paths {
         delete: operations["delete_tournament_api_v1_tournaments__tournament_id__delete"];
         options?: never;
         head?: never;
-        /** Rename a tournament, or replace its auto-add overlays or phases */
+        /** Rename a tournament, or replace its auto-add overlays, phases or auto-add phase */
         patch: operations["update_tournament_api_v1_tournaments__tournament_id__patch"];
         trace?: never;
     };
@@ -2178,6 +2178,16 @@ export interface components {
              */
             undo: boolean;
         };
+        /** AddTournamentMatchesRequest */
+        AddTournamentMatchesRequest: {
+            /** Match Ids */
+            match_ids: string[];
+            /**
+             * Phase Id
+             * @description File the matches this request adds under this phase
+             */
+            phase_id?: number | null;
+        };
         /** AdminCreateUserRequest */
         AdminCreateUserRequest: {
             /** Display Name */
@@ -2461,10 +2471,20 @@ export interface components {
         CreateTournamentRequest: {
             /** Auto Add Oids */
             auto_add_oids?: string[];
+            /**
+             * Auto Add Phase Index
+             * @description Index into ``phases`` of the one automatically added matches are filed under
+             */
+            auto_add_phase_index?: number | null;
             /** Match Ids */
             match_ids?: string[];
             /** Name */
             name: string;
+            /**
+             * Phases
+             * @description Phases to start with, in order (their ``id`` must be omitted)
+             */
+            phases?: components["schemas"]["PhaseIn"][];
         };
         /** CustomTeamRequest */
         CustomTeamRequest: {
@@ -3190,6 +3210,11 @@ export interface components {
              * @description Overlays whose finished matches join automatically
              */
             auto_add_oids: string[];
+            /**
+             * Auto Add Phase Id
+             * @description Phase automatically added matches are filed under, if any
+             */
+            auto_add_phase_id?: number | null;
             /** Created At */
             created_at?: number | null;
             /** Id */
@@ -3249,6 +3274,11 @@ export interface components {
              * @description Overlays whose finished matches join automatically
              */
             auto_add_oids: string[];
+            /**
+             * Auto Add Phase Id
+             * @description Phase automatically added matches are filed under, if any
+             */
+            auto_add_phase_id?: number | null;
             /** Created At */
             created_at?: number | null;
             /** Id */
@@ -3296,6 +3326,11 @@ export interface components {
         UpdateTournamentRequest: {
             /** Auto Add Oids */
             auto_add_oids?: string[] | null;
+            /**
+             * Auto Add Phase Id
+             * @description Phase automatically added matches are filed under; send null to clear it, omit to leave it unchanged
+             */
+            auto_add_phase_id?: number | null;
             /** Name */
             name?: string | null;
             /**
@@ -6496,6 +6531,8 @@ export interface operations {
                 limit?: number;
                 /** @description Rows to skip (newest first) */
                 offset?: number;
+                /** @description Leave out the matches already in this tournament of the caller's */
+                not_in_tournament?: number | null;
             };
             header?: never;
             path?: never;
@@ -6570,6 +6607,8 @@ export interface operations {
                 /** @description Filter by match mode */
                 mode?: ("indoor" | "beach" | "table_tennis") | null;
                 tz?: string;
+                /** @description Leave out the matches already in this tournament of the caller's */
+                not_in_tournament?: number | null;
             };
             header?: never;
             path?: never;
@@ -7704,7 +7743,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TournamentMatchesRequest"];
+                "application/json": components["schemas"]["AddTournamentMatchesRequest"];
             };
         };
         responses: {

@@ -8,15 +8,55 @@ Captured from an isolated demo instance with invented teams.
 
 ## Add a selection to a tournament
 
-![Add to tournament dialog: pick an existing tournament or create a new one](02-add-to-tournament-dialog.png)
+Pick an existing tournament (and, when it has phases, the phase to file the
+matches under) or create a new one.
 
-## Managing a tournament
+![Add to tournament dialog: pick a tournament and the phase to file the matches under](02-add-to-tournament-dialog.png)
 
-Share link, automatic adding per scoreboard, and the phases. Each phase can
-be marked as a **Group stage** (it gets a standings table on the shared
-page), and one phase can be marked as the one that **Decides the winner**.
+## Tournaments list
 
-![Tournament management view with the phase options](03-tournament-manage.png)
+![Tournaments tab: one card per tournament with its counts and share link](13-tournaments-list.png)
+
+## New tournament
+
+Name, format and the scoreboards to follow. The format only pre-fills the
+phases; they stay editable.
+
+![New tournament dialog: name, format cards, scoreboards to add from automatically](14-new-tournament.png)
+
+## A tournament that was just created
+
+![Empty tournament: Add matches and the three steps](15-tournament-created.png)
+
+## Adding matches
+
+Finished matches from all scoreboards, with the phase to file them under.
+
+![Add matches dialog: scoreboard and day filters, match list, File under](16-add-matches.png)
+
+## Managing a tournament: matches
+
+The matches in the sections of the shared page. Matches without a phase come
+first; the selection bar moves the ticked matches to a phase or takes them
+out of the tournament.
+
+![Matches tab: sections per phase and the selection bar](03-tournament-manage.png)
+
+<img src="19-tournament-matches-phone.png" alt="Matches tab at phone width" width="360">
+
+## Managing a tournament: phases and winner
+
+Phases in playing order, each either **Matches only** or a **Group stage,
+with standings**, and the phase that decides the winner.
+
+![Phases tab: phase list, winner choice and the outline of the shared page](17-tournament-phases.png)
+
+## Managing a tournament: sharing and settings
+
+The share link, automatic adding per scoreboard with the phase those matches
+are filed under, the name and deletion.
+
+![Sharing and settings tab](18-tournament-settings.png)
 
 ## Public page
 

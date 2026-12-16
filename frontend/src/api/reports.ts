@@ -30,6 +30,8 @@ export interface ReportListParams {
   direction?: SortDirection;
   limit?: number;
   offset?: number;
+  /** Leave out the matches already in this tournament (the "add matches" picker). */
+  notInTournament?: number | null;
 }
 
 export interface ReportListResponse {
@@ -59,6 +61,7 @@ function query(params: ReportListParams, includePage: boolean): string {
     q.set('ended_from', String(from));
     q.set('ended_to', String(to));
   }
+  if (params.notInTournament) q.set('not_in_tournament', String(params.notInTournament));
   if (includePage) {
     q.set('sort', params.sort ?? 'ended');
     q.set('direction', params.direction ?? 'desc');
@@ -73,7 +76,7 @@ export function listReports(params: ReportListParams = {}): Promise<ReportListRe
 }
 
 export function listReportDays(
-  params: Pick<ReportListParams, 'oid' | 'mode'> = {},
+  params: Pick<ReportListParams, 'oid' | 'mode' | 'notInTournament'> = {},
 ): Promise<{ days: string[] }> {
   const q = new URLSearchParams(query(params, false));
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

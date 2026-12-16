@@ -63,6 +63,9 @@ class TournamentOut(BaseModel):
     phases: list[PhaseOut] = Field(
         ..., description="Ordered phases (e.g. Semi-final, Final) matches can be filed under",
     )
+    auto_add_phase_id: int | None = Field(
+        None, description="Phase automatically added matches are filed under, if any",
+    )
     created_at: float | None = None
 
 
@@ -76,6 +79,18 @@ class CreateTournamentRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=tournaments_service.NAME_MAX_LENGTH)
     match_ids: list[str] = Field(default_factory=list, max_length=100)
     auto_add_oids: list[str] = Field(default_factory=list, max_length=50)
+    phases: list[PhaseIn] = Field(
+        default_factory=list,
+        max_length=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
+        description="Phases to start with, in order (their ``id`` must be omitted)",
+    )
+    auto_add_phase_index: int | None = Field(
+        None, ge=0, lt=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
+        description=(
+            "Index into ``phases`` of the one automatically added matches "
+            "are filed under"
+        ),
+    )
 
 
 class UpdateTournamentRequest(BaseModel):
@@ -88,10 +103,24 @@ class UpdateTournamentRequest(BaseModel):
         max_length=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
         description="The complete ordered phase list; phases left out are deleted",
     )
+    auto_add_phase_id: int | None = Field(
+        None, ge=1, le=_MAX_ID,
+        description=(
+            "Phase automatically added matches are filed under; send null to "
+            "clear it, omit to leave it unchanged"
+        ),
+    )
 
 
 class TournamentMatchesRequest(BaseModel):
     match_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class AddTournamentMatchesRequest(TournamentMatchesRequest):
+    phase_id: int | None = Field(
+        None, ge=1, le=_MAX_ID,
+        description="File the matches this request adds under this phase",
+    )
 
 
 class TournamentMatchPhaseRequest(BaseModel):
@@ -129,8 +158,18 @@ def _out(
             }
             for p in phases
         ],
+        "auto_add_phase_id": tournaments_service.auto_add_phase_id(phases),
         "created_at": row.created_at.timestamp() if row.created_at else None,
     }
+
+
+def _specs(phases: list[PhaseIn]) -> list[tournaments_service.PhaseSpec]:
+    return [
+        tournaments_service.PhaseSpec(
+            id=p.id, name=p.name, is_group=p.is_group, decides_winner=p.decides_winner,
+        )
+        for p in phases
+    ]
 
 
 def _one(request: Request, db: Session, row: Tournament) -> dict[str, Any]:
@@ -198,6 +237,15 @@ def create_tournament(
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
     row = tournaments_service.create_tournament(db, user.id, body.name)
+    if body.phases:
+        tournaments_service.set_phases(db, user.id, row.id, _specs(body.phases))
+    if body.auto_add_phase_index is not None:
+        created_phases = tournaments_service.list_phases(db, row.id)
+        if body.auto_add_phase_index >= len(created_phases):
+            raise tournaments_service.TournamentError("Unknown phase.")
+        tournaments_service.set_auto_add_phase(
+            db, user.id, row.id, created_phases[body.auto_add_phase_index].id,
+        )
     if body.auto_add_oids:
         tournaments_service.set_auto_add_oids(db, user.id, row.id, body.auto_add_oids)
     if body.match_ids:
@@ -223,7 +271,7 @@ def get_tournament(
 @router.patch(
     "/tournaments/{tournament_id}",
     response_model=TournamentOut,
-    summary="Rename a tournament, or replace its auto-add overlays or phases",
+    summary="Rename a tournament, or replace its auto-add overlays, phases or auto-add phase",
 )
 def update_tournament(
     tournament_id: TournamentId,
@@ -241,14 +289,13 @@ def update_tournament(
         )
     if body.phases is not None:
         row = tournaments_service.set_phases(
-            db, user.id, tournament_id,
-            [
-                tournaments_service.PhaseSpec(
-                    id=p.id, name=p.name,
-                    is_group=p.is_group, decides_winner=p.decides_winner,
-                )
-                for p in body.phases
-            ],
+            db, user.id, tournament_id, _specs(body.phases),
+        )
+    # After the phases, so one request can add a phase list and point at it.
+    # ``null`` is a value here (clear it), so only an explicit field counts.
+    if "auto_add_phase_id" in body.model_fields_set:
+        row = tournaments_service.set_auto_add_phase(
+            db, user.id, tournament_id, body.auto_add_phase_id,
         )
     return _one(request, db, row)
 
@@ -273,11 +320,13 @@ def delete_tournament(
 )
 def add_tournament_matches(
     tournament_id: TournamentId,
-    body: TournamentMatchesRequest,
+    body: AddTournamentMatchesRequest,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> TournamentMatchesResponse:
-    changed = tournaments_service.add_matches(db, user.id, tournament_id, body.match_ids)
+    changed = tournaments_service.add_matches(
+        db, user.id, tournament_id, body.match_ids, body.phase_id,
+    )
     return TournamentMatchesResponse(
         requested=len(body.match_ids),
         changed=changed,

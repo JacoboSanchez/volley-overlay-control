@@ -62,6 +62,21 @@ def _require_owned(match_id: str, user: User) -> None:
         raise HTTPException(status_code=404, detail="Match not found.")
 
 
+# Ids fit a signed 32-bit column; a larger value would only reach the
+# database as an out-of-range bind (a 500 on PostgreSQL).
+_MAX_ID = 2**31 - 1
+
+
+def _require_own_tournament(db: Session, user: User, tournament_id: int | None) -> None:
+    """404 unless *tournament_id* (when given) is one of the caller's own."""
+    if tournament_id is None:
+        return
+    try:
+        tournaments_service.get_tournament(db, user.id, tournament_id)
+    except tournaments_service.TournamentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Tournament not found.") from exc
+
+
 @router.get("/matches", summary="List the caller's archived matches")
 def list_matches(
     oid: str | None = Query(None, description="Filter to a single overlay id"),
@@ -72,6 +87,10 @@ def list_matches(
     direction: SortDirection = Query("desc", description="Sort direction"),
     limit: int = Query(20, ge=1, le=100, description="Page size"),
     offset: int = Query(0, ge=0, description="Rows to skip (newest first)"),
+    not_in_tournament: int | None = Query(
+        None, ge=1, le=_MAX_ID,
+        description="Leave out the matches already in this tournament of the caller's",
+    ),
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
@@ -89,6 +108,7 @@ def list_matches(
     # ``"<their id>:"``.
     if ended_from is not None and ended_to is not None and ended_from >= ended_to:
         raise HTTPException(status_code=422, detail="ended_from must be less than ended_to.")
+    _require_own_tournament(db, user, not_in_tournament)
 
     skey = make_skey(user.id, oid) if oid else None
     raw = match_archive.list_matches(
@@ -97,6 +117,7 @@ def list_matches(
         mode=mode,
         ended_from=ended_from,
         ended_to=ended_to,
+        not_in_tournament=not_in_tournament,
         limit=limit,
         offset=offset,
         sort=sort,
@@ -108,6 +129,7 @@ def list_matches(
         mode=mode,
         ended_from=ended_from,
         ended_to=ended_to,
+        not_in_tournament=not_in_tournament,
     )
     summaries = [s for s in raw if _owns(s.get("oid"), user)]
     # Which tournaments each listed match belongs to, so the Reports page can
@@ -133,7 +155,12 @@ def list_match_days(
     oid: str | None = Query(None, description="Filter to a single overlay id"),
     mode: MatchMode | None = Query(None, description="Filter by match mode"),
     timezone: str = Query("UTC", alias="tz", min_length=1, max_length=64),
+    not_in_tournament: int | None = Query(
+        None, ge=1, le=_MAX_ID,
+        description="Leave out the matches already in this tournament of the caller's",
+    ),
     user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, list[str]]:
     """Return distinct local ``YYYY-MM-DD`` keys without loading report JSON.
 
@@ -144,11 +171,13 @@ def list_match_days(
         zone = ZoneInfo(timezone)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail="Unknown timezone.") from exc
+    _require_own_tournament(db, user, not_in_tournament)
     skey = make_skey(user.id, oid) if oid else None
     times = match_archive.list_match_times(
         oid=skey,
         user_id=None if oid else user.id,
         mode=mode,
+        not_in_tournament=not_in_tournament,
     )
     days = sorted({
         datetime.datetime.fromtimestamp(ts, zone).date().isoformat()

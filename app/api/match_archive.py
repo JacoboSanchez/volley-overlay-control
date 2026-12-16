@@ -37,6 +37,7 @@ from app.api._persistence_paths import DEFAULT_HASH_LEN, hashed_filename
 from app.api._persistence_paths import data_dir as _shared_data_dir
 from app.db.engine import session_scope
 from app.db.models.report import MatchReport
+from app.db.models.tournament import TournamentMatch
 from app.overlay_key import is_valid_skey, make_skey, split_skey
 
 logger = logging.getLogger(__name__)
@@ -235,6 +236,7 @@ def _summary_filters[S: Select[Any]](
     mode: str | None = None,
     ended_from: float | None = None,
     ended_to: float | None = None,
+    not_in_tournament: int | None = None,
 ) -> S:
     """Apply filters shared by summary, count, and calendar-time queries.
 
@@ -252,6 +254,15 @@ def _summary_filters[S: Select[Any]](
         stmt = stmt.where(MatchReport.ended_at >= ended_from)
     if ended_to is not None:
         stmt = stmt.where(MatchReport.ended_at < ended_to)
+    if not_in_tournament is not None:
+        # The caller has already checked the tournament is the user's own;
+        # this only hides the matches it already holds (the "add matches"
+        # picker), it never widens the scope.
+        stmt = stmt.where(MatchReport.id.not_in(
+            select(TournamentMatch.match_report_id).where(
+                TournamentMatch.tournament_id == not_in_tournament,
+            )
+        ))
     return stmt
 
 
@@ -264,6 +275,7 @@ def list_matches(
     mode: str | None = None,
     ended_from: float | None = None,
     ended_to: float | None = None,
+    not_in_tournament: int | None = None,
     sort: str = "ended",
     direction: str = "desc",
 ) -> list[dict]:
@@ -290,6 +302,7 @@ def list_matches(
             mode=mode,
             ended_from=ended_from,
             ended_to=ended_to,
+            not_in_tournament=not_in_tournament,
         )
         order_col = MatchReport.duration_s if sort == "duration" else MatchReport.ended_at
         # Preserve the previous UI's treatment of missing values as zero while
@@ -313,6 +326,7 @@ def count_matches(
     mode: str | None = None,
     ended_from: float | None = None,
     ended_to: float | None = None,
+    not_in_tournament: int | None = None,
 ) -> int:
     """Total matches in the same scope ``list_matches`` would use."""
     with session_scope() as db:
@@ -326,6 +340,7 @@ def count_matches(
             mode=mode,
             ended_from=ended_from,
             ended_to=ended_to,
+            not_in_tournament=not_in_tournament,
         )
         return int(db.execute(stmt).scalar_one())
 
@@ -335,6 +350,7 @@ def list_match_times(
     *,
     user_id: int | None = None,
     mode: str | None = None,
+    not_in_tournament: int | None = None,
 ) -> list[float]:
     """Return only non-null end timestamps for calendar highlighting.
 
@@ -345,7 +361,9 @@ def list_match_times(
         stmt = _scope_predicates(select(MatchReport.ended_at), oid, user_id)
         if stmt is None:
             return []
-        stmt = _summary_filters(stmt, mode=mode).where(MatchReport.ended_at.is_not(None))
+        stmt = _summary_filters(
+            stmt, mode=mode, not_in_tournament=not_in_tournament,
+        ).where(MatchReport.ended_at.is_not(None))
         return [
             float(ts) for ts in db.execute(stmt).scalars().all() if ts is not None
         ]
