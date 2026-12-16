@@ -355,6 +355,22 @@
   margin-bottom: 16px;
 }
 
+/* A table row's trailing buttons. */
+.acc-row.acc-row-end {
+  justify-content: flex-end;
+}
+
+/* Previous / "Page x of y" / Next under a paged table. */
+.acc-row.acc-pager {
+  align-items: center;
+  margin-top: 4px;
+}
+
+/* The select-all / select-row checkbox column of a table. */
+.acc-table .acc-col-check {
+  width: 32px;
+}
+
 /* Responsive create-form layout. Labels sit on top and items align to their
    top edge, so the inputs line up on one row even when individual fields carry
    helper text below them — which previously dragged the row out of alignment
@@ -1864,7 +1880,7 @@
   table-layout: fixed;
 }
 .acc-trn-matches th:nth-child(1) {
-  width: 36px;
+  width: 32px;
 }
 .acc-trn-matches th:nth-child(2) {
   width: 24%;
@@ -2127,9 +2143,8 @@
 .acc-trn-inpill {
   margin-left: 8px;
 }
-.acc-row.acc-trn-picker-pages {
-  align-items: center;
-  margin-bottom: 0;
+.acc-trn-picker .acc-pager {
+  margin: 0;
 }
 .acc-trn-picker-foot {
   align-items: center;

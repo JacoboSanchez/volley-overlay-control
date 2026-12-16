@@ -23,6 +23,7 @@ vi.mock('../api/reports', () => ({
 vi.mock('../utils/clipboard', () => ({ writeToClipboard: vi.fn() }));
 
 import * as api from '../api/tournaments';
+import { ApiError } from '../api/http';
 import * as reportsApi from '../api/reports';
 import type { OverlayPayload } from '../api/overlays';
 import AddToTournamentDialog from '../components/AddToTournamentDialog';
@@ -40,7 +41,6 @@ const tournament = (over: Partial<api.Tournament> = {}): api.Tournament => ({
   match_count: 2,
   auto_add_oids: [],
   phases: [],
-  auto_add_phase_id: null,
   created_at: 1,
   ...over,
 });
@@ -76,7 +76,14 @@ const ph = (
   id: number,
   name: string,
   over: Partial<api.TournamentPhase> = {},
-): api.TournamentPhase => ({ id, name, is_group: false, decides_winner: false, ...over });
+): api.TournamentPhase => ({
+  id,
+  name,
+  is_group: false,
+  decides_winner: false,
+  auto_add_target: false,
+  ...over,
+});
 
 const overlays = [{ oid: 'court1', description: null }] as unknown as OverlayPayload[];
 
@@ -303,13 +310,31 @@ describe('TournamentsPanel', () => {
         name: 'Cup',
         auto_add_oids: ['court1'],
         phases: [
-          { name: 'Group stage', is_group: true },
+          { name: 'Group stage', is_group: true, auto_add_target: true },
           { name: 'Semi-finals' },
           { name: 'Final', decides_winner: true },
         ],
-        auto_add_phase_index: 0,
       }),
     );
+  });
+
+  it('says why a new tournament was rejected, and starts blank when reopened', async () => {
+    vi.mocked(api.listTournaments).mockResolvedValue([]);
+    vi.mocked(api.createTournament).mockRejectedValueOnce(
+      new ApiError(409, 'Conflict', 'Event limit reached (50).'),
+    );
+    renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
+    fireEvent.change(screen.getByTestId('tournament-name-input'), { target: { value: 'Cup' } });
+    fireEvent.click(screen.getByRole('radio', { name: /League/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByText('Event limit reached (50).')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New event' }));
+    expect(screen.getByTestId('tournament-name-input')).toHaveValue('');
+    expect(screen.getByRole('radio', { name: /Just a list/ })).toBeChecked();
+    expect(screen.queryByText('Event limit reached (50).')).not.toBeInTheDocument();
   });
 
   it('offers a league whose single group stage names the leader', async () => {
@@ -325,8 +350,9 @@ describe('TournamentsPanel', () => {
     expect(screen.getByTestId('tournament-name-input')).toHaveValue('Liga');
     expect(api.createTournament).toHaveBeenCalledWith({
       name: 'Liga',
-      phases: [{ name: 'Regular season', is_group: true, decides_winner: true }],
-      auto_add_phase_index: 0,
+      phases: [
+        { name: 'Regular season', is_group: true, decides_winner: true, auto_add_target: true },
+      ],
     });
   });
 });
@@ -389,8 +415,7 @@ describe('TournamentView', () => {
         matches: [],
         match_count: 0,
         auto_add_oids: ['court1'],
-        phases: [ph(7, 'Groups'), ph(8, 'Final')],
-        auto_add_phase_id: 7,
+        phases: [ph(7, 'Groups', { auto_add_target: true }), ph(8, 'Final')],
       }),
     );
     expect(screen.getByRole('heading', { name: 'No matches yet' })).toBeInTheDocument();
@@ -578,6 +603,18 @@ describe('TournamentView', () => {
     );
   });
 
+  it('shows the reason the server gave for a rejected change', async () => {
+    await openView(cup());
+    openTab(/Phases/);
+    vi.mocked(api.updateTournament).mockRejectedValueOnce(
+      new ApiError(400, 'Bad Request', 'Phase names must be different.'),
+    );
+    fireEvent.change(screen.getByTestId('tournament-phase-input'), { target: { value: 'final' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add phase' }));
+    expect(await screen.findByText('Phase names must be different.')).toBeInTheDocument();
+    expect(screen.queryByText('Could not save the event.')).not.toBeInTheDocument();
+  });
+
   it('keeps the typed phase name when adding it is rejected', async () => {
     await openView(cup());
     openTab(/Phases/);
@@ -673,12 +710,19 @@ describe('TournamentView', () => {
     await waitFor(() => expect(target).toHaveAttribute('aria-disabled', 'false'));
     fireEvent.change(target, { target: { value: '8' } });
     await waitFor(() =>
-      expect(api.updateTournament).toHaveBeenLastCalledWith(1, { auto_add_phase_id: 8 }),
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: [
+          { ...cup().phases[0], auto_add_target: false },
+          { ...cup().phases[1], auto_add_target: true },
+        ],
+      }),
     );
     await waitFor(() => expect(target).toHaveAttribute('aria-disabled', 'false'));
     fireEvent.change(target, { target: { value: '' } });
     await waitFor(() =>
-      expect(api.updateTournament).toHaveBeenLastCalledWith(1, { auto_add_phase_id: null }),
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: cup().phases.map((p) => ({ ...p, auto_add_target: false })),
+      }),
     );
   });
 

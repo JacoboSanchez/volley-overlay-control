@@ -34,7 +34,8 @@ archive by hand.
   the winner. **Sharing and settings** holds the share link, automatic
   adding, the name and deletion. Selecting matches in the report list and
   choosing **Add to event…** still works, and can file them under a
-  phase too.
+  phase too. A change the server rejects says why (a duplicate phase name,
+  the event limit, …) instead of a generic error.
 - **Event phases.** An event can define ordered phases (Group
   stage, Semi-finals, Final, …). Each phase is either **Matches only** or a
   **Group stage, with standings** (any number of them), which shows a
@@ -52,7 +53,8 @@ archive by hand.
   formats start with their first phase). Move it on as the event
   advances.
 - New owner API under `/api/v1/tournaments` (the API and the database call
-  events *tournaments*); `GET /api/v1/matches` summaries
+  events *tournaments*); each phase carries `is_group`, `decides_winner`
+  and `auto_add_target` flags. `GET /api/v1/matches` summaries
   now include the `tournaments` each match belongs to, and it and
   `GET /api/v1/matches/days` accept `not_in_tournament=<id>` to leave out
   the matches an event of the caller's already holds. Reports opened

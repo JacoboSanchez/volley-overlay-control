@@ -6,9 +6,11 @@ import {
   updateTournament,
 } from '../../api/tournaments';
 import { useI18n } from '../../i18n';
+import { overlayLabel } from '../../utils/overlayLabel';
 import { useConfirm } from '../ConfirmProvider';
 import CopyField from '../CopyField';
 import { useToast } from '../Toast';
+import PhaseSelect from './PhaseSelect';
 import type { TournamentTabProps } from './shared';
 
 /** The share link, the scoreboards that feed the tournament on their own
@@ -117,29 +119,24 @@ export default function SettingsTab({
                 update({ auto_add_oids: [...next] });
               }}
             />
-            <span>{o.description ? `${o.oid} — ${o.description}` : o.oid}</span>
+            <span>{overlayLabel(o)}</span>
           </label>
         ))}
         {detail.phases.length > 0 && (
           <div className="acc-trn-autophase">
             <label className="acc-field">
               <span>{t('acc.tournaments.autoAddPhase')}</span>
-              <select
-                className="acc-input"
-                value={detail.auto_add_phase_id ?? ''}
-                aria-disabled={busy}
-                onChange={(e) =>
-                  update({ auto_add_phase_id: e.target.value ? Number(e.target.value) : null })
+              <PhaseSelect
+                phases={detail.phases}
+                value={detail.phases.find((p) => p.auto_add_target)?.id ?? null}
+                busy={busy}
+                onChange={(id) =>
+                  update({
+                    phases: detail.phases.map((p) => ({ ...p, auto_add_target: p.id === id })),
+                  })
                 }
-                data-testid="tournament-auto-phase"
-              >
-                <option value="">{t('acc.tournaments.phaseNone')}</option>
-                {detail.phases.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                testId="tournament-auto-phase"
+              />
             </label>
             <p className="acc-muted">{t('acc.tournaments.autoAddPhaseHint')}</p>
           </div>

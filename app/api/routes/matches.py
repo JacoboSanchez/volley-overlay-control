@@ -7,7 +7,7 @@ human-facing ``oid`` (never the internal storage key) in responses.
 
 import datetime
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -62,9 +62,10 @@ def _require_owned(match_id: str, user: User) -> None:
         raise HTTPException(status_code=404, detail="Match not found.")
 
 
-# Ids fit a signed 32-bit column; a larger value would only reach the
-# database as an out-of-range bind (a 500 on PostgreSQL).
-_MAX_ID = 2**31 - 1
+NotInTournament = Annotated[int | None, Query(
+    ge=1, le=tournaments_service.MAX_ID,
+    description="Leave out the matches already in this tournament of the caller's",
+)]
 
 
 def _require_own_tournament(db: Session, user: User, tournament_id: int | None) -> None:
@@ -87,10 +88,7 @@ def list_matches(
     direction: SortDirection = Query("desc", description="Sort direction"),
     limit: int = Query(20, ge=1, le=100, description="Page size"),
     offset: int = Query(0, ge=0, description="Rows to skip (newest first)"),
-    not_in_tournament: int | None = Query(
-        None, ge=1, le=_MAX_ID,
-        description="Leave out the matches already in this tournament of the caller's",
-    ),
+    not_in_tournament: NotInTournament = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
@@ -155,10 +153,7 @@ def list_match_days(
     oid: str | None = Query(None, description="Filter to a single overlay id"),
     mode: MatchMode | None = Query(None, description="Filter by match mode"),
     timezone: str = Query("UTC", alias="tz", min_length=1, max_length=64),
-    not_in_tournament: int | None = Query(
-        None, ge=1, le=_MAX_ID,
-        description="Leave out the matches already in this tournament of the caller's",
-    ),
+    not_in_tournament: NotInTournament = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, list[str]]:

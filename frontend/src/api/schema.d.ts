@@ -1822,7 +1822,7 @@ export interface paths {
         delete: operations["delete_tournament_api_v1_tournaments__tournament_id__delete"];
         options?: never;
         head?: never;
-        /** Rename a tournament, or replace its auto-add overlays, phases or auto-add phase */
+        /** Rename a tournament, or replace its auto-add overlays or phases */
         patch: operations["update_tournament_api_v1_tournaments__tournament_id__patch"];
         trace?: never;
     };
@@ -2471,11 +2471,6 @@ export interface components {
         CreateTournamentRequest: {
             /** Auto Add Oids */
             auto_add_oids?: string[];
-            /**
-             * Auto Add Phase Index
-             * @description Index into ``phases`` of the one automatically added matches are filed under
-             */
-            auto_add_phase_index?: number | null;
             /** Match Ids */
             match_ids?: string[];
             /** Name */
@@ -2824,6 +2819,11 @@ export interface components {
         /** PhaseIn */
         PhaseIn: {
             /**
+             * Auto Add Target
+             * @description File automatically added matches under this phase. Omit to keep an existing phase's value; only one phase may set it
+             */
+            auto_add_target?: boolean | null;
+            /**
              * Decides Winner
              * @description Omit to keep an existing phase's value; only one phase may set it
              */
@@ -2843,6 +2843,12 @@ export interface components {
         };
         /** PhaseOut */
         PhaseOut: {
+            /**
+             * Auto Add Target
+             * @description Automatically added matches are filed under this phase (at most one)
+             * @default false
+             */
+            auto_add_target: boolean;
             /**
              * Decides Winner
              * @description This phase decides the tournament winner (at most one)
@@ -3210,11 +3216,6 @@ export interface components {
              * @description Overlays whose finished matches join automatically
              */
             auto_add_oids: string[];
-            /**
-             * Auto Add Phase Id
-             * @description Phase automatically added matches are filed under, if any
-             */
-            auto_add_phase_id?: number | null;
             /** Created At */
             created_at?: number | null;
             /** Id */
@@ -3274,11 +3275,6 @@ export interface components {
              * @description Overlays whose finished matches join automatically
              */
             auto_add_oids: string[];
-            /**
-             * Auto Add Phase Id
-             * @description Phase automatically added matches are filed under, if any
-             */
-            auto_add_phase_id?: number | null;
             /** Created At */
             created_at?: number | null;
             /** Id */
@@ -3326,11 +3322,6 @@ export interface components {
         UpdateTournamentRequest: {
             /** Auto Add Oids */
             auto_add_oids?: string[] | null;
-            /**
-             * Auto Add Phase Id
-             * @description Phase automatically added matches are filed under; send null to clear it, omit to leave it unchanged
-             */
-            auto_add_phase_id?: number | null;
             /** Name */
             name?: string | null;
             /**

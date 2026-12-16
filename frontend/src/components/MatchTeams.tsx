@@ -21,3 +21,14 @@ export default function MatchTeams({ m }: { m: MatchSummary }) {
     </span>
   );
 }
+
+/** When the match ended, in the reader's locale ("—" when unknown). */
+export function MatchEnded({ m }: { m: MatchSummary }) {
+  return <>{m.ended_at ? new Date(m.ended_at * 1000).toLocaleString() : '—'}</>;
+}
+
+/** How long the match lasted, in whole minutes ("—" when unknown). */
+export function MatchDuration({ m }: { m: MatchSummary }) {
+  const { t } = useI18n();
+  return <>{m.duration_s ? t('acc.reports.minutes', { n: Math.round(m.duration_s / 60) }) : '—'}</>;
+}

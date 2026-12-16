@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import type { MatchSummary } from '../../api/reports';
 import { removeTournamentMatches, setTournamentMatchPhase } from '../../api/tournaments';
 import type { TournamentPhase } from '../../api/tournaments';
-import { useSelection } from '../../hooks/useSelection';
+import { useSelection, type Selection } from '../../hooks/useSelection';
 import { useI18n } from '../../i18n';
 import { useConfirm } from '../ConfirmProvider';
-import MatchTeams from '../MatchTeams';
 import BulkActionBar from '../teams/BulkActionBar';
 import { useToast } from '../Toast';
+import MatchTable from './MatchTable';
+import PhaseSelect, { knownPhaseId } from './PhaseSelect';
 import type { TournamentTabProps } from './shared';
 
 interface Section {
@@ -33,8 +34,8 @@ export default function MatchesTab({
   const { toast } = useToast();
   const confirm = useConfirm();
   const sel = useSelection<string>();
-  // '' = no phase, otherwise a phase id.
-  const [target, setTarget] = useState('');
+  // The phase the selection is moved to (``null`` = out of every phase).
+  const [target, setTarget] = useState<number | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
 
   const phases = detail.phases;
@@ -54,7 +55,7 @@ export default function MatchesTab({
   // A selected match can have left the tournament since (removed elsewhere).
   const selected = sel.selectedAmong(detail.matches.map((m) => m.match_id));
   // The chosen phase can have been deleted in the Phases tab meanwhile.
-  const activeTarget = phases.some((p) => String(p.id) === target) ? target : '';
+  const phaseId = knownPhaseId(phases, target);
 
   if (detail.matches.length === 0) {
     return <EmptyTournament detail={detail} onAdd={() => onAdd(null)} />;
@@ -62,7 +63,6 @@ export default function MatchesTab({
 
   function onMove() {
     if (selected.length === 0) return;
-    const phaseId = activeTarget ? Number(activeTarget) : null;
     void run(async () => {
       try {
         await setTournamentMatchPhase(detail.id, selected, phaseId);
@@ -118,11 +118,7 @@ export default function MatchesTab({
           key={section.phase?.id ?? 'none'}
           section={section}
           titled={hasPhases}
-          has={sel.has}
-          allSelected={sel.allSelected}
-          someSelected={sel.someSelected}
-          onToggle={sel.toggle}
-          onToggleAll={sel.toggleAll}
+          sel={sel}
           onAdd={onAdd}
         />
       ))}
@@ -135,19 +131,13 @@ export default function MatchesTab({
           <>
             <label className="acc-filter-inline">
               <span>{t('acc.tournaments.moveTo')}</span>
-              <select
+              <PhaseSelect
                 className="acc-input acc-filter-select"
-                value={activeTarget}
-                onChange={(e) => setTarget(e.target.value)}
-                data-testid="tournament-move-target"
-              >
-                <option value="">{t('acc.tournaments.phaseNone')}</option>
-                {phases.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                phases={phases}
+                value={phaseId}
+                onChange={setTarget}
+                testId="tournament-move-target"
+              />
             </label>
             <button type="button" className="acc-btn" aria-disabled={busy} onClick={onMove}>
               {t('acc.tournaments.move')}
@@ -170,31 +160,22 @@ export default function MatchesTab({
 function MatchSection({
   section,
   titled,
-  has,
-  allSelected,
-  someSelected,
-  onToggle,
-  onToggleAll,
+  sel,
   onAdd,
 }: {
   section: Section;
   /** False for a tournament without phases: one untitled list. */
   titled: boolean;
-  has: (id: string) => boolean;
-  allSelected: (ids: readonly string[]) => boolean;
-  someSelected: (ids: readonly string[]) => boolean;
-  onToggle: (id: string) => void;
-  onToggleAll: (ids: readonly string[]) => void;
+  sel: Selection<string>;
   onAdd: (phaseId: number | null) => void;
 }) {
   const { t } = useI18n();
   const { phase, matches } = section;
   const name = phase ? phase.name : t('acc.tournaments.noPhaseYet');
-  const ids = matches.map((m) => m.match_id);
-  const all = allSelected(ids);
-  const selectAllLabel = titled
-    ? t(all ? 'acc.tournaments.deselectSection' : 'acc.tournaments.selectSection', { name })
-    : t(all ? 'acc.common.deselectAll' : 'acc.common.selectAll');
+  const selectAllLabel = (all: boolean) =>
+    titled
+      ? t(all ? 'acc.tournaments.deselectSection' : 'acc.tournaments.selectSection', { name })
+      : t(all ? 'acc.common.deselectAll' : 'acc.common.selectAll');
 
   return (
     <section className="acc-trn-section">
@@ -229,69 +210,13 @@ function MatchSection({
       {matches.length === 0 ? (
         <p className="acc-trn-empty">{t('acc.tournaments.emptyMatches')}</p>
       ) : (
-        <table className="acc-table acc-trn-matches" aria-label={titled ? name : undefined}>
-          <thead>
-            <tr>
-              <th scope="col" style={{ width: 32 }}>
-                <input
-                  type="checkbox"
-                  aria-label={selectAllLabel}
-                  title={selectAllLabel}
-                  checked={all}
-                  ref={(el) => {
-                    if (el) el.indeterminate = someSelected(ids) && !all;
-                  }}
-                  onChange={() => onToggleAll(ids)}
-                />
-              </th>
-              <th scope="col">{t('acc.reports.colEnded')}</th>
-              <th scope="col">{t('acc.reports.scoreboard')}</th>
-              <th scope="col">{t('acc.reports.colMatch')}</th>
-              <th scope="col">{t('acc.reports.colDuration')}</th>
-              <th scope="col"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {matches.map((m) => (
-              <tr key={m.match_id}>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={t('acc.reports.selectMatch')}
-                    checked={has(m.match_id)}
-                    onChange={() => onToggle(m.match_id)}
-                  />
-                </td>
-                <td data-label={t('acc.reports.colEnded')}>
-                  {m.ended_at ? new Date(m.ended_at * 1000).toLocaleString() : '—'}
-                </td>
-                <td data-label={t('acc.reports.scoreboard')}>
-                  <span className="acc-pill">{m.oid}</span>
-                </td>
-                <td data-label={t('acc.reports.colMatch')}>
-                  <MatchTeams m={m} />
-                </td>
-                <td data-label={t('acc.reports.colDuration')}>
-                  {m.duration_s
-                    ? t('acc.reports.minutes', { n: Math.round(m.duration_s / 60) })
-                    : '—'}
-                </td>
-                <td>
-                  <div className="acc-row" style={{ justifyContent: 'flex-end' }}>
-                    <a
-                      className="acc-btn ghost"
-                      href={`/match/${m.match_id}/report`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t('acc.reports.openReport')}
-                    </a>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <MatchTable
+          matches={matches}
+          sel={sel}
+          selectAllLabel={selectAllLabel}
+          ariaLabel={titled ? name : undefined}
+          reportLinks
+        />
       )}
     </section>
   );
@@ -308,7 +233,7 @@ function EmptyTournament({
 }) {
   const { t } = useI18n();
   const auto = detail.auto_add_oids;
-  const autoPhase = detail.phases.find((p) => p.id === detail.auto_add_phase_id);
+  const autoPhase = detail.phases.find((p) => p.auto_add_target);
   const steps = [
     { title: t('acc.tournaments.addMatches'), text: t('acc.tournaments.step1Text') },
     {

@@ -1,8 +1,5 @@
 import type { TournamentDetail } from '../../api/tournaments';
-
-/** Run one mutation behind the tournament view's shared in-flight guard and
- *  error toast; resolves to whether it went through. */
-export type RunAction = (action: () => Promise<void>) => Promise<boolean>;
+import type { ToastRunner } from '../../hooks/useToastAction';
 
 /** What every tab of the tournament view works with. */
 export interface TournamentTabProps {
@@ -10,7 +7,9 @@ export interface TournamentTabProps {
   /** A mutation is in flight: controls are ``aria-disabled`` (not
    *  ``disabled``, which would drop keyboard focus to the top of the page). */
   busy: boolean;
-  run: RunAction;
+  /** Run one mutation behind the view's shared in-flight guard and error
+   *  toast; resolves to whether it went through. */
+  run: ToastRunner['run'];
   /** Re-read the tournament from the server. */
   reload: () => Promise<void>;
 }

@@ -6,12 +6,15 @@ import type { MatchSummary } from '../api/reports';
 import AddToTournamentDialog from '../components/AddToTournamentDialog';
 import EmptyState from '../components/EmptyState';
 import MatchCalendar from '../components/MatchCalendar';
-import MatchTeams from '../components/MatchTeams';
+import MatchTeams, { MatchDuration, MatchEnded } from '../components/MatchTeams';
+import Pager from '../components/Pager';
+import SelectAllCheckbox from '../components/SelectAllCheckbox';
 import TabList from '../components/TabList';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useSelection } from '../hooks/useSelection';
 import { useI18n } from '../i18n';
+import { overlayLabel } from '../utils/overlayLabel';
 import TournamentsPanel from './TournamentsPanel';
 import TournamentView from './TournamentView';
 
@@ -324,7 +327,7 @@ export default function ReportsPage() {
               >
                 {overlays.map((o) => (
                   <option key={o.oid} value={o.oid}>
-                    {o.description ? `${o.oid} — ${o.description}` : o.oid}
+                    {overlayLabel(o)}
                   </option>
                 ))}
               </select>
@@ -404,23 +407,15 @@ export default function ReportsPage() {
                   <table className="acc-table">
                     <thead>
                       <tr>
-                        <th scope="col" style={{ width: 32 }}>
-                          <input
-                            type="checkbox"
-                            aria-label={
+                        <th scope="col" className="acc-col-check">
+                          <SelectAllCheckbox
+                            label={t(
                               allPageSelected
-                                ? t('acc.reports.deselectPage')
-                                : t('acc.reports.selectPage')
-                            }
-                            title={
-                              allPageSelected
-                                ? t('acc.reports.deselectPage')
-                                : t('acc.reports.selectPage')
-                            }
+                                ? 'acc.reports.deselectPage'
+                                : 'acc.reports.selectPage',
+                            )}
                             checked={allPageSelected}
-                            ref={(el) => {
-                              if (el) el.indeterminate = somePageSelected && !allPageSelected;
-                            }}
+                            indeterminate={somePageSelected}
                             onChange={() => sel.toggleAll(pageIds)}
                           />
                         </th>
@@ -461,7 +456,7 @@ export default function ReportsPage() {
                             />
                           </td>
                           <td data-label={t('acc.reports.colEnded')}>
-                            {m.ended_at ? new Date(m.ended_at * 1000).toLocaleString() : '—'}
+                            <MatchEnded m={m} />
                           </td>
                           <td data-label={t('acc.reports.colMatch')}>
                             <MatchTeams m={m} />
@@ -481,12 +476,10 @@ export default function ReportsPage() {
                             ))}
                           </td>
                           <td data-label={t('acc.reports.colDuration')}>
-                            {m.duration_s
-                              ? t('acc.reports.minutes', { n: Math.round(m.duration_s / 60) })
-                              : '—'}
+                            <MatchDuration m={m} />
                           </td>
                           <td>
-                            <div className="acc-row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                            <div className="acc-row acc-row-end" style={{ gap: 6 }}>
                               <a
                                 className="acc-btn ghost"
                                 href={`/match/${m.match_id}/report`}
@@ -512,29 +505,7 @@ export default function ReportsPage() {
                     </tbody>
                   </table>
                 )}
-                {pageCount > 1 && (
-                  <div className="acc-row" style={{ alignItems: 'center', gap: 10, marginTop: 4 }}>
-                    <button
-                      type="button"
-                      className="acc-btn ghost"
-                      disabled={safePage <= 0}
-                      onClick={() => setPage(safePage - 1)}
-                    >
-                      {t('acc.reports.prevPage')}
-                    </button>
-                    <span className="acc-muted">
-                      {t('acc.reports.pageOf', { page: safePage + 1, pages: pageCount })}
-                    </span>
-                    <button
-                      type="button"
-                      className="acc-btn ghost"
-                      disabled={safePage >= pageCount - 1}
-                      onClick={() => setPage(safePage + 1)}
-                    >
-                      {t('acc.reports.nextPage')}
-                    </button>
-                  </div>
-                )}
+                <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
               </>
             )}
           </>

@@ -943,20 +943,6 @@
             "title": "Auto Add Oids",
             "type": "array"
           },
-          "auto_add_phase_index": {
-            "anyOf": [
-              {
-                "exclusiveMaximum": 20.0,
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Index into ``phases`` of the one automatically added matches are filed under",
-            "title": "Auto Add Phase Index"
-          },
           "match_ids": {
             "items": {
               "type": "string"
@@ -1840,6 +1826,18 @@
       },
       "PhaseIn": {
         "properties": {
+          "auto_add_target": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "File automatically added matches under this phase. Omit to keep an existing phase's value; only one phase may set it",
+            "title": "Auto Add Target"
+          },
           "decides_winner": {
             "anyOf": [
               {
@@ -1893,6 +1891,12 @@
       },
       "PhaseOut": {
         "properties": {
+          "auto_add_target": {
+            "default": false,
+            "description": "Automatically added matches are filed under this phase (at most one)",
+            "title": "Auto Add Target",
+            "type": "boolean"
+          },
           "decides_winner": {
             "default": false,
             "description": "This phase decides the tournament winner (at most one)",
@@ -2810,18 +2814,6 @@
             "title": "Auto Add Oids",
             "type": "array"
           },
-          "auto_add_phase_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Phase automatically added matches are filed under, if any",
-            "title": "Auto Add Phase Id"
-          },
           "created_at": {
             "anyOf": [
               {
@@ -2969,18 +2961,6 @@
             "title": "Auto Add Oids",
             "type": "array"
           },
-          "auto_add_phase_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Phase automatically added matches are filed under, if any",
-            "title": "Auto Add Phase Id"
-          },
           "created_at": {
             "anyOf": [
               {
@@ -3122,20 +3102,6 @@
               }
             ],
             "title": "Auto Add Oids"
-          },
-          "auto_add_phase_id": {
-            "anyOf": [
-              {
-                "maximum": 2147483647.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Phase automatically added matches are filed under; send null to clear it, omit to leave it unchanged",
-            "title": "Auto Add Phase Id"
           },
           "name": {
             "anyOf": [
@@ -13998,7 +13964,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Rename a tournament, or replace its auto-add overlays, phases or auto-add phase",
+        "summary": "Rename a tournament, or replace its auto-add overlays or phases",
         "tags": [
           "Scoreboard API v1"
         ]

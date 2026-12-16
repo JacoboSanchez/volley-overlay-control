@@ -11,6 +11,9 @@ export interface TournamentPhase {
   is_group: boolean;
   /** This phase decides the tournament winner — at most one per tournament. */
   decides_winner: boolean;
+  /** Automatically added matches are filed under this phase — at most one
+   *  per tournament; with none they arrive unfiled. */
+  auto_add_target: boolean;
 }
 
 /** One entry of the list sent to save phases. Omitted flags keep an existing
@@ -20,6 +23,7 @@ export interface TournamentPhaseInput {
   name: string;
   is_group?: boolean;
   decides_winner?: boolean;
+  auto_add_target?: boolean;
 }
 
 export interface Tournament {
@@ -33,8 +37,6 @@ export interface Tournament {
   auto_add_oids: string[];
   /** Ordered phases matches can be filed under. */
   phases: TournamentPhase[];
-  /** The phase automatically added matches are filed under, if any. */
-  auto_add_phase_id: number | null;
   created_at: number | null;
 }
 
@@ -65,8 +67,6 @@ export function createTournament(body: {
   auto_add_oids?: string[];
   /** Phases to start with, in playing order. */
   phases?: TournamentPhaseInput[];
-  /** Index into ``phases`` of the one automatically added matches are filed under. */
-  auto_add_phase_index?: number;
 }): Promise<TournamentDetail> {
   return request('POST', '/tournaments', body);
 }
@@ -78,8 +78,6 @@ export function updateTournament(
     auto_add_oids?: string[];
     /** The complete ordered list: omit ``id`` to create, leave a phase out to delete it. */
     phases?: TournamentPhaseInput[];
-    /** ``null`` clears it: automatically added matches then arrive unfiled. */
-    auto_add_phase_id?: number | null;
   },
 ): Promise<Tournament> {
   return request('PATCH', `/tournaments/${id}`, body);

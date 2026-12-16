@@ -201,6 +201,12 @@ def db_session(monkeypatch):
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
+        # Every session shares the one connection. A request's session can
+        # still be closing on the server thread after the client call has
+        # returned; the pool's default "rollback on return" would then roll
+        # back whatever the test thread has flushed but not yet committed
+        # (a just-archived match went missing that way, at random).
+        pool_reset_on_return=None,
         future=True,
     )
     configure_engine(engine=engine)

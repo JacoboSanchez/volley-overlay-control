@@ -723,6 +723,11 @@ class TestStandingsAndWinner:
         assert "Líder" in anon.get(f"/event/{token}?lang=es").text
 
 
+def _target(tournament: dict) -> int | None:
+    """Id of the phase automatically added matches are filed under."""
+    return next((p["id"] for p in tournament["phases"] if p["auto_add_target"]), None)
+
+
 class TestSetupFlow:
     """Creating with phases, filing on add, the auto-add phase, the picker filter."""
 
@@ -737,16 +742,18 @@ class TestSetupFlow:
         ] == [
             ("Group stage", True, False), ("Semi-finals", False, False), ("Final", False, True),
         ]
-        assert t["auto_add_phase_id"] is None
+        assert _target(t) is None
 
     def test_create_can_point_automatic_adding_at_a_phase(self, client):
-        t = _create(
-            client, phases=[{"name": "Groups"}, {"name": "Final"}], auto_add_phase_index=1,
-        )
-        assert t["auto_add_phase_id"] == t["phases"][1]["id"]
-        res = client.post("/api/v1/tournaments", json={
-            "name": "x", "phases": [{"name": "Final"}], "auto_add_phase_index": 1,
-        })
+        t = _create(client, phases=[
+            {"name": "Groups"}, {"name": "Final", "auto_add_target": True},
+        ])
+        assert _target(t) == t["phases"][1]["id"]
+        # Like the deciding phase, only one phase can be the target.
+        res = client.post("/api/v1/tournaments", json={"name": "x", "phases": [
+            {"name": "Groups", "auto_add_target": True},
+            {"name": "Final", "auto_add_target": True},
+        ]})
         assert res.status_code == 400
         assert [x["id"] for x in client.get("/api/v1/tournaments").json()] == [t["id"]]
 
@@ -796,21 +803,25 @@ class TestSetupFlow:
         groups, final = t["phases"]
         url = f"/api/v1/tournaments/{t['id']}"
 
+        def point_at(target):
+            return client.patch(url, json={"phases": [
+                {"id": p["id"], "name": p["name"], "auto_add_target": p["id"] == target}
+                for p in (groups, final)
+            ]})
+
         unfiled = _archive(uid)
-        res = client.patch(url, json={"auto_add_phase_id": groups["id"]})
-        assert res.json()["auto_add_phase_id"] == groups["id"]
+        assert _target(point_at(groups["id"]).json()) == groups["id"]
         in_groups = _archive(uid)
-        # Moving it on as the tournament advances; the phase list keeps it.
-        client.patch(url, json={"auto_add_phase_id": final["id"]})
+        # Moving it on as the tournament advances.
+        point_at(final["id"])
+        # A save that only reorders (flags omitted) keeps it, like the others.
         res = client.patch(url, json={"phases": [
             {"id": final["id"], "name": "Final"}, {"id": groups["id"], "name": "Groups"},
         ]})
-        assert res.json()["auto_add_phase_id"] == final["id"]
+        assert _target(res.json()) == final["id"]
         in_final = _archive(uid)
-        # An omitted field leaves it alone; an explicit null clears it.
-        assert client.patch(url, json={"name": "Cup"}).json()["auto_add_phase_id"] == final["id"]
-        res = client.patch(url, json={"auto_add_phase_id": None})
-        assert res.json()["auto_add_phase_id"] is None
+        assert _target(client.patch(url, json={"name": "Cup"}).json()) == final["id"]
+        assert _target(point_at(None).json()) is None
         cleared = _archive(uid)
 
         detail = client.get(url).json()
@@ -818,17 +829,22 @@ class TestSetupFlow:
             unfiled: None, in_groups: groups["id"], in_final: final["id"], cleared: None,
         }
 
-    def test_auto_add_phase_is_validated_and_dies_with_its_phase(self, client):
-        other = _create(client, name="Other", phases=[{"name": "Final"}])
-        t = _create(client, phases=[{"name": "Final"}])
+    def test_auto_add_phase_is_exclusive_and_dies_with_its_phase(self, client):
+        t = _create(client, phases=[
+            {"name": "Groups", "auto_add_target": True}, {"name": "Final"},
+        ])
+        groups, final = t["phases"]
         url = f"/api/v1/tournaments/{t['id']}"
-        res = client.patch(url, json={"auto_add_phase_id": other["phases"][0]["id"]})
+        # Flagging a second phase without clearing the first is rejected…
+        res = client.patch(url, json={"phases": [
+            {"id": groups["id"], "name": "Groups"},
+            {"id": final["id"], "name": "Final", "auto_add_target": True},
+        ]})
         assert res.status_code == 400
-        client.patch(url, json={"auto_add_phase_id": t["phases"][0]["id"]})
-        # One request can replace the phases and point at a kept one; deleting
-        # the target phase simply clears it.
-        res = client.patch(url, json={"phases": []})
-        assert res.json()["auto_add_phase_id"] is None
+        assert _target(client.get(url).json()) == groups["id"]
+        # …and deleting the target phase simply clears it.
+        res = client.patch(url, json={"phases": [{"id": final["id"], "name": "Final"}]})
+        assert _target(res.json()) is None
 
     def test_match_list_can_leave_out_a_tournaments_members(self, client, db_session):
         uid = client.test_user_id

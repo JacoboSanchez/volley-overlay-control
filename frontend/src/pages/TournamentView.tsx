@@ -8,7 +8,7 @@ import AddMatchesDialog from '../components/tournaments/AddMatchesDialog';
 import MatchesTab from '../components/tournaments/MatchesTab';
 import PhasesTab from '../components/tournaments/PhasesTab';
 import SettingsTab from '../components/tournaments/SettingsTab';
-import type { RunAction } from '../components/tournaments/shared';
+import { useToastRunner } from '../hooks/useToastAction';
 import { useI18n } from '../i18n';
 import { writeToClipboard } from '../utils/clipboard';
 
@@ -48,7 +48,8 @@ export default function TournamentView({
   const { toast } = useToast();
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  // One guard for every mutation on the three tabs.
+  const { run, pending: busy } = useToastRunner(t('acc.tournaments.errorSave'));
   const [tab, setTab] = useState<ViewTab>('matches');
   // ``undefined`` = closed; otherwise the phase to preselect (``null`` = none).
   const [picker, setPicker] = useState<number | null | undefined>(undefined);
@@ -77,26 +78,6 @@ export default function TournamentView({
   useEffect(() => {
     if (loaded) heading.current?.focus();
   }, [loaded]);
-
-  /** Run one mutation with the shared in-flight guard and error toast.
-   *
-   *  While one is in flight the controls are ``aria-disabled`` rather than
-   *  ``disabled``: disabling the focused control would drop keyboard focus
-   *  to the top of the page. This guard is what actually blocks a second
-   *  action. */
-  const run: RunAction = async (action) => {
-    if (busy) return false;
-    setBusy(true);
-    try {
-      await action();
-      return true;
-    } catch {
-      toast(t('acc.tournaments.errorSave'), 'error');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const crumbs = (
     <nav className="acc-trn-crumbs" aria-label={t('acc.tournaments.breadcrumb')}>
@@ -134,22 +115,17 @@ export default function TournamentView({
   }
 
   const times = detail.matches.map((m) => m.ended_at).filter((x): x is number => x != null);
+  const count = detail.matches.length;
   const meta = [
-    detail.matches.length
-      ? t('acc.tournaments.matchCount', { n: detail.matches.length })
-      : t('acc.tournaments.startTitle'),
-    ...(detail.matches.length
-      ? [
-          t('acc.tournaments.metaScoreboards', {
-            n: new Set(detail.matches.map((m) => m.oid)).size,
-          }),
-        ]
-      : []),
-    ...(times.length ? [dateRange(times)] : []),
-    ...(detail.auto_add_oids.length
-      ? [t('acc.tournaments.metaAuto', { oids: detail.auto_add_oids.join(', ') })]
-      : []),
-  ].join(' · ');
+    count ? t('acc.tournaments.matchCount', { n: count }) : t('acc.tournaments.startTitle'),
+    count > 0 &&
+      t('acc.tournaments.metaScoreboards', { n: new Set(detail.matches.map((m) => m.oid)).size }),
+    times.length > 0 && dateRange(times),
+    detail.auto_add_oids.length > 0 &&
+      t('acc.tournaments.metaAuto', { oids: detail.auto_add_oids.join(', ') }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const tabs = [
     {

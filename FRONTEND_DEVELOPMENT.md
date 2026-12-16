@@ -677,9 +677,9 @@ archived matches with one permanent public link.
 | Method | Path | Body | Returns |
 |--------|------|------|---------|
 | `GET` | `/api/v1/tournaments` | — | `Tournament[]` |
-| `POST` | `/api/v1/tournaments` | `{name, match_ids?, auto_add_oids?, phases?, auto_add_phase_index?}` | `201` `TournamentDetail` |
+| `POST` | `/api/v1/tournaments` | `{name, match_ids?, auto_add_oids?, phases?}` | `201` `TournamentDetail` |
 | `GET` | `/api/v1/tournaments/{id}` | — | `TournamentDetail` |
-| `PATCH` | `/api/v1/tournaments/{id}` | `{name?, auto_add_oids?, phases?, auto_add_phase_id?}` | `Tournament` |
+| `PATCH` | `/api/v1/tournaments/{id}` | `{name?, auto_add_oids?, phases?}` | `Tournament` |
 | `DELETE` | `/api/v1/tournaments/{id}` | — | `204` |
 | `POST` | `/api/v1/tournaments/{id}/matches` | `{match_ids, phase_id?}` (≤100) | `{requested, changed, match_count}` |
 | `POST` | `/api/v1/tournaments/{id}/matches/remove` | `{match_ids}` | same |
@@ -687,21 +687,19 @@ archived matches with one permanent public link.
 | `POST` | `/api/v1/tournaments/{id}/regenerate-token` | — | `Tournament` (new `share_url`) |
 
 `Tournament` is `{id, name, share_token, share_url, match_count,
-auto_add_oids, auto_add_phase_id, phases: [{id, name, is_group, decides_winner}], created_at}`; `TournamentDetail` adds
+auto_add_oids, phases: [{id, name, is_group, decides_winner, auto_add_target}], created_at}`; `TournamentDetail` adds
 `matches` — the same summaries as `GET /api/v1/matches`, each with its
 `phase_id`. `PATCH`'s `phases` is the **complete ordered list**: an entry with
 an `id` keeps (and may rename / reorder) that phase, one without creates it,
 and a phase left out is deleted (its matches stay, unassigned). Each entry
-may carry `is_group` (the shared page shows standings for it) and
+may carry three flags: `is_group` (the shared page shows standings for it),
 `decides_winner` (its winner — or standings leader, for a group stage — is
-named on the shared page); omitting a flag keeps the phase's current value,
-and more than one `decides_winner: true` is a `400`. `POST` takes the same
-phase entries (without ids) to create the phases with the tournament.
-`auto_add_phase_id` is the phase automatically added matches are filed
-under (`null` for none): `POST` names it by position with
-`auto_add_phase_index`, `PATCH` sets it with `auto_add_phase_id` (omit the
-field to keep it, send `null` to clear it), and deleting that phase clears
-it. Adding matches with a `phase_id` files only the newly added ones under
+named on the shared page) and `auto_add_target` (automatically added matches
+are filed under it; with none they arrive unfiled). Omitting a flag keeps
+the phase's current value, and more than one `decides_winner: true` or
+`auto_add_target: true` is a `400`. `POST` takes the same phase entries
+(without ids) to create the phases with the tournament. Adding matches
+with a `phase_id` files only the newly added ones under
 that phase; a phase of another tournament is a `400`. Match ids that
 are unknown or belong to another account are skipped, not rejected.
 `GET /api/v1/matches` summaries carry `tournaments: [{id, name}]`, and

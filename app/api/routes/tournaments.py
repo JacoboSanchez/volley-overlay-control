@@ -22,9 +22,7 @@ from app.overlay_key import is_valid_skey, split_skey
 
 router = APIRouter()
 
-# Ids are 32-bit integer primary keys. Bounding them at the boundary turns an
-# out-of-range value into a 422 instead of a database overflow error (500).
-_MAX_ID = 2**31 - 1
+_MAX_ID = tournaments_service.MAX_ID
 TournamentId = Annotated[int, Path(ge=1, le=_MAX_ID)]
 
 class PhaseOut(BaseModel):
@@ -35,6 +33,9 @@ class PhaseOut(BaseModel):
     )
     decides_winner: bool = Field(
         False, description="This phase decides the tournament winner (at most one)",
+    )
+    auto_add_target: bool = Field(
+        False, description="Automatically added matches are filed under this phase (at most one)",
     )
 
 
@@ -49,6 +50,13 @@ class PhaseIn(BaseModel):
     decides_winner: bool | None = Field(
         None, description="Omit to keep an existing phase's value; only one phase may set it",
     )
+    auto_add_target: bool | None = Field(
+        None,
+        description=(
+            "File automatically added matches under this phase. Omit to keep "
+            "an existing phase's value; only one phase may set it"
+        ),
+    )
 
 
 class TournamentOut(BaseModel):
@@ -62,9 +70,6 @@ class TournamentOut(BaseModel):
     )
     phases: list[PhaseOut] = Field(
         ..., description="Ordered phases (e.g. Semi-final, Final) matches can be filed under",
-    )
-    auto_add_phase_id: int | None = Field(
-        None, description="Phase automatically added matches are filed under, if any",
     )
     created_at: float | None = None
 
@@ -84,13 +89,6 @@ class CreateTournamentRequest(BaseModel):
         max_length=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
         description="Phases to start with, in order (their ``id`` must be omitted)",
     )
-    auto_add_phase_index: int | None = Field(
-        None, ge=0, lt=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
-        description=(
-            "Index into ``phases`` of the one automatically added matches "
-            "are filed under"
-        ),
-    )
 
 
 class UpdateTournamentRequest(BaseModel):
@@ -102,13 +100,6 @@ class UpdateTournamentRequest(BaseModel):
         None,
         max_length=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
         description="The complete ordered phase list; phases left out are deleted",
-    )
-    auto_add_phase_id: int | None = Field(
-        None, ge=1, le=_MAX_ID,
-        description=(
-            "Phase automatically added matches are filed under; send null to "
-            "clear it, omit to leave it unchanged"
-        ),
     )
 
 
@@ -155,10 +146,10 @@ def _out(
             {
                 "id": p.id, "name": p.name,
                 "is_group": p.is_group, "decides_winner": p.decides_winner,
+                "auto_add_target": p.auto_add_target,
             }
             for p in phases
         ],
-        "auto_add_phase_id": tournaments_service.auto_add_phase_id(phases),
         "created_at": row.created_at.timestamp() if row.created_at else None,
     }
 
@@ -166,7 +157,8 @@ def _out(
 def _specs(phases: list[PhaseIn]) -> list[tournaments_service.PhaseSpec]:
     return [
         tournaments_service.PhaseSpec(
-            id=p.id, name=p.name, is_group=p.is_group, decides_winner=p.decides_winner,
+            id=p.id, name=p.name, is_group=p.is_group,
+            decides_winner=p.decides_winner, auto_add_target=p.auto_add_target,
         )
         for p in phases
     ]
@@ -236,20 +228,12 @@ def create_tournament(
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
-    row = tournaments_service.create_tournament(db, user.id, body.name)
-    if body.phases:
-        tournaments_service.set_phases(db, user.id, row.id, _specs(body.phases))
-    if body.auto_add_phase_index is not None:
-        created_phases = tournaments_service.list_phases(db, row.id)
-        if body.auto_add_phase_index >= len(created_phases):
-            raise tournaments_service.TournamentError("Unknown phase.")
-        tournaments_service.set_auto_add_phase(
-            db, user.id, row.id, created_phases[body.auto_add_phase_index].id,
-        )
-    if body.auto_add_oids:
-        tournaments_service.set_auto_add_oids(db, user.id, row.id, body.auto_add_oids)
-    if body.match_ids:
-        tournaments_service.add_matches(db, user.id, row.id, body.match_ids)
+    row = tournaments_service.create_tournament(
+        db, user.id, body.name,
+        phases=_specs(body.phases),
+        auto_add_oids=body.auto_add_oids,
+        match_ids=body.match_ids,
+    )
     return _detail(request, db, row)
 
 
@@ -271,7 +255,7 @@ def get_tournament(
 @router.patch(
     "/tournaments/{tournament_id}",
     response_model=TournamentOut,
-    summary="Rename a tournament, or replace its auto-add overlays, phases or auto-add phase",
+    summary="Rename a tournament, or replace its auto-add overlays or phases",
 )
 def update_tournament(
     tournament_id: TournamentId,
@@ -290,12 +274,6 @@ def update_tournament(
     if body.phases is not None:
         row = tournaments_service.set_phases(
             db, user.id, tournament_id, _specs(body.phases),
-        )
-    # After the phases, so one request can add a phase list and point at it.
-    # ``null`` is a value here (clear it), so only an explicit field counts.
-    if "auto_add_phase_id" in body.model_fields_set:
-        row = tournaments_service.set_auto_add_phase(
-            db, user.id, tournament_id, body.auto_add_phase_id,
         )
     return _one(request, db, row)
 

@@ -82,7 +82,7 @@ export default function PhasesTab({ detail, busy, run, reload }: TournamentTabPr
                   onRename={(name) => save(phases.map((x) => (x.id === p.id ? { ...x, name } : x)))}
                 />
                 <select
-                  className="acc-input acc-trn-phase-type"
+                  className="acc-input"
                   value={p.is_group ? 'group' : 'matches'}
                   aria-label={t('acc.tournaments.phaseType', { name: p.name })}
                   aria-disabled={busy}
@@ -276,7 +276,7 @@ function PhaseNameInput({
 
   return (
     <input
-      className="acc-input acc-trn-phase-name"
+      className="acc-input"
       value={draft}
       maxLength={60}
       aria-label={label}

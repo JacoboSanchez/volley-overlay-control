@@ -1,5 +1,6 @@
-import { type MutableRefObject, type Ref, useEffect, useRef } from 'react';
+import type { Ref } from 'react';
 import { useI18n } from '../../i18n';
+import SelectAllCheckbox from '../SelectAllCheckbox';
 
 /** Toolbar above a selectable team list: a select-all checkbox (with an
  *  indeterminate state when only some shown rows are selected) and an optional
@@ -30,26 +31,15 @@ export default function TeamListToolbar({
   inputRef?: Ref<HTMLInputElement>;
 }) {
   const { t } = useI18n();
-  const ref = useRef<HTMLInputElement>(null);
   const all = shownCount > 0 && selectedShownCount === shownCount;
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = selectedShownCount > 0 && !all;
-  }, [selectedShownCount, all]);
-
-  // Assign both the internal ref (indeterminate state) and the caller's ref.
-  const setRef = (el: HTMLInputElement | null) => {
-    ref.current = el;
-    if (typeof inputRef === 'function') inputRef(el);
-    else if (inputRef) (inputRef as MutableRefObject<HTMLInputElement | null>).current = el;
-  };
 
   return (
     <div className="acc-tlist-toolbar">
       <label className="acc-tlist-selall">
-        <input
-          ref={setRef}
-          type="checkbox"
+        <SelectAllCheckbox
+          ref={inputRef}
           checked={all}
+          indeterminate={selectedShownCount > 0}
           disabled={shownCount === 0}
           onChange={() => (all ? onClearSelection() : onSelectAll())}
         />

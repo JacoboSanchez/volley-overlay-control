@@ -302,7 +302,6 @@ describe('ReportsPage', () => {
         match_count: 1,
         auto_add_oids: [],
         phases: [],
-        auto_add_phase_id: null,
         created_at: 1,
       },
     ]);
@@ -341,7 +340,6 @@ describe('ReportsPage', () => {
       match_count: 0,
       auto_add_oids: [],
       phases: [],
-      auto_add_phase_id: null,
       created_at: 1,
     };
     vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([cup]);

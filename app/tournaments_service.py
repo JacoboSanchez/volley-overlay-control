@@ -40,6 +40,9 @@ MAX_TOURNAMENTS_PER_USER = 200
 MAX_MATCHES_PER_TOURNAMENT = 500
 PHASE_NAME_MAX_LENGTH = 60
 MAX_PHASES_PER_TOURNAMENT = 20
+# Ids are 32-bit integer primary keys. The routes bound them with this, so an
+# out-of-range value is a 422 instead of a database overflow error (a 500).
+MAX_ID = 2**31 - 1
 
 
 class TournamentError(ServiceError):
@@ -106,7 +109,18 @@ def get_tournament(db: Session, user_id: int, tournament_id: int) -> Tournament:
     return _owned(db, user_id, tournament_id)
 
 
-def create_tournament(db: Session, user_id: int, name: str) -> Tournament:
+def create_tournament(
+    db: Session,
+    user_id: int,
+    name: str,
+    *,
+    phases: list[PhaseSpec] | None = None,
+    auto_add_oids: list[str] | None = None,
+    match_ids: list[str] | None = None,
+) -> Tournament:
+    """Create a tournament, optionally with its phases, the overlays it
+    follows and its first matches. Any part being rejected raises, and the
+    caller's transaction rolls the whole tournament back."""
     count = db.execute(
         select(func.count()).select_from(Tournament).where(Tournament.user_id == user_id)
     ).scalar_one()
@@ -119,6 +133,12 @@ def create_tournament(db: Session, user_id: int, name: str) -> Tournament:
     )
     db.add(row)
     db.flush()
+    if phases:
+        set_phases(db, user_id, row.id, phases)
+    if auto_add_oids:
+        set_auto_add_oids(db, user_id, row.id, auto_add_oids)
+    if match_ids:
+        add_matches(db, user_id, row.id, match_ids)
     return row
 
 
@@ -358,15 +378,19 @@ def phases_by_tournament(
 class PhaseSpec:
     """One entry of a tournament's phase list as a caller submits it.
 
-    ``is_group`` / ``decides_winner`` left as ``None`` keep an existing
-    phase's current value (and mean ``False`` for a new one), so a client
-    that only renames or reorders never clears them by accident.
+    A flag left as ``None`` keeps an existing phase's current value (and
+    means ``False`` for a new one), so a client that only renames or
+    reorders never clears one by accident.
     """
 
     id: int | None
     name: str
     is_group: bool | None = None
     decides_winner: bool | None = None
+    auto_add_target: bool | None = None
+
+
+_PHASE_FLAGS = ("is_group", "decides_winner", "auto_add_target")
 
 
 def set_phases(
@@ -380,7 +404,8 @@ def set_phases(
     An entry with an existing ``id`` keeps that phase (and its matches) while
     renaming / reordering / re-flagging it; ``id=None`` creates a phase.
     Phases left out are deleted — their matches stay in the tournament,
-    unassigned. At most one phase may decide the winner.
+    unassigned. At most one phase may decide the winner, and at most one
+    may be the phase automatically added matches are filed under.
     """
     tournament = _owned(db, user_id, tournament_id)
     if len(phases) > MAX_PHASES_PER_TOURNAMENT:
@@ -411,28 +436,25 @@ def set_phases(
         return bool(getattr(existing[phase_id], attr)) if phase_id is not None else False
 
     flags = [
-        (
-            _flag(spec.is_group, spec.id, "is_group"),
-            _flag(spec.decides_winner, spec.id, "decides_winner"),
-        )
+        {attr: _flag(getattr(spec, attr), spec.id, attr) for attr in _PHASE_FLAGS}
         for spec in phases
     ]
-    if sum(1 for _, decides in flags if decides) > 1:
+    if sum(f["decides_winner"] for f in flags) > 1:
         raise TournamentError("Only one phase can decide the winner.")
-    for position, ((phase_id, name), (is_group, decides)) in enumerate(
+    if sum(f["auto_add_target"] for f in flags) > 1:
+        raise TournamentError("Only one phase can receive automatically added matches.")
+    for position, ((phase_id, name), phase_flags) in enumerate(
         zip(cleaned, flags, strict=True),
     ):
+        row = existing[phase_id] if phase_id is not None else TournamentPhase(
+            tournament_id=tournament.id,
+        )
+        row.name = name
+        row.position = position
+        for attr, value in phase_flags.items():
+            setattr(row, attr, value)
         if phase_id is None:
-            db.add(TournamentPhase(
-                tournament_id=tournament.id, name=name, position=position,
-                is_group=is_group, decides_winner=decides,
-            ))
-        else:
-            row = existing[phase_id]
-            row.name = name
-            row.position = position
-            row.is_group = is_group
-            row.decides_winner = decides
+            db.add(row)
     db.flush()
     return tournament
 
@@ -509,27 +531,6 @@ def set_auto_add_oids(
     db.add_all(
         TournamentAutoAdd(tournament_id=tournament.id, oid=oid) for oid in wanted
     )
-    db.flush()
-    return tournament
-
-
-def auto_add_phase_id(phases: list[TournamentPhase]) -> int | None:
-    """The phase automatically added matches are filed under, if one is set."""
-    return next((p.id for p in phases if p.auto_add_target), None)
-
-
-def set_auto_add_phase(
-    db: Session, user_id: int, tournament_id: int, phase_id: int | None,
-) -> Tournament:
-    """Choose the phase automatically added matches are filed under.
-
-    ``None`` clears it: they then join the tournament unassigned.
-    """
-    tournament = _owned(db, user_id, tournament_id)
-    if phase_id is not None:
-        _phase_of(db, tournament, phase_id)
-    for phase in list_phases(db, tournament.id):
-        phase.auto_add_target = phase.id == phase_id
     db.flush()
     return tournament
 
