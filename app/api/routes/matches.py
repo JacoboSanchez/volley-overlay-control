@@ -74,7 +74,7 @@ def _require_own_tournament(db: Session, user: User, tournament_id: int | None) 
     try:
         tournaments_service.get_tournament(db, user.id, tournament_id)
     except tournaments_service.TournamentNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Tournament not found.") from exc
+        raise HTTPException(status_code=404, detail="Event not found.") from exc
 
 
 @router.get("/matches", summary="List the caller's archived matches")

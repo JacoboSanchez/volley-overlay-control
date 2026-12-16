@@ -72,10 +72,10 @@ def _generate_share_token(db: Session) -> str:
 def _clean_name(raw: str) -> str:
     name = " ".join((raw or "").split())
     if not name:
-        raise TournamentError("Tournament name must not be empty.")
+        raise TournamentError("Event name must not be empty.")
     if len(name) > NAME_MAX_LENGTH:
         raise TournamentError(
-            f"Tournament name must be at most {NAME_MAX_LENGTH} characters."
+            f"Event name must be at most {NAME_MAX_LENGTH} characters."
         )
     return name
 
@@ -87,7 +87,7 @@ def _owned(db: Session, user_id: int, tournament_id: int) -> Tournament:
         )
     ).scalar_one_or_none()
     if row is None:
-        raise TournamentNotFoundError("Tournament not found.")
+        raise TournamentNotFoundError("Event not found.")
     return row
 
 
@@ -112,7 +112,7 @@ def create_tournament(db: Session, user_id: int, name: str) -> Tournament:
     ).scalar_one()
     if count >= MAX_TOURNAMENTS_PER_USER:
         raise TournamentLimitError(
-            f"You can have at most {MAX_TOURNAMENTS_PER_USER} tournaments."
+            f"You can have at most {MAX_TOURNAMENTS_PER_USER} events."
         )
     row = Tournament(
         user_id=user_id, name=_clean_name(name), share_token=_generate_share_token(db),
@@ -210,7 +210,7 @@ def add_matches(
         return 0
     if match_count(db, tournament.id) + len(fresh) > MAX_MATCHES_PER_TOURNAMENT:
         raise TournamentLimitError(
-            f"A tournament can hold at most {MAX_MATCHES_PER_TOURNAMENT} matches."
+            f"An event can hold at most {MAX_MATCHES_PER_TOURNAMENT} matches."
         )
     # The existence check above races with a concurrent add of the same match
     # (a double-submitted dialog). Insert each row in its own savepoint so the
@@ -385,12 +385,12 @@ def set_phases(
     tournament = _owned(db, user_id, tournament_id)
     if len(phases) > MAX_PHASES_PER_TOURNAMENT:
         raise TournamentLimitError(
-            f"A tournament can have at most {MAX_PHASES_PER_TOURNAMENT} phases."
+            f"An event can have at most {MAX_PHASES_PER_TOURNAMENT} phases."
         )
     cleaned = [(spec.id, _clean_phase_name(spec.name)) for spec in phases]
     folded = [name.casefold() for _, name in cleaned]
     if len(set(folded)) != len(folded):
-        raise TournamentError("Phase names must be unique within a tournament.")
+        raise TournamentError("Phase names must be unique within an event.")
     existing = {p.id: p for p in list_phases(db, tournament.id)}
     kept_ids = [pid for pid, _ in cleaned if pid is not None]
     if len(set(kept_ids)) != len(kept_ids) or any(pid not in existing for pid in kept_ids):

@@ -1,7 +1,7 @@
 """/tournaments — the caller's shareable collections of match reports.
 
 A tournament groups archived matches from any of the caller's overlays under
-one name and one permanent share link (``/tournament/{share_token}``). Every
+one name and one permanent share link (``/event/{share_token}``). Every
 route is owner-only and scoped to the authenticated user; the public page
 lives in :mod:`app.match_report.tournament`.
 """
@@ -148,7 +148,7 @@ def _out(
         "id": row.id,
         "name": row.name,
         "share_token": row.share_token,
-        "share_url": f"{public_base_url(request)}/tournament/{row.share_token}",
+        "share_url": f"{public_base_url(request)}/event/{row.share_token}",
         "match_count": match_count,
         "auto_add_oids": auto_add_oids,
         "phases": [

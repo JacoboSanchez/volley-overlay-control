@@ -16,16 +16,16 @@ archive by hand.
 
 ### Added
 
-- **Tournaments: share a chosen set of match reports with one link.** The
-  account Reports page has a new **Tournaments** tab. **New tournament**
+- **Events: share a chosen set of match reports with one link.** The
+  account Reports page has a new **Events** tab. **New event**
   asks for a name, a format and the scoreboards to follow; the format
   (**Just a list**, **League**, or **Groups and knockout**) only pre-fills
-  the phases, which stay editable. Each tournament has a permanent public
-  page at `/tournament/<token>` that lists only its matches and opens their
+  the phases, which stay editable. Each event has a permanent public
+  page at `/event/<token>` that lists only its matches and opens their
   reports without a login. It does not need `MATCH_REPORT_PUBLIC` and does
   not reveal an overlay's output token. **Regenerate link** revokes the old
-  link; deleting a tournament keeps its reports.
-- **Managing a tournament.** An opened tournament has three tabs.
+  link; deleting an event keeps its reports.
+- **Managing an event.** An opened event has three tabs.
   **Matches** lists its matches in the sections of the shared page; **Add
   matches** picks finished matches from all your scoreboards at once
   (filterable by scoreboard and day, hiding the ones already in) and files
@@ -33,29 +33,30 @@ archive by hand.
   another phase or takes them out. **Phases** orders the phases and chooses
   the winner. **Sharing and settings** holds the share link, automatic
   adding, the name and deletion. Selecting matches in the report list and
-  choosing **Add to tournament…** still works, and can file them under a
+  choosing **Add to event…** still works, and can file them under a
   phase too.
-- **Tournament phases.** A tournament can define ordered phases (Group
+- **Event phases.** An event can define ordered phases (Group
   stage, Semi-finals, Final, …). Each phase is either **Matches only** or a
   **Group stage, with standings** (any number of them), which shows a
-  standings table on the shared page. **The tournament is won by** picks
+  standings table on the shared page. **The event is won by** picks
   at most one phase: its latest match names the **Champion**, or, when that
   phase is a group stage, the top of its standings is the **Leader**.
-- **Shared tournament page.** Matches are grouped by phase, latest phase
+- **Shared event page.** Matches are grouped by phase, latest phase
   first, as cards with the per-set scores. The header shows the dates and
   the number of teams, matches and sets played; visitors can filter by
   phase, day and team. Group stages get a standings table (played, won,
   lost, sets, points, points ratio), where teams are matched by name.
-- **Auto-add.** A tournament can follow scoreboards so every match that
+- **Auto-add.** An event can follow scoreboards so every match that
   finishes on them joins it automatically, filed under the phase chosen in
   **File them under** (none by default; the League and Groups and knockout
-  formats start with their first phase). Move it on as the tournament
+  formats start with their first phase). Move it on as the event
   advances.
-- New owner API under `/api/v1/tournaments`; `GET /api/v1/matches` summaries
+- New owner API under `/api/v1/tournaments` (the API and the database call
+  events *tournaments*); `GET /api/v1/matches` summaries
   now include the `tournaments` each match belongs to, and it and
   `GET /api/v1/matches/days` accept `not_in_tournament=<id>` to leave out
-  the matches a tournament of the caller's already holds. Reports opened
-  from a tournament page link back to it, and their copy-link and CSV
+  the matches an event of the caller's already holds. Reports opened
+  from an event page link back to it, and their copy-link and CSV
   download keep working for the recipient.
 
 ### Changed
@@ -71,11 +72,11 @@ archive by hand.
   charts and the serve/receive and point-type highlight cards; the
   remaining highlights are now **Key moments**. A match archived without a
   point-by-point log shows only the result and a reduced head-to-head, and
-  no empty sections. Reports opened from a tournament also show the match's
-  phase and links to other matches of that tournament. Signed links, CSV
+  no empty sections. Reports opened from an event also show the match's
+  phase and links to other matches of that event. Signed links, CSV
   export, the action timeline, printing on a light palette and the six
   languages work as before.
-- The report and the shared tournament page follow the reader's light or
+- The report and the shared event page follow the reader's light or
   dark colour scheme and share one look.
 - Database migrations `0008_tournaments` (four tables),
   `0009_tournament_phase_kinds` (two phase columns) and

@@ -36,7 +36,7 @@ const tournament = (over: Partial<api.Tournament> = {}): api.Tournament => ({
   id: 1,
   name: 'Winter Cup',
   share_token: 'tok',
-  share_url: 'https://x/tournament/tok',
+  share_url: 'https://x/event/tok',
   match_count: 2,
   auto_add_oids: [],
   phases: [],
@@ -192,7 +192,7 @@ describe('AddToTournamentDialog', () => {
         onAdded={() => {}}
       />,
     );
-    expect(await screen.findByText(/Could not load tournaments/)).toBeInTheDocument();
+    expect(await screen.findByText(/Could not load events/)).toBeInTheDocument();
     // Not presented as "you have no tournaments": nothing can be created yet.
     expect(screen.queryByTestId('tournament-name-input')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create and add' })).toBeDisabled();
@@ -201,7 +201,7 @@ describe('AddToTournamentDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('radio', { name: /Winter Cup/ })).toBeChecked();
     expect(
-      screen.getByRole('radiogroup', { name: /Add 1 match.* to a tournament/ }),
+      screen.getByRole('radiogroup', { name: /Add 1 match.* to an event/ }),
     ).toBeInTheDocument();
   });
 
@@ -258,14 +258,14 @@ describe('TournamentsPanel', () => {
     const { unmount } = renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={onOpen} />);
     expect(await screen.findByText('Winter Cup')).toBeInTheDocument();
     expect(screen.getByText('1 phase(s)')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('https://x/tournament/tok')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('https://x/event/tok')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open Winter Cup' }));
     expect(onOpen).toHaveBeenCalledWith(1);
     unmount();
 
     vi.mocked(api.listTournaments).mockResolvedValue([]);
     renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={onOpen} />);
-    expect(await screen.findByText(/No tournaments yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No events yet/)).toBeInTheDocument();
   });
 
   it('creates a plain list by default and opens it', async () => {
@@ -273,9 +273,9 @@ describe('TournamentsPanel', () => {
     vi.mocked(api.createTournament).mockResolvedValue(detail({ id: 5, matches: [] }));
     const onOpen = vi.fn();
     renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={onOpen} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'New tournament' }));
-    const dialog = screen.getByRole('dialog', { name: 'New tournament' });
-    const create = within(dialog).getByRole('button', { name: 'Create tournament' });
+    fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
+    const dialog = screen.getByRole('dialog', { name: 'New event' });
+    const create = within(dialog).getByRole('button', { name: 'Create event' });
     expect(create).toBeDisabled(); // no name yet
     expect(within(dialog).getByRole('radio', { name: /Just a list/ })).toBeChecked();
     fireEvent.change(within(dialog).getByTestId('tournament-name-input'), {
@@ -291,13 +291,13 @@ describe('TournamentsPanel', () => {
     vi.mocked(api.listTournaments).mockResolvedValue([]);
     vi.mocked(api.createTournament).mockResolvedValue(detail({ id: 6, matches: [] }));
     renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'New tournament' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
     fireEvent.change(screen.getByTestId('tournament-name-input'), { target: { value: 'Cup' } });
     fireEvent.click(screen.getByRole('radio', { name: /Groups and knockout/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'court1' }));
     // Says where the automatically added matches will be filed.
     expect(screen.getByText(/filed under Group stage/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Create tournament' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
     await waitFor(() =>
       expect(api.createTournament).toHaveBeenCalledWith({
         name: 'Cup',
@@ -316,12 +316,12 @@ describe('TournamentsPanel', () => {
     vi.mocked(api.listTournaments).mockResolvedValue([]);
     vi.mocked(api.createTournament).mockRejectedValueOnce(new Error('boom'));
     renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'New tournament' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
     fireEvent.change(screen.getByTestId('tournament-name-input'), { target: { value: 'Liga' } });
     fireEvent.click(screen.getByRole('radio', { name: /League/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create tournament' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
     // A failed save keeps the dialog, and what was typed, on screen.
-    expect(await screen.findByText('Could not save the tournament.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not save the event.')).toBeInTheDocument();
     expect(screen.getByTestId('tournament-name-input')).toHaveValue('Liga');
     expect(api.createTournament).toHaveBeenCalledWith({
       name: 'Liga',
@@ -369,15 +369,15 @@ describe('TournamentView', () => {
     expect(screen.getByRole('tab', { name: 'Phases (0)' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open shared page' })).toHaveAttribute(
       'href',
-      'https://x/tournament/tok',
+      'https://x/event/tok',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy share link' }));
     expect(await screen.findByText('Share link copied')).toBeInTheDocument();
-    expect(writeToClipboard).toHaveBeenCalledWith('https://x/tournament/tok');
+    expect(writeToClipboard).toHaveBeenCalledWith('https://x/event/tok');
 
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    fireEvent.click(within(crumbs).getByRole('button', { name: 'Tournaments' }));
+    fireEvent.click(within(crumbs).getByRole('button', { name: 'Events' }));
     expect(onExit).toHaveBeenLastCalledWith('tournaments');
     fireEvent.click(within(crumbs).getByRole('button', { name: 'Reports' }));
     expect(onExit).toHaveBeenLastCalledWith('reports');
@@ -463,7 +463,7 @@ describe('TournamentView', () => {
         name: 'Select match',
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from tournament' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from event' }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(api.removeTournamentMatches).not.toHaveBeenCalled();
 
@@ -472,9 +472,9 @@ describe('TournamentView', () => {
     vi.mocked(api.getTournament).mockResolvedValue(
       detail({ ...cup(), matches: cup().matches.slice(0, 1) }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from tournament' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from event' }));
     await waitFor(() => expect(api.removeTournamentMatches).toHaveBeenCalledWith(1, ['m2']));
-    expect(await screen.findByText('1 match(es) removed from the tournament')).toBeInTheDocument();
+    expect(await screen.findByText('1 match(es) removed from the event')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole('table', { name: 'Groups' })).not.toBeInTheDocument(),
     );
@@ -487,7 +487,7 @@ describe('TournamentView', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all in Groups' }));
     vi.mocked(api.getTournament).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));
-    expect(await screen.findByText('Could not save the tournament.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not save the event.')).toBeInTheDocument();
     expect(api.getTournament).toHaveBeenCalledTimes(1);
     // What was selected is still selected, to try again.
     expect(screen.getByText('1 selected')).toBeInTheDocument();
@@ -584,7 +584,7 @@ describe('TournamentView', () => {
     vi.mocked(api.updateTournament).mockRejectedValueOnce(new Error('dup'));
     fireEvent.change(screen.getByTestId('tournament-phase-input'), { target: { value: 'final' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add phase' }));
-    expect(await screen.findByText('Could not save the tournament.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not save the event.')).toBeInTheDocument();
     expect(screen.getByTestId('tournament-phase-input')).toHaveValue('final');
   });
 
@@ -695,7 +695,7 @@ describe('TournamentView', () => {
     expect(save).toBeDisabled(); // unchanged
     vi.mocked(api.updateTournament).mockResolvedValue(tournament({ name: 'Summer Cup' }));
     vi.mocked(api.getTournament).mockResolvedValue(detail({ name: 'Summer Cup' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Tournament name' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Event name' }), {
       target: { value: ' Summer Cup ' },
     });
     fireEvent.click(save);
@@ -705,17 +705,17 @@ describe('TournamentView', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(api.regenerateTournamentLink).mockResolvedValue(tournament());
     vi.mocked(api.getTournament).mockResolvedValue(
-      detail({ name: 'Summer Cup', share_url: 'https://x/tournament/new' }),
+      detail({ name: 'Summer Cup', share_url: 'https://x/event/new' }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Regenerate link' }));
-    expect(await screen.findByDisplayValue('https://x/tournament/new')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('https://x/event/new')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open shared page' })).toHaveAttribute(
       'href',
-      'https://x/tournament/new',
+      'https://x/event/new',
     );
 
     vi.mocked(api.deleteTournament).mockResolvedValue(undefined);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete tournament' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete event' }));
     await waitFor(() => expect(api.deleteTournament).toHaveBeenCalledWith(1));
     await waitFor(() => expect(onExit).toHaveBeenCalledWith('tournaments'));
     confirm.mockRestore();
@@ -725,15 +725,15 @@ describe('TournamentView', () => {
     vi.mocked(api.getTournament).mockRejectedValueOnce(new Error('boom'));
     const onExit = vi.fn();
     renderWithI18n(<TournamentView id={1} overlays={overlays} onExit={onExit} />);
-    expect(await screen.findByText(/Could not load tournaments/)).toBeInTheDocument();
+    expect(await screen.findByText(/Could not load events/)).toBeInTheDocument();
     // The way back is there even with nothing loaded.
-    fireEvent.click(screen.getByRole('button', { name: 'Tournaments' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Events' }));
     expect(onExit).toHaveBeenCalledWith('tournaments');
 
     vi.mocked(api.getTournament).mockResolvedValue(detail());
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'Winter Cup' })).toBeInTheDocument();
-    expect(screen.queryByText(/Could not load tournaments/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not load events/)).not.toBeInTheDocument();
   });
 
   it('keeps keyboard focus on a control while its save is in flight', async () => {
@@ -877,9 +877,7 @@ describe('AddMatchesDialog', () => {
     vi.mocked(reportsApi.listReports).mockResolvedValue(
       page([row('a', { tournaments: [{ id: 1, name: 'Winter Cup' }] }), row('b')]),
     );
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: 'Hide matches already in this tournament' }),
-    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide matches already in this event' }));
     expect(await screen.findByText('Already added')).toBeInTheDocument();
     expect(reportsApi.listReports).toHaveBeenLastCalledWith(
       expect.objectContaining({ notInTournament: null }),

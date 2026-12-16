@@ -2,7 +2,7 @@
 
 A tournament belongs to one user and may hold matches from any of that user's
 overlays. Its ``share_token`` is an unguessable capability: whoever holds it
-can list the tournament's matches at ``/tournament/{share_token}`` and read
+can list the tournament's matches at ``/event/{share_token}`` and read
 exactly those reports — nothing else in the account. The token is permanent
 until the owner regenerates it (which revokes the old link) or deletes the
 tournament.

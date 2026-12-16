@@ -14274,6 +14274,108 @@
         ]
       }
     },
+    "/event/{share_token}": {
+      "get": {
+        "operationId": "tournament_page_event__share_token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "share_token",
+            "required": true,
+            "schema": {
+              "title": "Share Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Phase",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Team",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public tournament page (share-token capability)"
+      }
+    },
     "/follow/{public_token}": {
       "get": {
         "description": "Mobile-friendly read-only follow view.\n\nResolves the public token like ``/overlay/{token}`` and serves a\nlightweight template that consumes the same ``/ws/{token}`` feed\nthe OBS templates use. Public by design \u2014 the page exposes no\nwrite paths and inherits the same data exposure as the OBS\noverlay it shadows.",
@@ -14942,108 +15044,6 @@
           }
         },
         "summary": "Serve Sw"
-      }
-    },
-    "/tournament/{share_token}": {
-      "get": {
-        "operationId": "tournament_page_tournament__share_token__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "share_token",
-            "required": true,
-            "schema": {
-              "title": "Share Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "day",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "phase",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Phase",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "team",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 200,
-              "title": "Team",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "lang",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lang"
-            }
-          },
-          {
-            "in": "header",
-            "name": "accept-language",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Accept-Language"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Public tournament page (share-token capability)"
       }
     }
   }

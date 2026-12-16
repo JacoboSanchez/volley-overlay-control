@@ -410,7 +410,11 @@ carries a tournament share token (`?t=…`) for a tournament containing the
 match; or `MATCH_REPORT_PUBLIC=true`. The old
 `?token=` and admin paths are gone.
 
-#### Tournaments (`/tournament/{share_token}`)
+#### Tournaments (`/event/{share_token}`)
+
+Shown to users as **Events** (UI strings and the public path); the API,
+tables and code keep the name *tournament*, because *event* already means
+other things in the code.
 
 `app/tournaments_service.py` owns four tables (`app/db/models/tournament.py`):
 `tournaments` (owner, name, `share_token`), `tournament_matches` (membership,

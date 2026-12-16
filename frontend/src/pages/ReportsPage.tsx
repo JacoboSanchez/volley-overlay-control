@@ -45,11 +45,9 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(false);
   const [overlaysLoaded, setOverlaysLoaded] = useState(false);
   const [error, setError] = useState('');
-  // ``?tab=tournaments`` deep-links the Tournaments tab.
+  // ``?tab=events`` deep-links the Events tab (tournaments in the code).
   const [tab, setTab] = useState<Tab>(() =>
-    new URLSearchParams(window.location.search).get('tab') === 'tournaments'
-      ? 'tournaments'
-      : 'reports',
+    new URLSearchParams(window.location.search).get('tab') === 'events' ? 'tournaments' : 'reports',
   );
   const [addOpen, setAddOpen] = useState(false);
   // The tournament being managed; its view takes over the whole page.

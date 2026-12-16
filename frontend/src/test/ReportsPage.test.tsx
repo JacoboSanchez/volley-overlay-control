@@ -298,7 +298,7 @@ describe('ReportsPage', () => {
         id: 3,
         name: 'Autumn League',
         share_token: 't',
-        share_url: 'https://x/tournament/t',
+        share_url: 'https://x/event/t',
         match_count: 1,
         auto_add_oids: [],
         phases: [],
@@ -310,29 +310,26 @@ describe('ReportsPage', () => {
     renderWithI18n(<ReportsPage />);
     // The membership pill for m1 comes from the list response.
     expect(await screen.findByText('Autumn League')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add to tournament…' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add to event…' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select match' })[1]!);
-    fireEvent.click(screen.getByRole('button', { name: 'Add to tournament…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to event…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
     await waitFor(() =>
       expect(tournamentsApi.addTournamentMatches).toHaveBeenCalledWith(3, ['m2'], null),
     );
     // Selection is cleared once the matches were added.
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Add to tournament…' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: 'Add to event…' })).not.toBeInTheDocument(),
     );
   });
 
   it('switches to the Tournaments tab', async () => {
     vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
     renderWithI18n(<ReportsPage />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Tournaments' }));
-    expect(await screen.findByText(/No tournaments yet/)).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Tournaments' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'Events' }));
+    expect(await screen.findByText(/No events yet/)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('hands the whole page to an opened tournament, and takes it back', async () => {
@@ -340,7 +337,7 @@ describe('ReportsPage', () => {
       id: 3,
       name: 'Autumn League',
       share_token: 't',
-      share_url: 'https://x/tournament/t',
+      share_url: 'https://x/event/t',
       match_count: 0,
       auto_add_oids: [],
       phases: [],
@@ -350,7 +347,7 @@ describe('ReportsPage', () => {
     vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([cup]);
     vi.mocked(tournamentsApi.getTournament).mockResolvedValue({ ...cup, matches: [] });
     renderWithI18n(<ReportsPage />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Tournaments' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Events' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Open Autumn League' }));
 
     // The tournament's own title and tabs replace the Reports ones.
@@ -360,8 +357,8 @@ describe('ReportsPage', () => {
     expect(screen.getByRole('tab', { name: 'Matches (0)' })).toBeInTheDocument();
 
     // "Tournaments" in the breadcrumb returns to the list, focus on its tab.
-    fireEvent.click(screen.getByRole('button', { name: 'Tournaments' }));
-    const tab = await screen.findByRole('tab', { name: 'Tournaments' });
+    fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+    const tab = await screen.findByRole('tab', { name: 'Events' });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(tab).toHaveFocus());
     expect(await screen.findByRole('button', { name: 'Open Autumn League' })).toBeInTheDocument();
@@ -383,8 +380,8 @@ describe('ReportsPage', () => {
   it('re-reads the report list when coming back from the Tournaments tab', async () => {
     vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
     renderWithI18n(<ReportsPage />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Tournaments' }));
-    await screen.findByText(/No tournaments yet/);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Events' }));
+    await screen.findByText(/No events yet/);
     const before = vi.mocked(reportsApi.listReports).mock.calls.length;
     fireEvent.click(screen.getByRole('tab', { name: 'All reports' }));
     await waitFor(() =>
@@ -396,7 +393,7 @@ describe('ReportsPage', () => {
     vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
     renderWithI18n(<ReportsPage />);
     const all = await screen.findByRole('tab', { name: 'All reports' });
-    const tournaments = screen.getByRole('tab', { name: 'Tournaments' });
+    const tournaments = screen.getByRole('tab', { name: 'Events' });
     expect(screen.getByRole('tablist', { name: 'Match reports' })).toBeInTheDocument();
     expect(screen.getByRole('tabpanel', { name: 'All reports' })).toBeInTheDocument();
     // Roving tabindex: only the selected tab is in the Tab order.
@@ -406,7 +403,7 @@ describe('ReportsPage', () => {
     fireEvent.keyDown(all, { key: 'ArrowRight' });
     expect(tournaments).toHaveAttribute('aria-selected', 'true');
     expect(tournaments).toHaveFocus();
-    expect(screen.getByRole('tabpanel', { name: 'Tournaments' })).toBeInTheDocument();
+    expect(screen.getByRole('tabpanel', { name: 'Events' })).toBeInTheDocument();
 
     fireEvent.keyDown(tournaments, { key: 'Home' });
     expect(all).toHaveAttribute('aria-selected', 'true');

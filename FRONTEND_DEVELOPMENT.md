@@ -670,7 +670,8 @@ Responses:
 
 ### Tournaments
 
-Owner-only (`vsession` cookie). A tournament is a named set of the caller's
+Owner-only (`vsession` cookie). A tournament — an **Event** in the UI
+strings — is a named set of the caller's
 archived matches with one permanent public link.
 
 | Method | Path | Body | Returns |
@@ -713,7 +714,7 @@ The owner UI lives in `src/pages/TournamentsPanel.tsx` (the list),
 Reports page content) and `src/components/tournaments/` (the new-tournament
 dialog, the match picker and the three tabs).
 
-The public page is `GET /tournament/{share_token}` (server-rendered HTML;
+The public page is `GET /event/{share_token}` (server-rendered HTML;
 `?day=YYYY-MM-DD`, `?phase=<id>`, `?sort=ended|duration`, `?dir=`, `?page=`,
 `?lang=`). Its report links are `/match/{id}/report?t=<share_token>`.
 

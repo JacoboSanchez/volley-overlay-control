@@ -290,7 +290,7 @@ def match_report(
     more_matches = ""
     if tournament is not None:
         permalink += "?" + urlencode({"t": tournament.share_token})
-        back_href = f"/tournament/{tournament.share_token}?" + urlencode({"lang": locale})
+        back_href = f"/event/{tournament.share_token}?" + urlencode({"lang": locale})
         tournament_back = (
             f'<a class="toolbar-link" href="{html.escape(back_href, quote=True)}">'
             f"\u2039 {html.escape(tournament.name)}</a>"

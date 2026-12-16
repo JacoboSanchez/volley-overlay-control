@@ -1894,6 +1894,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/event/{share_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public tournament page (share-token capability) */
+        get: operations["tournament_page_event__share_token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/follow/{public_token}": {
         parameters: {
             query?: never;
@@ -2115,23 +2132,6 @@ export interface paths {
         };
         /** Serve Sw */
         get: operations["serve_sw_sw_js_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tournament/{share_token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Public tournament page (share-token capability) */
-        get: operations["tournament_page_tournament__share_token__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7874,6 +7874,44 @@ export interface operations {
             };
         };
     };
+    tournament_page_event__share_token__get: {
+        parameters: {
+            query?: {
+                day?: string;
+                phase?: string;
+                team?: string;
+                lang?: string | null;
+            };
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path: {
+                share_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     serve_spectator_follow__public_token__get: {
         parameters: {
             query?: never;
@@ -8211,44 +8249,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-        };
-    };
-    tournament_page_tournament__share_token__get: {
-        parameters: {
-            query?: {
-                day?: string;
-                phase?: string;
-                team?: string;
-                lang?: string | null;
-            };
-            header?: {
-                "accept-language"?: string | null;
-            };
-            path: {
-                share_token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

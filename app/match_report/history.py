@@ -45,8 +45,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Table tennis",
         "day": "Day", "filter": "Filter", "allDays": "All days",
         "prevMonth": "Previous month", "nextMonth": "Next month", "team": "Team",
-        "phase": "Phase", "allPhases": "All phases",
-        "tournament": "Tournament", "matchCount": "Matches: {n}",
+        "phase": "Phase", "allPhases": "All phases", "all": "All",
+        "tournament": "Event", "matchCount": "Matches: {n}",
     },
     "es": {
         "title": "Historial de partidos — {label}", "date": "Fecha", "match": "Partido",
@@ -57,8 +57,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tenis de mesa",
         "day": "Día", "filter": "Filtrar", "allDays": "Todos los días",
         "prevMonth": "Mes anterior", "nextMonth": "Mes siguiente", "team": "Equipo",
-        "phase": "Fase", "allPhases": "Todas las fases",
-        "tournament": "Torneo", "matchCount": "Partidos: {n}",
+        "phase": "Fase", "allPhases": "Todas las fases", "all": "Todas",
+        "tournament": "Evento", "matchCount": "Partidos: {n}",
     },
     "pt": {
         "title": "Histórico de jogos — {label}", "date": "Data", "match": "Jogo",
@@ -69,8 +69,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tênis de mesa",
         "day": "Dia", "filter": "Filtrar", "allDays": "Todos os dias",
         "prevMonth": "Mês anterior", "nextMonth": "Mês seguinte", "team": "Equipa",
-        "phase": "Fase", "allPhases": "Todas as fases",
-        "tournament": "Torneio", "matchCount": "Jogos: {n}",
+        "phase": "Fase", "allPhases": "Todas as fases", "all": "Todas",
+        "tournament": "Evento", "matchCount": "Jogos: {n}",
     },
     "it": {
         "title": "Storico partite — {label}", "date": "Data", "match": "Partita",
@@ -81,8 +81,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Ping pong",
         "day": "Giorno", "filter": "Filtra", "allDays": "Tutti i giorni",
         "prevMonth": "Mese precedente", "nextMonth": "Mese successivo", "team": "Squadra",
-        "phase": "Fase", "allPhases": "Tutte le fasi",
-        "tournament": "Torneo", "matchCount": "Partite: {n}",
+        "phase": "Fase", "allPhases": "Tutte le fasi", "all": "Tutte",
+        "tournament": "Evento", "matchCount": "Partite: {n}",
     },
     "fr": {
         "title": "Historique des matchs — {label}", "date": "Date", "match": "Match",
@@ -93,8 +93,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tennis de table",
         "day": "Jour", "filter": "Filtrer", "allDays": "Tous les jours",
         "prevMonth": "Mois précédent", "nextMonth": "Mois suivant", "team": "Équipe",
-        "phase": "Phase", "allPhases": "Toutes les phases",
-        "tournament": "Tournoi", "matchCount": "Matchs : {n}",
+        "phase": "Phase", "allPhases": "Toutes les phases", "all": "Toutes",
+        "tournament": "Événement", "matchCount": "Matchs : {n}",
     },
     "de": {
         "title": "Spielverlauf — {label}", "date": "Datum", "match": "Spiel",
@@ -105,8 +105,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tischtennis",
         "day": "Tag", "filter": "Filtern", "allDays": "Alle Tage",
         "prevMonth": "Voriger Monat", "nextMonth": "Nächster Monat", "team": "Team",
-        "phase": "Phase", "allPhases": "Alle Phasen",
-        "tournament": "Turnier", "matchCount": "Spiele: {n}",
+        "phase": "Phase", "allPhases": "Alle Phasen", "all": "Alle",
+        "tournament": "Event", "matchCount": "Spiele: {n}",
     },
 }
 

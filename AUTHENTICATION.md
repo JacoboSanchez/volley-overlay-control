@@ -444,7 +444,7 @@ declarative themes (data validated against a schema, like the presets in
 | `GET` | `/match/{match_id}/report` | G | Print-friendly match report. `check_read_access` admits `MATCH_REPORT_PUBLIC=true`, then a valid HMAC signature, then the owner's cookie; otherwise **401** (§7.1). |
 | `GET` | `/match/{match_id}/report.csv` | G | Point-log CSV for the same match, gated identically. A signed *report* link's `exp`/`sig` open the CSV too — the signature covers `match_id\|exp`, not the path. |
 | `GET` | `/matches/{public_token}` | G | Per-overlay archived-match listing. **The token is an identifier here, not a credential**: it selects the overlay (`404` if unknown), then the same gate as the report runs — `MATCH_REPORT_PUBLIC=true` or the owner's cookie, else `401`. Unlike `/follow/{public_token}`, holding the token is not sufficient. |
-| `GET` | `/tournament/{share_token}` | — | Public tournament page (§7.2). **The token is the credential**: it lists that tournament's matches and nothing else; unknown or regenerated tokens return `404`. Each report link it renders carries `?t=<share_token>`. |
+| `GET` | `/event/{share_token}` | — | Public tournament page (§7.2). **The token is the credential**: it lists that tournament's matches and nothing else; unknown or regenerated tokens return `404`. Each report link it renders carries `?t=<share_token>`. |
 | `GET` | `/**` (SPA fallback) | — | Serves `index.html` for unknown paths |
 
 Everything marked `—` above is intentionally public; the three `G` rows
@@ -737,7 +737,7 @@ cookies, headers, query parameters, and capability paths:
 * An overlay `public_token` appears in the path. A signed match-report
   capability appears as `?exp=&sig=`.
 
-A tournament `share_token` appears in the `/tournament/` path and as `?t=` on
+A tournament `share_token` appears in the `/event/` path and as `?t=` on
 the report links that page renders.
 
 Treat URLs containing `c`, `public_token`, `sig`, or a tournament token as
@@ -781,6 +781,10 @@ Deleting a match is owner-only (``DELETE /api/v1/matches/{id}``).
 
 ### 7.2 Tournaments — a permanent, revocable link to a chosen set of reports
 
+> The UI and the public URL call these **events** (`/event/{share_token}`).
+> The API, the database and the code keep the name *tournament*, which this
+> section uses.
+
 A **tournament** is a named collection of an owner's archived matches, drawn
 from any of their overlays (`app/tournaments_service.py`). It exists so an
 owner can share *some* reports with one link, without `MATCH_REPORT_PUBLIC`
@@ -789,7 +793,7 @@ opens the live output and the whole per-overlay history).
 
 * **Credential.** Each tournament has an unguessable `share_token` (18 random
   bytes, like the overlay tokens), stored in `tournaments.share_token`.
-  `/tournament/{share_token}` lists the member matches; each report link on
+  `/event/{share_token}` lists the member matches; each report link on
   it carries `?t=<share_token>`, which `check_read_access` accepts only for
   matches that are members *at request time*.
 * **Scope.** The token reveals the tournament's name, its phase names, the
@@ -812,7 +816,7 @@ opens the live output and the whole per-overlay history).
   printed or saved-as-PDF report must not open the rest of the tournament.
   Only the interactive copy-link button and the CSV link carry `?t=`.
 * **Leak hygiene.** The page is served with `Referrer-Policy: no-referrer`
-  and `noindex`; `/tournament/` is in the Sentry capability-path scrub list
+  and `noindex`; `/event/` is in the Sentry capability-path scrub list
   and on the rate limiter's capability surface (token guessing counts 404s).
 
 ### 7.2 `/api/v1/ws` — three board credentials

@@ -1,4 +1,4 @@
-"""Public tournament page at ``/tournament/{share_token}``.
+"""Public tournament page at ``/event/{share_token}``.
 
 A tournament is an owner-curated set of archived matches (see
 :mod:`app.tournaments_service`). Its ``share_token`` **is** the credential:
@@ -340,7 +340,7 @@ def _url(token: str, *, locale: str, day: str = "", phase: int | None = None,
     if team:
         params.append(("team", team))
     params.append(("lang", locale))
-    return f"/tournament/{token}?{urlencode(params)}"
+    return f"/event/{token}?{urlencode(params)}"
 
 
 def _badge(name: str, color: str, logo: str | None, size: str = "") -> str:
@@ -363,12 +363,24 @@ def _when(m: _Match) -> str:
     return datetime.fromtimestamp(m.ended_at).strftime("%Y-%m-%d %H:%M")
 
 
-def _chips(items: list[tuple[str, str, bool]]) -> str:
-    """One filter row from ``(href, label, active)`` triples."""
+def _chips(items: list[tuple[str, str, bool]], *, first_name: str = "") -> str:
+    """One filter row from ``(href, label, active)`` triples.
+
+    *first_name* is the accessible name of the first chip, for a row whose
+    "all" chip shows a label too short to stand alone when read out of
+    context. It must contain the visible label.
+    """
     out = []
-    for href, label, active in items:
+    for i, (href, label, active) in enumerate(items):
         current = ' class="active" aria-current="true"' if active else ""
-        out.append(f'<a{current} href="{html.escape(href, quote=True)}">{html.escape(label)}</a>')
+        name = (
+            f' aria-label="{html.escape(first_name, quote=True)}"'
+            if first_name and i == 0 else ""
+        )
+        out.append(
+            f'<a{current} href="{html.escape(href, quote=True)}"{name}>'
+            f"{html.escape(label)}</a>"
+        )
     return '<div class="chips">' + "".join(out) + "</div>"
 
 
@@ -592,13 +604,15 @@ def _filters(token: str, locale: str, phases: list[_Phase], days: list[str],
     rows = []
     if phases:
         phase_options: list[tuple[int | None, str]] = [
-            (None, _t(locale, "allPhases")), *((p.id, p.name) for p in phases),
+            (None, _t(locale, "all")), *((p.id, p.name) for p in phases),
         ]
+        # The phase names beside it say what "All" covers; a screen reader
+        # still gets the full "All phases".
         rows.append(_chips([
             (_url(token, locale=locale, day=active_day, phase=value, team=active_team),
              label, value == active_phase)
             for value, label in phase_options
-        ]))
+        ], first_name=_t(locale, "allPhases")))
     if len(days) >= 2:
         rows.append(_chips([
             (_url(token, locale=locale, day=value, phase=active_phase, team=active_team),
@@ -622,7 +636,7 @@ def _filters(token: str, locale: str, phases: list[_Phase], days: list[str],
             for key, label in sorted(team_names.items(), key=lambda kv: kv[1].casefold())
         )
         team_filter = (
-            f'<form class="teamf" method="get" action="/tournament/{esc(token, quote=True)}">'
+            f'<form class="teamf" method="get" action="/event/{esc(token, quote=True)}">'
             f'{hidden}<label for="team">{esc(_history_t(locale, "team"))}</label>'
             f'<select id="team" name="team" onchange="this.form.submit()">{options}</select>'
             f'<noscript><button type="submit">{esc(_t(locale, "filter"))}</button></noscript>'
@@ -719,7 +733,7 @@ def _render(token: str, locale: str, name: str, phases: list[_Phase],
 
 
 @tournament_router.get(
-    "/tournament/{share_token}",
+    "/event/{share_token}",
     response_class=HTMLResponse,
     summary="Public tournament page (share-token capability)",
 )

@@ -317,7 +317,7 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/overlays/{oid}/regenerate-control-token` | `POST` — mint a fresh control token, revoking the previously-shared `/board?c=` link |
 | `/api/v1/admin/users`, `/api/v1/admin/registration` | Admin user management + registration toggle (`require_admin`) |
 | `/api/v1/matches/{match_id}/sign-url` | `POST` — owner mints an HMAC-signed (`MATCH_REPORT_SIGNING_SECRET`) capability URL for `/match/{id}/report` |
-| `/api/v1/tournaments[/{id}]`, `…/matches[/remove\|/phase]`, `…/regenerate-token` | Owner CRUD for tournaments — named sets of match reports with a permanent share token, optional phases, auto-add overlays and the phase auto-added matches are filed under (`app/tournaments_service.py`). The owner UI is `frontend/src/pages/TournamentView.tsx` + `frontend/src/components/tournaments/` |
+| `/api/v1/tournaments[/{id}]`, `…/matches[/remove\|/phase]`, `…/regenerate-token` | Owner CRUD for tournaments (shown as **Events** in the UI and at `/event/{share_token}`; the API, database and code keep the name *tournament*) — named sets of match reports with a permanent share token, optional phases, auto-add overlays and the phase auto-added matches are filed under (`app/tournaments_service.py`). The owner UI is `frontend/src/pages/TournamentView.tsx` + `frontend/src/components/tournaments/` |
 | `/api/v1/session/rules?oid=X` | `POST` — update match rules (mode, points, sets) for the session |
 | `/api/v1/audit?oid=X[&limit=N]` | Most-recent records from the per-overlay action audit log |
 | `/api/v1/audit/consistency?oid=X` | Replay the audit log and report where it disagrees with live state (`app/api/audit_replay.py`) |
@@ -326,7 +326,7 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/game/undo` | Pop the last forward add_point/add_set/add_timeout and reverse it |
 | `/api/v1/ws?oid=X` | Control WebSocket for real-time state updates |
 | `/match/{match_id}/report` | Print-friendly HTML match report (gated: owner cookie, signed URL, tournament `?t=` token, or `MATCH_REPORT_PUBLIC=true`) |
-| `/tournament/{share_token}` | Public tournament page — member matches by phase with phase/day/team filters, group-stage standings and the champion / leader card (capability token) |
+| `/event/{share_token}` | Public tournament page — member matches by phase with phase/day/team filters, group-stage standings and the champion / leader card (capability token) |
 | `/overlay/{public_token}` | Overlay HTML template for OBS browser sources (capability token) |
 | `/follow/{public_token}` | Lightweight spectator view over the same feed |
 | `/ws/{public_token}` | WebSocket for OBS browser sources (overlay state broadcast) |
@@ -435,7 +435,7 @@ Use `app/oid_utils.py` for `extract_oid()` and `compose_output()` — do not imp
 1. `auth_router` — `/api/v1/auth/*` (registered first so it is never shadowed)
 2. `admin_users_router` — `/api/v1/admin/*` user management
 3. `api_router` — `/api/v1/*` REST + WebSocket API
-4. `match_report_router` — `/match/{id}/report` (then `match_history_router` — `/matches/{public_token}` and `tournament_router` — `/tournament/{share_token}`)
+4. `match_report_router` — `/match/{id}/report` (then `match_history_router` — `/matches/{public_token}` and `tournament_router` — `/event/{share_token}`)
 5. `metrics_router` — `/metrics` (before the SPA mount so the catch-all never shadows it)
 6. `overlay_router` — `/overlay/*`, `/follow/*`, `/ws/*`, `/api/state/*`, `/api/teams/*`, and public `/api/themes`
 7. `app.mount("/fonts", ...)` — scoreboard fonts
