@@ -1,12 +1,15 @@
 """Tournaments: owner API, share-token report access, public page, auto-add."""
+from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app import overlays_service, tournaments_service
 from app.api import match_archive
 from app.bootstrap import create_app
+from app.db.models.report import MatchReport
 from app.db.models.tournament import TournamentAutoAdd, TournamentMatch
 from app.overlay_key import make_skey
 from tests.conftest import login_client, make_user
@@ -354,8 +357,9 @@ class TestPublicPage:
         token = _create(client, match_ids=[_archive(uid)])["share_token"]
         res = anon.get(f"/event/{token}?day=1999-01-01&lang=es")
         assert res.status_code == 200
-        assert "Evento" in res.text
         assert "Aún no hay partidos archivados." in res.text
+        # The page is titled with the tournament's name alone.
+        assert "Evento" not in res.text and "<title>Winter Cup</title>" in res.text
         # An impossible date degrades to "no filter" instead of a 500.
         assert anon.get(f"/event/{token}?day=2026-02-30").status_code == 200
 
@@ -586,6 +590,37 @@ class TestPhases:
         assert _card(m) not in miss and "No archived matches yet." in miss
         # Each filter's links keep the other filter.
         assert f"phase={final['id']}" in miss and "day=1999-01-01" in miss
+
+    def test_day_filter_is_a_calendar_of_the_days_played(self, client, anon, db_session):
+        uid = client.test_user_id
+        first = _archive(uid, names=("Wolves", "Hawks"))
+        second = _archive(uid, names=("Herons", "Owls"))
+        for match_id, day in ((first, datetime(2026, 11, 29, 12)), (second, datetime(2026, 12, 1, 12))):
+            db_session.execute(
+                update(MatchReport).where(MatchReport.match_id == match_id)
+                .values(ended_at=day.timestamp())
+            )
+        db_session.commit()
+        token = _create(client, match_ids=[first, second])["share_token"]
+        page = anon.get(f"/event/{token}?lang=es").text
+        # One grid per month played in, named in the reader's language.
+        assert "noviembre 2026" in page and "diciembre 2026" in page
+        # Only days with matches are links; the others are plain numbers.
+        assert 'aria-label="2026-11-29" href="/event/' in page
+        assert 'aria-label="2026-12-01"' in page
+        assert 'aria-label="2026-11-30"' not in page and "<span>30</span>" in page
+        assert "Todos los días</summary>" in page
+
+        picked = anon.get(f"/event/{token}?day=2026-12-01&lang=es").text
+        assert _card(second) in picked and _card(first) not in picked
+        # The chosen day is shown on the button, and choosing it again clears it.
+        assert "2026-12-01</summary>" in picked
+        assert 'class="sel" aria-current="true" aria-label="2026-12-01"' in picked
+        assert 'class="cal-all"' in picked
+
+    def test_a_single_day_needs_no_day_filter(self, client, anon):
+        token = _create(client, match_ids=[_archive(client.test_user_id)])["share_token"]
+        assert 'class="dayf"' not in anon.get(f"/event/{token}").text
 
     def test_phase_kinds_round_trip_and_survive_a_plain_reorder(self, client):
         t = _create(client)

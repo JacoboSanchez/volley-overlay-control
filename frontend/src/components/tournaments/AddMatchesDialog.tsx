@@ -9,20 +9,12 @@ import { useSelection } from '../../hooks/useSelection';
 import { useI18n } from '../../i18n';
 import { overlayLabel } from '../../utils/overlayLabel';
 import Dialog from '../Dialog';
+import MatchCalendar from '../MatchCalendar';
 import Pager from '../Pager';
 import MatchTable from './MatchTable';
 import PhaseSelect from './PhaseSelect';
 
 const PAGE_SIZE = 20;
-
-function dayLabel(day: string): string {
-  return new Date(`${day}T00:00:00`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
 
 interface PickerProps {
   tournament: TournamentDetail;
@@ -155,25 +147,14 @@ function Picker({ tournament, overlays, initialPhaseId, onClose, onAdded }: Pick
             ))}
           </select>
         </label>
-        <label className="acc-filter-inline">
-          <span>{t('acc.tournaments.pickerDay')}</span>
-          <select
-            className="acc-input acc-filter-select"
-            value={day}
-            onChange={(e) => {
-              setDay(e.target.value);
-              setPage(0);
-            }}
-            data-testid="picker-day"
-          >
-            <option value="">{t('acc.reports.allDays')}</option>
-            {days.map((d) => (
-              <option key={d} value={d}>
-                {dayLabel(d)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <MatchCalendar
+          matchDays={days}
+          selected={day || null}
+          onSelect={(next) => {
+            setDay(next ?? '');
+            setPage(0);
+          }}
+        />
         <label className="acc-tdialog-check acc-trn-picker-hide">
           <input
             type="checkbox"

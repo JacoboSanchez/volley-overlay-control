@@ -26,7 +26,7 @@ archive by hand.
 - **Managing an event.** An opened event has three tabs.
   **Matches** lists its matches in the sections of the shared page; **Add
   matches** picks finished matches from all your scoreboards at once
-  (filterable by scoreboard and day, hiding the ones already in) and files
+  (filterable by scoreboard and, on a calendar of the days with matches, by day; hiding the ones already in) and files
   them under a phase in the same step, and a selection bar moves matches to
   another phase or takes them out. **Phases** orders the phases and chooses
   the winner; while an event has no phases it offers common sets (Group
@@ -45,7 +45,9 @@ archive by hand.
 - **Shared event page.** Matches are grouped by phase, latest phase
   first, as cards with the per-set scores. The header shows the dates and
   the number of teams, matches and sets played; visitors can filter by
-  phase, day and team. Group stages get a standings table (played, won,
+  phase, day and team. The day filter is a calendar of the months played
+  in, where only days with matches can be chosen. The page is titled with
+  the event's name alone. Group stages get a standings table (played, won,
   lost, sets, points, points ratio), where teams are matched by name.
 - **Auto-add.** An event can follow scoreboards so every match that
   finishes on them joins it automatically, filed under the phase chosen in

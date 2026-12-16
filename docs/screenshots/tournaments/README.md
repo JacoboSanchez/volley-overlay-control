@@ -76,6 +76,11 @@ so its winner is shown as the champion; the group stage shows its standings.
 
 ![Public event page filtered to the Group stage phase](05-public-page-phase-filter.png)
 
+The day filter opens a calendar of the months played in; only days with
+matches can be chosen.
+
+![Public event page with the day calendar open](21-public-page-day-calendar.png)
+
 ## A group stage that decides the winner
 
 When the deciding phase is a group stage, the card names the standings

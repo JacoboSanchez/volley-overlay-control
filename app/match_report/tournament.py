@@ -18,9 +18,10 @@ its latest match) or, when that phase is a group stage, the standings
 
 from __future__ import annotations
 
+import calendar
 import html
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlencode
 
@@ -29,7 +30,13 @@ from fastapi.responses import HTMLResponse
 
 from app import tournaments_service
 from app.db.engine import session_scope
-from app.match_report.history import _day_key, _fmt_duration, _valid_day
+from app.match_report.history import (
+    _MONTHS,
+    _WEEKDAYS,
+    _day_key,
+    _fmt_duration,
+    _valid_day,
+)
 from app.match_report.history import _t as _history_t
 from app.match_report.i18n import resolve_locale
 from app.match_report.render import _initials, _logo_url, _team_color, _team_name
@@ -509,8 +516,7 @@ body { margin:0; padding:20px 16px 48px; background:var(--bg); color:var(--fg);
 main { max-width:1040px; margin:0 auto; display:flex; flex-direction:column; gap:28px; }
 a { color:var(--link); } a:hover { color:var(--fg); }
 .dim { color:var(--muted); } .strong { font-weight:700; }
-.eyebrow { margin:0; color:var(--muted); font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
-h1 { margin:6px 0 8px; font-size:clamp(34px,7vw,64px); line-height:1; font-weight:800; letter-spacing:-.01em; }
+h1 { margin:0 0 8px; font-size:clamp(34px,7vw,64px); line-height:1; font-weight:800; letter-spacing:-.01em; }
 .stats { display:flex; flex-wrap:wrap; gap:4px 20px; color:var(--muted); }
 .stats b { color:var(--fg); font-weight:600; }
 h2 { margin:0; font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
@@ -541,6 +547,27 @@ section { display:flex; flex-direction:column; gap:12px; }
   border-radius:999px; color:var(--fg); text-decoration:none; font-size:14px; }
 .chips a:hover { background:var(--surface2); }
 .chips a.active { background:var(--fg); border-color:var(--fg); color:var(--bg); font-weight:600; }
+.dayf { position:relative; align-self:flex-start; }
+.dayf summary { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 16px; border:1px solid var(--line);
+  border-radius:999px; font-size:14px; cursor:pointer; list-style:none; }
+.dayf summary::-webkit-details-marker { display:none; }
+.dayf summary::after { content:"▾"; color:var(--muted); }
+.dayf summary:hover { background:var(--surface2); }
+.dayf summary.active { background:var(--fg); border-color:var(--fg); color:var(--bg); font-weight:600; }
+.dayf summary.active .dim, .dayf summary.active::after { color:inherit; }
+.cal { position:absolute; z-index:5; top:calc(100% + 6px); left:0; width:min(300px,calc(100vw - 32px)); max-height:70vh; overflow-y:auto;
+  padding:14px; display:flex; flex-direction:column; gap:6px; box-shadow:0 12px 32px rgba(0,0,0,.25); }
+.cal-month { font-weight:600; text-transform:capitalize; }
+.cal-month:not(:first-child) { margin-top:10px; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+.cal-week span { text-align:center; color:var(--muted); font-size:11px; }
+.cal-grid:not(.cal-week) > * { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px;
+  font-size:14px; color:var(--muted); opacity:.55; }
+.cal-grid .blank { visibility:hidden; }
+.cal-grid a { opacity:1 !important; color:var(--fg) !important; font-weight:700; text-decoration:none; border:1px solid var(--link); background:var(--surface2); }
+.cal-grid a:hover { background:var(--line); }
+.cal-grid a.sel { background:var(--fg); border-color:var(--fg); color:var(--bg) !important; }
+.cal-all { align-self:flex-start; margin-top:8px; font-size:14px; }
 .teamf { display:inline-flex; align-items:center; gap:8px; font-size:14px; color:var(--muted); }
 .teamf select, .teamf button { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:10px;
   background:var(--surface); color:var(--fg); font:inherit; }
@@ -591,9 +618,56 @@ def _header(locale: str, name: str, matches: list[_Match], days: list[str],
     ):
         stats.append(f"<b>{n}</b> {esc(_noun(locale, key, n))}")
     return (
-        f'<header><p class="eyebrow">{esc(_t(locale, "tournament"))}</p>'
-        f"<h1>{esc(name)}</h1>"
+        f"<header><h1>{esc(name)}</h1>"
         f'<div class="stats">{"".join(f"<span>{s}</span>" for s in stats)}</div></header>'
+    )
+
+
+def _day_picker(token: str, locale: str, days: list[str], *, active_phase: int | None,
+                active_day: str, active_team: str) -> str:
+    """The day filter: a button that opens a calendar of the months the
+    tournament was played in. Only days with matches are links; the rest are
+    dimmed. A ``<details>`` element, so it works without JavaScript."""
+    esc = html.escape
+    have = set(days)
+    months = _MONTHS.get(locale, _MONTHS["en"])
+    weekdays = _WEEKDAYS.get(locale, _WEEKDAYS["en"])
+
+    def href(day: str) -> str:
+        return esc(
+            _url(token, locale=locale, day=day, phase=active_phase, team=active_team),
+            quote=True,
+        )
+
+    week = "".join(f"<span>{esc(w)}</span>" for w in weekdays)
+    blocks = []
+    for year, month in sorted({(int(d[:4]), int(d[5:7])) for d in days}):
+        cells = ['<span class="blank"></span>'] * date(year, month, 1).weekday()
+        for n in range(1, calendar.monthrange(year, month)[1] + 1):
+            key = f"{year:04d}-{month:02d}-{n:02d}"
+            if key not in have:
+                cells.append(f"<span>{n}</span>")
+            elif key == active_day:
+                # The selected day clears the filter, like a toggle.
+                cells.append(
+                    f'<a class="sel" aria-current="true" aria-label="{key}" href="{href("")}">{n}</a>'
+                )
+            else:
+                cells.append(f'<a aria-label="{key}" href="{href(key)}">{n}</a>')
+        blocks.append(
+            f'<div class="cal-month">{esc(months[month - 1])} {year}</div>'
+            f'<div class="cal-grid cal-week" aria-hidden="true">{week}</div>'
+            f'<div class="cal-grid">{"".join(cells)}</div>'
+        )
+    reset = (
+        f'<a class="cal-all" href="{href("")}">{esc(_t(locale, "allDays"))}</a>'
+        if active_day else ""
+    )
+    label = active_day or _t(locale, "allDays")
+    return (
+        f'<details class="dayf"><summary{" class=\"active\"" if active_day else ""}>'
+        f'<span class="dim">{esc(_t(locale, "day"))}</span> {esc(label)}</summary>'
+        f'<div class="cal card">{"".join(blocks)}{reset}</div></details>'
     )
 
 
@@ -614,11 +688,10 @@ def _filters(token: str, locale: str, phases: list[_Phase], days: list[str],
             for value, label in phase_options
         ], first_name=_t(locale, "allPhases")))
     if len(days) >= 2:
-        rows.append(_chips([
-            (_url(token, locale=locale, day=value, phase=active_phase, team=active_team),
-             label, value == active_day)
-            for value, label in [("", _t(locale, "allDays")), *((d, d) for d in days)]
-        ]))
+        rows.append(_day_picker(
+            token, locale, days,
+            active_phase=active_phase, active_day=active_day, active_team=active_team,
+        ))
     team_filter = ""
     if len(team_names) >= 2:
         # A plain GET form: the select submits on change, and a button covers
@@ -701,6 +774,16 @@ def _sections(token: str, locale: str, phases: list[_Phase], matches: list[_Matc
     return rendered or f'<p class="empty">{html.escape(_t(locale, "empty"))}</p>'
 
 
+# Closes the day calendar on a click outside it or on Escape. Without
+# JavaScript the button still opens and closes it.
+_SCRIPT = (
+    "<script>(function(){var d=document.querySelector('details.dayf');if(!d)return;"
+    "document.addEventListener('click',function(e){if(!d.contains(e.target))d.open=false;});"
+    "document.addEventListener('keydown',function(e){if(e.key==='Escape')d.open=false;});"
+    "})();</script>"
+)
+
+
 def _render(token: str, locale: str, name: str, phases: list[_Phase],
             matches: list[_Match], *, active_phase: int | None, active_day: str,
             active_team: str) -> str:
@@ -715,12 +798,11 @@ def _render(token: str, locale: str, name: str, phases: list[_Phase],
         and (not active_day or _day_key(m.ended_at) == active_day)
         and (not active_team or active_team in (m.team_key(1), m.team_key(2)))
     ]
-    title = f"{_t(locale, 'tournament')} — {name}"
     return (
         f'<!DOCTYPE html>\n<html lang="{esc(locale)}"><head>\n'
         '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">\n'
-        f"<title>{esc(title)}</title>\n<style>\n{_CSS}</style></head>\n"
+        f"<title>{esc(name)}</title>\n<style>\n{_CSS}</style></head>\n"
         f"<body><main>{_header(locale, name, matches, days, len(team_names))}"
         f"{_winner_card(token, locale, phases, matches)}"
         + _filters(
@@ -728,7 +810,7 @@ def _render(token: str, locale: str, name: str, phases: list[_Phase],
             active_phase=active_phase, active_day=active_day, active_team=active_team,
         )
         + _sections(token, locale, phases, matches, visible, active_phase)
-        + "</main></body></html>"
+        + "</main>" + _SCRIPT + "</body></html>"
     )
 
 

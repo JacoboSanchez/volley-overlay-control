@@ -892,9 +892,12 @@ describe('AddMatchesDialog', () => {
         notInTournament: 1,
       }),
     );
-    fireEvent.change(await screen.findByTestId('picker-day'), {
-      target: { value: '2026-12-13' },
-    });
+    // The day filter is a calendar: only days with matches can be chosen.
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    const thirteenth = await screen.findByRole('button', { name: '13' });
+    await waitFor(() => expect(thirteenth).toBeEnabled());
+    expect(screen.getByRole('button', { name: '14' })).toBeDisabled();
+    fireEvent.click(thirteenth);
     await waitFor(() =>
       expect(reportsApi.listReports).toHaveBeenLastCalledWith(
         expect.objectContaining({ oid: 'court1', day: '2026-12-13', offset: 0 }),
