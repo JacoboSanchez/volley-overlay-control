@@ -275,7 +275,7 @@ describe('TournamentsPanel', () => {
     expect(await screen.findByText(/No events yet/)).toBeInTheDocument();
   });
 
-  it('creates a plain list by default and opens it', async () => {
+  it('asks only for a name and opens the new tournament', async () => {
     vi.mocked(api.listTournaments).mockResolvedValue([]);
     vi.mocked(api.createTournament).mockResolvedValue(detail({ id: 5, matches: [] }));
     const onOpen = vi.fn();
@@ -284,7 +284,8 @@ describe('TournamentsPanel', () => {
     const dialog = screen.getByRole('dialog', { name: 'New event' });
     const create = within(dialog).getByRole('button', { name: 'Create event' });
     expect(create).toBeDisabled(); // no name yet
-    expect(within(dialog).getByRole('radio', { name: /Just a list/ })).toBeChecked();
+    // Phases are set up afterwards: no format to choose here.
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
     fireEvent.change(within(dialog).getByTestId('tournament-name-input'), {
       target: { value: ' Winter Cup ' },
     });
@@ -294,27 +295,16 @@ describe('TournamentsPanel', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('sets up the phases of the chosen format and the scoreboards to follow', async () => {
+  it('follows the ticked scoreboards', async () => {
     vi.mocked(api.listTournaments).mockResolvedValue([]);
     vi.mocked(api.createTournament).mockResolvedValue(detail({ id: 6, matches: [] }));
     renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
     fireEvent.change(screen.getByTestId('tournament-name-input'), { target: { value: 'Cup' } });
-    fireEvent.click(screen.getByRole('radio', { name: /Groups and knockout/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'court1' }));
-    // Says where the automatically added matches will be filed.
-    expect(screen.getByText(/filed under Group stage/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
     await waitFor(() =>
-      expect(api.createTournament).toHaveBeenCalledWith({
-        name: 'Cup',
-        auto_add_oids: ['court1'],
-        phases: [
-          { name: 'Group stage', is_group: true, auto_add_target: true },
-          { name: 'Semi-finals' },
-          { name: 'Final', decides_winner: true },
-        ],
-      }),
+      expect(api.createTournament).toHaveBeenCalledWith({ name: 'Cup', auto_add_oids: ['court1'] }),
     );
   });
 
@@ -326,34 +316,26 @@ describe('TournamentsPanel', () => {
     renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
     fireEvent.change(screen.getByTestId('tournament-name-input'), { target: { value: 'Cup' } });
-    fireEvent.click(screen.getByRole('radio', { name: /League/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'court1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
     expect(await screen.findByText('Event limit reached (50).')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'New event' }));
     expect(screen.getByTestId('tournament-name-input')).toHaveValue('');
-    expect(screen.getByRole('radio', { name: /Just a list/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'court1' })).not.toBeChecked();
     expect(screen.queryByText('Event limit reached (50).')).not.toBeInTheDocument();
   });
 
-  it('offers a league whose single group stage names the leader', async () => {
+  it('keeps the dialog and what was typed when the save fails', async () => {
     vi.mocked(api.listTournaments).mockResolvedValue([]);
     vi.mocked(api.createTournament).mockRejectedValueOnce(new Error('boom'));
     renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
     fireEvent.change(screen.getByTestId('tournament-name-input'), { target: { value: 'Liga' } });
-    fireEvent.click(screen.getByRole('radio', { name: /League/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
-    // A failed save keeps the dialog, and what was typed, on screen.
     expect(await screen.findByText('Could not save the event.')).toBeInTheDocument();
     expect(screen.getByTestId('tournament-name-input')).toHaveValue('Liga');
-    expect(api.createTournament).toHaveBeenCalledWith({
-      name: 'Liga',
-      phases: [
-        { name: 'Regular season', is_group: true, decides_winner: true, auto_add_target: true },
-      ],
-    });
   });
 });
 
@@ -601,6 +583,39 @@ describe('TournamentView', () => {
         phases: [cup().phases[0], { ...cup().phases[1], name: 'Grand final' }],
       }),
     );
+  });
+
+  it('offers common phase sets while the tournament has no phases', async () => {
+    await openView(detail());
+    openTab(/Phases/);
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament());
+    const presets = screen.getByRole('group', { name: 'Or start from a common set' });
+    expect(
+      within(presets).getByRole('button', { name: 'Semi-finals · Final' }),
+    ).toBeInTheDocument();
+    expect(
+      within(presets).getByRole('button', { name: 'Regular season (standings)' }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(presets).getByRole('button', {
+        name: 'Group stage (standings) · Semi-finals · Final',
+      }),
+    );
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenCalledWith(1, {
+        phases: [
+          { name: 'Group stage', is_group: true, auto_add_target: true },
+          { name: 'Semi-finals', auto_add_target: false },
+          { name: 'Final', decides_winner: true, auto_add_target: false },
+        ],
+      }),
+    );
+  });
+
+  it('hides the phase sets once there are phases', async () => {
+    await openView(cup());
+    openTab(/Phases/);
+    expect(screen.queryByRole('group', { name: 'Or start from a common set' })).toBeNull();
   });
 
   it('shows the reason the server gave for a rejected change', async () => {

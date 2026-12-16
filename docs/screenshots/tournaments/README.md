@@ -19,14 +19,21 @@ matches under) or create a new one.
 
 ## New event
 
-Name, format and the scoreboards to follow. The format only pre-fills the
-phases; they stay editable.
+Name and the scoreboards to follow. Phases are set up afterwards.
 
-![New event dialog: name, format cards, scoreboards to add from automatically](14-new-tournament.png)
+![New event dialog: name and the scoreboards to add from automatically](14-new-tournament.png)
 
 ## An event that was just created
 
 ![Empty event: Add matches and the three steps](15-tournament-created.png)
+
+## Starting the phases
+
+While an event has no phases, the Phases tab offers common sets as a
+one-click start. They only fill in the phase list; everything stays
+editable.
+
+![Phases tab of a new event: add a phase by name, or start from a common set](20-phase-presets.png)
 
 ## Adding matches
 

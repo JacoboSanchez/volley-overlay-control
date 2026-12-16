@@ -18,9 +18,7 @@ archive by hand.
 
 - **Events: share a chosen set of match reports with one link.** The
   account Reports page has a new **Events** tab. **New event**
-  asks for a name, a format and the scoreboards to follow; the format
-  (**Just a list**, **League**, or **Groups and knockout**) only pre-fills
-  the phases, which stay editable. Each event has a permanent public
+  asks for a name and the scoreboards to follow. Each event has a permanent public
   page at `/event/<token>` that lists only its matches and opens their
   reports without a login. It does not need `MATCH_REPORT_PUBLIC` and does
   not reveal an overlay's output token. **Regenerate link** revokes the old
@@ -31,7 +29,9 @@ archive by hand.
   (filterable by scoreboard and day, hiding the ones already in) and files
   them under a phase in the same step, and a selection bar moves matches to
   another phase or takes them out. **Phases** orders the phases and chooses
-  the winner. **Sharing and settings** holds the share link, automatic
+  the winner; while an event has no phases it offers common sets (Group
+  stage · Semi-finals · Final, Semi-finals · Final, Regular season) as a
+  one-click start. **Sharing and settings** holds the share link, automatic
   adding, the name and deletion. Selecting matches in the report list and
   choosing **Add to event…** still works, and can file them under a
   phase too. A change the server rejects says why (a duplicate phase name,
@@ -49,9 +49,8 @@ archive by hand.
   lost, sets, points, points ratio), where teams are matched by name.
 - **Auto-add.** An event can follow scoreboards so every match that
   finishes on them joins it automatically, filed under the phase chosen in
-  **File them under** (none by default; the League and Groups and knockout
-  formats start with their first phase). Move it on as the event
-  advances.
+  **File them under** (none by default; a phase set chosen on the Phases
+  tab starts with its first phase). Move it on as the event advances.
 - New owner API under `/api/v1/tournaments` (the API and the database call
   events *tournaments*); each phase carries `is_group`, `decides_winner`
   and `auto_add_target` flags. `GET /api/v1/matches` summaries

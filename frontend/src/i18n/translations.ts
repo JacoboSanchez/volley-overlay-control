@@ -777,24 +777,15 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.phaseRemove': 'Remove phase',
     'acc.tournaments.phaseDecides': 'Decides the winner',
     'acc.tournaments.newTournament': 'New event',
-    'acc.tournaments.formatLabel': 'Format',
-    'acc.tournaments.format.list': 'Just a list',
-    'acc.tournaments.format.listHint': 'No phases. Matches are listed newest first.',
-    'acc.tournaments.format.league': 'League',
-    'acc.tournaments.format.leagueHint':
-      'One group stage with standings. Its leader is shown as the winner.',
-    'acc.tournaments.format.knockout': 'Groups and knockout',
-    'acc.tournaments.format.knockoutHint':
-      'Group stage with standings, Semi-finals, and a Final that decides the champion.',
-    'acc.tournaments.formatNote':
-      'This only sets up the phases. You can rename, add or remove them later.',
     'acc.tournaments.tplLeaguePhase': 'Regular season',
     'acc.tournaments.tplGroups': 'Group stage',
     'acc.tournaments.tplSemis': 'Semi-finals',
     'acc.tournaments.tplFinal': 'Final',
+    'acc.tournaments.presetsLabel': 'Or start from a common set',
+    'acc.tournaments.presetGroup': '{name} (standings)',
+    'acc.tournaments.presetsNote':
+      'Everything stays editable. The first phase also receives the matches added automatically.',
     'acc.tournaments.autoAddFrom': 'Add new matches automatically from',
-    'acc.tournaments.autoAddFiledHint':
-      'They are filed under {phase} until you change it in Sharing and settings.',
     'acc.tournaments.tabMatches': 'Matches',
     'acc.tournaments.tabMatchesN': 'Matches ({n})',
     'acc.tournaments.tabPhasesN': 'Phases ({n})',
@@ -1867,25 +1858,15 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.phaseRemove': 'Quitar fase',
     'acc.tournaments.phaseDecides': 'Decide el ganador',
     'acc.tournaments.newTournament': 'Nuevo evento',
-    'acc.tournaments.formatLabel': 'Formato',
-    'acc.tournaments.format.list': 'Solo una lista',
-    'acc.tournaments.format.listHint':
-      'Sin fases. Los partidos se muestran del más reciente al más antiguo.',
-    'acc.tournaments.format.league': 'Liga',
-    'acc.tournaments.format.leagueHint':
-      'Una fase de grupos con clasificación. Su líder aparece como ganador.',
-    'acc.tournaments.format.knockout': 'Grupos y eliminatorias',
-    'acc.tournaments.format.knockoutHint':
-      'Fase de grupos con clasificación, Semifinales y una Final que decide el campeón.',
-    'acc.tournaments.formatNote':
-      'Esto solo prepara las fases. Puedes renombrarlas, añadir o quitar fases más adelante.',
     'acc.tournaments.tplLeaguePhase': 'Liga regular',
     'acc.tournaments.tplGroups': 'Fase de grupos',
     'acc.tournaments.tplSemis': 'Semifinales',
     'acc.tournaments.tplFinal': 'Final',
+    'acc.tournaments.presetsLabel': 'O empieza con un conjunto habitual',
+    'acc.tournaments.presetGroup': '{name} (clasificación)',
+    'acc.tournaments.presetsNote':
+      'Todo se puede cambiar después. La primera fase recibe además los partidos añadidos automáticamente.',
     'acc.tournaments.autoAddFrom': 'Añadir partidos nuevos automáticamente desde',
-    'acc.tournaments.autoAddFiledHint':
-      'Se asignan a {phase} hasta que lo cambies en Compartir y ajustes.',
     'acc.tournaments.tabMatches': 'Partidos',
     'acc.tournaments.tabMatchesN': 'Partidos ({n})',
     'acc.tournaments.tabPhasesN': 'Fases ({n})',
@@ -2958,25 +2939,15 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.phaseRemove': 'Remover fase',
     'acc.tournaments.phaseDecides': 'Decide o vencedor',
     'acc.tournaments.newTournament': 'Novo evento',
-    'acc.tournaments.formatLabel': 'Formato',
-    'acc.tournaments.format.list': 'Apenas uma lista',
-    'acc.tournaments.format.listHint':
-      'Sem fases. Os jogos aparecem do mais recente para o mais antigo.',
-    'acc.tournaments.format.league': 'Liga',
-    'acc.tournaments.format.leagueHint':
-      'Uma fase de grupos com classificação. O líder aparece como vencedor.',
-    'acc.tournaments.format.knockout': 'Grupos e eliminatórias',
-    'acc.tournaments.format.knockoutHint':
-      'Fase de grupos com classificação, Meias-finais e uma Final que decide o campeão.',
-    'acc.tournaments.formatNote':
-      'Isto apenas prepara as fases. Pode renomeá-las, adicionar ou remover fases mais tarde.',
     'acc.tournaments.tplLeaguePhase': 'Fase regular',
     'acc.tournaments.tplGroups': 'Fase de grupos',
     'acc.tournaments.tplSemis': 'Meias-finais',
     'acc.tournaments.tplFinal': 'Final',
+    'acc.tournaments.presetsLabel': 'Ou comece com um conjunto habitual',
+    'acc.tournaments.presetGroup': '{name} (classificação)',
+    'acc.tournaments.presetsNote':
+      'Tudo pode ser alterado depois. A primeira fase recebe também os jogos adicionados automaticamente.',
     'acc.tournaments.autoAddFrom': 'Adicionar novos jogos automaticamente de',
-    'acc.tournaments.autoAddFiledHint':
-      'Ficam atribuídos a {phase} até o alterar em Partilha e definições.',
     'acc.tournaments.tabMatches': 'Jogos',
     'acc.tournaments.tabMatchesN': 'Jogos ({n})',
     'acc.tournaments.tabPhasesN': 'Fases ({n})',
@@ -4041,24 +4012,15 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.phaseRemove': 'Rimuovi fase',
     'acc.tournaments.phaseDecides': 'Decide il vincitore',
     'acc.tournaments.newTournament': 'Nuovo evento',
-    'acc.tournaments.formatLabel': 'Formato',
-    'acc.tournaments.format.list': 'Solo un elenco',
-    'acc.tournaments.format.listHint': 'Nessuna fase. Le partite sono elencate dalla più recente.',
-    'acc.tournaments.format.league': 'Campionato',
-    'acc.tournaments.format.leagueHint':
-      'Una fase a gironi con classifica. La capolista è indicata come vincitrice.',
-    'acc.tournaments.format.knockout': 'Gironi ed eliminazione diretta',
-    'acc.tournaments.format.knockoutHint':
-      'Fase a gironi con classifica, Semifinali e una Finale che decide il campione.',
-    'acc.tournaments.formatNote':
-      'Questo prepara soltanto le fasi. Potrai rinominarle, aggiungerne o rimuoverne in seguito.',
     'acc.tournaments.tplLeaguePhase': 'Stagione regolare',
     'acc.tournaments.tplGroups': 'Fase a gironi',
     'acc.tournaments.tplSemis': 'Semifinali',
     'acc.tournaments.tplFinal': 'Finale',
+    'acc.tournaments.presetsLabel': 'Oppure parti da un insieme comune',
+    'acc.tournaments.presetGroup': '{name} (classifica)',
+    'acc.tournaments.presetsNote':
+      'Tutto resta modificabile. La prima fase riceve anche le partite aggiunte automaticamente.',
     'acc.tournaments.autoAddFrom': 'Aggiungi automaticamente le nuove partite da',
-    'acc.tournaments.autoAddFiledHint':
-      'Vengono assegnate a {phase} finché non lo cambi in Condivisione e impostazioni.',
     'acc.tournaments.tabMatches': 'Partite',
     'acc.tournaments.tabMatchesN': 'Partite ({n})',
     'acc.tournaments.tabPhasesN': 'Fasi ({n})',
@@ -5131,25 +5093,15 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.phaseRemove': 'Retirer la phase',
     'acc.tournaments.phaseDecides': 'Désigne le vainqueur',
     'acc.tournaments.newTournament': 'Nouvel événement',
-    'acc.tournaments.formatLabel': 'Format',
-    'acc.tournaments.format.list': 'Une simple liste',
-    'acc.tournaments.format.listHint':
-      'Sans phases. Les matchs sont listés du plus récent au plus ancien.',
-    'acc.tournaments.format.league': 'Championnat',
-    'acc.tournaments.format.leagueHint':
-      'Une phase de groupes avec classement. Son leader est affiché comme vainqueur.',
-    'acc.tournaments.format.knockout': 'Groupes et phase finale',
-    'acc.tournaments.format.knockoutHint':
-      'Phase de groupes avec classement, Demi-finales et une Finale qui désigne le champion.',
-    'acc.tournaments.formatNote':
-      'Cela ne fait que préparer les phases. Vous pourrez les renommer, en ajouter ou en retirer plus tard.',
     'acc.tournaments.tplLeaguePhase': 'Saison régulière',
     'acc.tournaments.tplGroups': 'Phase de groupes',
     'acc.tournaments.tplSemis': 'Demi-finales',
     'acc.tournaments.tplFinal': 'Finale',
+    'acc.tournaments.presetsLabel': 'Ou partez d’un ensemble courant',
+    'acc.tournaments.presetGroup': '{name} (classement)',
+    'acc.tournaments.presetsNote':
+      'Tout reste modifiable. La première phase reçoit aussi les matchs ajoutés automatiquement.',
     'acc.tournaments.autoAddFrom': 'Ajouter automatiquement les nouveaux matchs de',
-    'acc.tournaments.autoAddFiledHint':
-      'Ils sont classés dans {phase} jusqu’à ce que vous le changiez dans Partage et réglages.',
     'acc.tournaments.tabMatches': 'Matchs',
     'acc.tournaments.tabMatchesN': 'Matchs ({n})',
     'acc.tournaments.tabPhasesN': 'Phases ({n})',
@@ -6221,25 +6173,15 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.phaseRemove': 'Phase entfernen',
     'acc.tournaments.phaseDecides': 'Entscheidet den Sieger',
     'acc.tournaments.newTournament': 'Neues Event',
-    'acc.tournaments.formatLabel': 'Format',
-    'acc.tournaments.format.list': 'Nur eine Liste',
-    'acc.tournaments.format.listHint':
-      'Keine Phasen. Die Spiele werden vom neuesten zum ältesten aufgelistet.',
-    'acc.tournaments.format.league': 'Liga',
-    'acc.tournaments.format.leagueHint':
-      'Eine Gruppenphase mit Tabelle. Der Tabellenführer wird als Sieger angezeigt.',
-    'acc.tournaments.format.knockout': 'Gruppen und K.-o.-Runde',
-    'acc.tournaments.format.knockoutHint':
-      'Gruppenphase mit Tabelle, Halbfinale und ein Finale, das den Sieger entscheidet.',
-    'acc.tournaments.formatNote':
-      'Dies legt nur die Phasen an. Sie können sie später umbenennen, ergänzen oder entfernen.',
     'acc.tournaments.tplLeaguePhase': 'Hauptrunde',
     'acc.tournaments.tplGroups': 'Gruppenphase',
     'acc.tournaments.tplSemis': 'Halbfinale',
     'acc.tournaments.tplFinal': 'Finale',
+    'acc.tournaments.presetsLabel': 'Oder mit einer üblichen Auswahl beginnen',
+    'acc.tournaments.presetGroup': '{name} (Tabelle)',
+    'acc.tournaments.presetsNote':
+      'Alles bleibt änderbar. Die erste Phase erhält auch die automatisch hinzugefügten Spiele.',
     'acc.tournaments.autoAddFrom': 'Neue Spiele automatisch hinzufügen von',
-    'acc.tournaments.autoAddFiledHint':
-      'Sie werden {phase} zugeordnet, bis Sie dies unter Teilen und Einstellungen ändern.',
     'acc.tournaments.tabMatches': 'Spiele',
     'acc.tournaments.tabMatchesN': 'Spiele ({n})',
     'acc.tournaments.tabPhasesN': 'Phasen ({n})',

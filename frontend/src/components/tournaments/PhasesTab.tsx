@@ -26,6 +26,26 @@ export default function PhasesTab({ detail, busy, run, reload }: TournamentTabPr
     });
   }
 
+  // Common starting points, offered while there are no phases. They are
+  // only a shortcut: what the shared page shows follows from the phases.
+  const groups = { name: t('acc.tournaments.tplGroups'), is_group: true };
+  const semis = { name: t('acc.tournaments.tplSemis') };
+  const final = { name: t('acc.tournaments.tplFinal'), decides_winner: true };
+  const season = {
+    name: t('acc.tournaments.tplLeaguePhase'),
+    is_group: true,
+    decides_winner: true,
+  };
+  const presets: TournamentPhaseInput[][] = [[groups, semis, final], [semis, final], [season]];
+  const presetLabel = (preset: TournamentPhaseInput[]) =>
+    preset
+      .map((x) => (x.is_group ? t('acc.tournaments.presetGroup', { name: x.name }) : x.name))
+      .join(' · ');
+  /** Automatically added matches start in the first phase, so a group stage
+   *  fills its standings without any filing by hand. */
+  const applyPreset = (preset: TournamentPhaseInput[]) =>
+    void save(preset.map((x, i) => ({ ...x, auto_add_target: i === 0 })));
+
   async function onAdd() {
     const name = newPhase.trim();
     if (!name) return;
@@ -150,6 +170,30 @@ export default function PhasesTab({ detail, busy, run, reload }: TournamentTabPr
             {t('acc.tournaments.phaseAdd')}
           </button>
         </form>
+        {phases.length === 0 && (
+          <div className="acc-trn-presets">
+            <span className="acc-muted" id="tournament-presets-label">
+              {t('acc.tournaments.presetsLabel')}
+            </span>
+            <div className="acc-btn-row" role="group" aria-labelledby="tournament-presets-label">
+              {presets.map((preset) => {
+                const label = presetLabel(preset);
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    className="acc-btn ghost"
+                    aria-disabled={busy}
+                    onClick={() => applyPreset(preset)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="acc-muted">{t('acc.tournaments.presetsNote')}</span>
+          </div>
+        )}
       </section>
 
       {phases.length > 0 && (
