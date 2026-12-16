@@ -51,8 +51,7 @@ export default function TournamentView({
   // One guard for every mutation on the three tabs.
   const { run, pending: busy } = useToastRunner(t('acc.tournaments.errorSave'));
   const [tab, setTab] = useState<ViewTab>('matches');
-  // ``undefined`` = closed; otherwise the phase to preselect (``null`` = none).
-  const [picker, setPicker] = useState<number | null | undefined>(undefined);
+  const [picker, setPicker] = useState(false);
   // Only the newest load may write state (a slow earlier response must not
   // undo a fresher one after a mutation).
   const seq = useRef(0);
@@ -175,7 +174,7 @@ export default function TournamentView({
       />
       <div role="tabpanel" id="tournament-tabpanel" aria-labelledby={`tournament-tab-${tab}`}>
         {tab === 'matches' ? (
-          <MatchesTab {...tabProps} onAdd={(phaseId) => setPicker(phaseId)} />
+          <MatchesTab {...tabProps} onAdd={() => setPicker(true)} />
         ) : tab === 'phases' ? (
           <PhasesTab {...tabProps} />
         ) : (
@@ -184,16 +183,15 @@ export default function TournamentView({
       </div>
 
       <AddMatchesDialog
-        open={picker !== undefined}
+        open={picker}
         tournament={detail}
         overlays={overlays}
-        initialPhaseId={picker ?? null}
         onClose={() => {
-          setPicker(undefined);
+          setPicker(false);
           void load();
         }}
         onAdded={(added) => {
-          setPicker(undefined);
+          setPicker(false);
           toast(t('acc.tournaments.toastAdded', { n: added, name: detail.name }));
           void load();
         }}

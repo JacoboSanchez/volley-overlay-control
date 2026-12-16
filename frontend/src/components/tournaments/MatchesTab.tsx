@@ -27,8 +27,8 @@ export default function MatchesTab({
   reload,
   onAdd,
 }: TournamentTabProps & {
-  /** Open the match picker, preselecting *phaseId* under "File under". */
-  onAdd: (phaseId: number | null) => void;
+  /** Open the match picker — the one way into adding matches. */
+  onAdd: () => void;
 }) {
   const { t } = useI18n();
   const { toast } = useToast();
@@ -58,7 +58,7 @@ export default function MatchesTab({
   const phaseId = knownPhaseId(phases, target);
 
   if (detail.matches.length === 0) {
-    return <EmptyTournament detail={detail} onAdd={() => onAdd(null)} />;
+    return <EmptyTournament detail={detail} onAdd={onAdd} />;
   }
 
   function onMove() {
@@ -108,7 +108,7 @@ export default function MatchesTab({
   return (
     <div>
       <div className="acc-trn-toolbar">
-        <button ref={addButton} type="button" className="acc-btn" onClick={() => onAdd(null)}>
+        <button ref={addButton} type="button" className="acc-btn" onClick={onAdd}>
           {t('acc.tournaments.addMatches')}
         </button>
         {hasPhases && <span className="acc-muted">{t('acc.tournaments.sectionsNote')}</span>}
@@ -119,7 +119,6 @@ export default function MatchesTab({
           section={section}
           titled={hasPhases}
           sel={sel}
-          onAdd={onAdd}
         />
       ))}
       <BulkActionBar
@@ -161,13 +160,11 @@ function MatchSection({
   section,
   titled,
   sel,
-  onAdd,
 }: {
   section: Section;
   /** False for a tournament without phases: one untitled list. */
   titled: boolean;
   sel: Selection<string>;
-  onAdd: (phaseId: number | null) => void;
 }) {
   const { t } = useI18n();
   const { phase, matches } = section;
@@ -193,16 +190,6 @@ function MatchSection({
           )}
           {phase?.is_group && (
             <span className="acc-pill is-info">{t('acc.tournaments.standings')}</span>
-          )}
-          {phase && (
-            <button
-              type="button"
-              className="acc-btn ghost acc-trn-section-add"
-              aria-label={t('acc.tournaments.addMatchesTo', { name })}
-              onClick={() => onAdd(phase.id)}
-            >
-              {t('acc.tournaments.addMatches')}
-            </button>
           )}
         </div>
       )}

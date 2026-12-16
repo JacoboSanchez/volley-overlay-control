@@ -500,17 +500,14 @@ describe('TournamentView', () => {
     expect(screen.getByText('1 selected')).toBeInTheDocument();
   });
 
-  it('opens the picker from a section with that phase preselected', async () => {
+  it('has one way into adding matches, with the phase chosen in the picker', async () => {
     await openView(cup());
-    fireEvent.click(screen.getByRole('button', { name: 'Add matches to Final' }));
+    expect(screen.getAllByRole('button', { name: /Add matches/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Add matches' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add matches to Winter Cup' });
-    expect(within(dialog).getByTestId('picker-phase')).toHaveValue('8');
+    expect(within(dialog).getByTestId('picker-phase')).toHaveValue('');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    // The page's own button leaves the phase open.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add matches' })[0]!);
-    expect((await screen.findByTestId('picker-phase')) as HTMLSelectElement).toHaveValue('');
   });
 
   it('adds, types and reorders phases', async () => {
@@ -850,7 +847,6 @@ describe('AddMatchesDialog', () => {
         open
         tournament={cup}
         overlays={overlays}
-        initialPhaseId={null}
         onClose={onClose}
         onAdded={onAdded}
         {...props}
@@ -907,9 +903,9 @@ describe('AddMatchesDialog', () => {
 
   it('adds the picked matches, filed under the chosen phase', async () => {
     vi.mocked(api.addTournamentMatches).mockResolvedValue(2);
-    const { onAdded } = openPicker({ initialPhaseId: 7 });
+    const { onAdded } = openPicker();
     await screen.findByText('a home');
-    expect(screen.getByTestId('picker-phase')).toHaveValue('7');
+    expect(screen.getByTestId('picker-phase')).toHaveValue('');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }));
     fireEvent.change(screen.getByTestId('picker-phase'), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 match(es)' }));
@@ -958,7 +954,6 @@ describe('AddMatchesDialog', () => {
         open
         tournament={cup}
         overlays={overlays}
-        initialPhaseId={null}
         onClose={() => {}}
         onAdded={() => {}}
       />,

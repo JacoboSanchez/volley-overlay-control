@@ -19,8 +19,6 @@ const PAGE_SIZE = 20;
 interface PickerProps {
   tournament: TournamentDetail;
   overlays: OverlayPayload[];
-  /** The phase to preselect under "File under" (a section's own Add button). */
-  initialPhaseId: number | null;
   /** The parent should re-read the tournament on close: a failed add is sent
    *  in chunks, so some matches may still have gone in. */
   onClose: () => void;
@@ -38,7 +36,7 @@ export default function AddMatchesDialog({ open, ...picker }: PickerProps & { op
   );
 }
 
-function Picker({ tournament, overlays, initialPhaseId, onClose, onAdded }: PickerProps) {
+function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
   const { t } = useI18n();
   const [oid, setOid] = useState('');
   const [day, setDay] = useState('');
@@ -47,7 +45,7 @@ function Picker({ tournament, overlays, initialPhaseId, onClose, onAdded }: Pick
   const [rows, setRows] = useState<MatchSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [days, setDays] = useState<string[]>([]);
-  const [phaseId, setPhaseId] = useState(initialPhaseId);
+  const [phaseId, setPhaseId] = useState<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const adding = useAsyncRunner();
