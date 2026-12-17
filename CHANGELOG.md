@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.7.5] - 2026-12-17
+
 ### Dependencies
 
 - **Backend (runtime):** `fastapi` `0.165.2` → `0.168.0` and `idna` `3.21`
