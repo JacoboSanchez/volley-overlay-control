@@ -103,6 +103,26 @@ archive by hand.
   `0010_tournament_auto_add_phase` (one phase column) run automatically on
   startup.
 
+## [7.7.5] - 2026-12-17
+
+### Dependencies
+
+- **Backend (runtime):** `fastapi` `0.165.2` → `0.168.0` and `idna` `3.21`
+  → `3.22` — `uv.lock` refreshes only, since `pyproject.toml` floats both.
+  The committed API contract is unchanged.
+  [#684](https://github.com/JacoboSanchez/volley-overlay-control/pull/684),
+  [#682](https://github.com/JacoboSanchez/volley-overlay-control/pull/682)
+- **Backend (dev-only):** `ruff` `0.17.6` → `0.17.7`, the lint gate, pinned
+  exactly.
+  [#683](https://github.com/JacoboSanchez/volley-overlay-control/pull/683)
+- **Frontend (runtime):** `react-router` `8.5.1` → `8.5.4`, the control
+  UI's router.
+  [#680](https://github.com/JacoboSanchez/volley-overlay-control/pull/680)
+- **Frontend (dev-only):** `@testing-library/user-event` `14.6.14` →
+  `14.6.15` and `stylelint-config-recommended` `19.0.0` → `19.1.0`.
+  [#679](https://github.com/JacoboSanchez/volley-overlay-control/pull/679),
+  [#681](https://github.com/JacoboSanchez/volley-overlay-control/pull/681)
+
 ## [7.7.4] - 2026-12-13
 
 ### Fixed
