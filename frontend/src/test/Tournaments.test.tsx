@@ -129,7 +129,7 @@ describe('AddToTournamentDialog', () => {
       />,
     );
     const submit = await screen.findByRole('button', { name: 'Create and add' });
-    expect(submit).toBeDisabled(); // no name yet
+    expect(submit).toHaveAttribute('aria-disabled', 'true'); // no name yet
     fireEvent.change(screen.getByTestId('tournament-name-input'), {
       target: { value: ' Spring ' },
     });
@@ -202,7 +202,10 @@ describe('AddToTournamentDialog', () => {
     expect(await screen.findByText(/Could not load events/)).toBeInTheDocument();
     // Not presented as "you have no tournaments": nothing can be created yet.
     expect(screen.queryByTestId('tournament-name-input')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create and add' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create and add' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
 
     vi.mocked(api.listTournaments).mockResolvedValue([tournament()]);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -283,7 +286,7 @@ describe('TournamentsPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
     const dialog = screen.getByRole('dialog', { name: 'New event' });
     const create = within(dialog).getByRole('button', { name: 'Create event' });
-    expect(create).toBeDisabled(); // no name yet
+    expect(create).toHaveAttribute('aria-disabled', 'true'); // no name yet
     // Phases are set up afterwards: no format to choose here.
     expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
     fireEvent.change(within(dialog).getByTestId('tournament-name-input'), {
@@ -325,6 +328,16 @@ describe('TournamentsPanel', () => {
     expect(screen.getByTestId('tournament-name-input')).toHaveValue('');
     expect(screen.getByRole('checkbox', { name: 'court1' })).not.toBeChecked();
     expect(screen.queryByText('Event limit reached (50).')).not.toBeInTheDocument();
+  });
+
+  it('offers Try again when the list cannot be loaded', async () => {
+    vi.mocked(api.listTournaments).mockRejectedValueOnce(new Error('offline'));
+    renderWithI18n(<TournamentsPanel overlays={overlays} onOpen={() => {}} />);
+    expect(await screen.findByText('Could not load events.')).toBeInTheDocument();
+    vi.mocked(api.listTournaments).mockResolvedValue([tournament()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Winter Cup')).toBeInTheDocument();
+    expect(screen.queryByText('Could not load events.')).not.toBeInTheDocument();
   });
 
   it('keeps the dialog and what was typed when the save fails', async () => {
@@ -434,7 +447,7 @@ describe('TournamentView', () => {
   it('lists a tournament without phases as one plain table', async () => {
     await openView(detail({ matches: detail().matches.map((m) => ({ ...m, phase_id: null })) }));
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox', { name: 'Select match' })).toHaveLength(2);
+    expect(screen.getAllByRole('checkbox', { name: /^Select match/ })).toHaveLength(2);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
     const bar = screen.getByRole('region', { name: 'Actions for the selected matches' });
     expect(within(bar).getByText('2 selected')).toBeInTheDocument();
@@ -467,7 +480,7 @@ describe('TournamentView', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(
       within(screen.getByRole('table', { name: 'Groups' })).getByRole('checkbox', {
-        name: 'Select match',
+        name: /^Select match/,
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Remove from event' }));
@@ -748,7 +761,7 @@ describe('TournamentView', () => {
     const onExit = await openView(detail());
     openTab('Sharing and settings');
     const save = screen.getByRole('button', { name: 'Save name' });
-    expect(save).toBeDisabled(); // unchanged
+    expect(save).toHaveAttribute('aria-disabled', 'true'); // unchanged
     vi.mocked(api.updateTournament).mockResolvedValue(tournament({ name: 'Summer Cup' }));
     vi.mocked(api.getTournament).mockResolvedValue(detail({ name: 'Summer Cup' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Event name' }), {
@@ -814,6 +827,78 @@ describe('TournamentView', () => {
     finish(tournament());
     await waitFor(() => expect(follow).toHaveAttribute('aria-disabled', 'false'));
   });
+
+  it('never saves the phase list from a view it could not refresh', async () => {
+    await openView(cup());
+    openTab(/Phases/);
+    // The add goes through, but the re-read after it fails.
+    const withThird = [...cup().phases, ph(9, 'Third place')];
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament({ phases: withThird }));
+    vi.mocked(api.getTournament).mockRejectedValue(new Error('offline'));
+    fireEvent.change(screen.getByTestId('tournament-phase-input'), {
+      target: { value: 'Third place' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add phase' }));
+    expect(await screen.findByText('Could not load events.')).toBeInTheDocument();
+    // The server's answer is on screen all the same.
+    expect(screen.getByRole('combobox', { name: 'Type of Third place' })).toBeInTheDocument();
+
+    // Still stale: a change is refused (and the re-read tried again) …
+    vi.mocked(api.updateTournament).mockClear();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type of Final' }), {
+      target: { value: 'group' },
+    });
+    expect(
+      await screen.findByText('This event could not be refreshed. Try again before changing it.'),
+    ).toBeInTheDocument();
+    expect(api.updateTournament).not.toHaveBeenCalled();
+
+    // … until one succeeds; the list sent then holds every phase.
+    vi.mocked(api.getTournament).mockResolvedValue(detail({ ...cup(), phases: withThird }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Could not load events.')).not.toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type of Final' }), {
+      target: { value: 'group' },
+    });
+    await waitFor(() =>
+      expect(api.updateTournament).toHaveBeenLastCalledWith(1, {
+        phases: withThird.map((p) => (p.id === 8 ? { ...p, is_group: true } : p)),
+      }),
+    );
+  });
+
+  it('moves focus to "Add matches" when the last matches are removed', async () => {
+    await openView(detail({ matches: detail().matches.map((m) => ({ ...m, phase_id: null })) }));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.mocked(api.removeTournamentMatches).mockResolvedValue(2);
+    vi.mocked(api.getTournament).mockResolvedValue(detail({ matches: [], match_count: 0 }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from event' }));
+    expect(await screen.findByRole('heading', { name: 'No matches yet' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add matches' })).toHaveFocus());
+    confirm.mockRestore();
+  });
+
+  it('keeps focus in the phases card after a common set is applied', async () => {
+    await openView(detail());
+    openTab(/Phases/);
+    vi.mocked(api.updateTournament).mockResolvedValue(tournament({ phases: cup().phases }));
+    vi.mocked(api.getTournament).mockResolvedValue(cup());
+    const group = screen.getByRole('group', { name: 'Or start from a common set' });
+    const preset = within(group).getAllByRole('button')[0]!;
+    preset.focus();
+    fireEvent.click(preset);
+    await waitFor(() => expect(screen.queryByRole('group')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('tournament-phase-input')).toHaveFocus());
+  });
+
+  it('says once that a phase has no matches', async () => {
+    await openView(cup());
+    expect(screen.getAllByText('No matches yet.')).toHaveLength(1);
+    expect(screen.getByText('0 match(es)')).toBeInTheDocument();
+  });
 });
 
 describe('AddMatchesDialog', () => {
@@ -870,7 +955,10 @@ describe('AddMatchesDialog', () => {
       notInTournament: 1,
     });
     expect(reportsApi.listReportDays).toHaveBeenLastCalledWith({ notInTournament: 1 });
-    expect(screen.getByRole('button', { name: 'Add 0 match(es)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add 0 match(es)' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('narrows by scoreboard and day', async () => {
@@ -920,11 +1008,11 @@ describe('AddMatchesDialog', () => {
     vi.mocked(api.addTournamentMatches).mockResolvedValue(2);
     openPicker();
     await screen.findByText('a home');
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select match' })[0]!);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[0]!);
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await screen.findByText('c home');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select match' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Select match/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 match(es)' }));
     await waitFor(() => expect(api.addTournamentMatches).toHaveBeenCalledWith(1, ['a', 'c'], null));
   });
@@ -940,7 +1028,7 @@ describe('AddMatchesDialog', () => {
     expect(reportsApi.listReports).toHaveBeenLastCalledWith(
       expect.objectContaining({ notInTournament: null }),
     );
-    const boxes = screen.getAllByRole('checkbox', { name: 'Select match' });
+    const boxes = screen.getAllByRole('checkbox', { name: /^Select match/ });
     expect(boxes[0]).toBeDisabled();
     // "Select all" takes only the ones that can still be added.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }));
@@ -964,7 +1052,7 @@ describe('AddMatchesDialog', () => {
     vi.mocked(reportsApi.listReports).mockResolvedValue(page([row('a')]));
     vi.mocked(api.addTournamentMatches).mockRejectedValue(new Error('boom'));
     const { onAdded } = openPicker();
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select match' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /^Select match/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 match(es)' }));
     expect(await screen.findByText('Could not add the matches.')).toBeInTheDocument();
     expect(onAdded).not.toHaveBeenCalled();
@@ -977,5 +1065,72 @@ describe('AddMatchesDialog', () => {
     vi.mocked(reportsApi.listReports).mockResolvedValue(page([row('a')]));
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('a home')).toBeInTheDocument();
+  });
+
+  it('closes only the calendar on Escape, and keeps focus on its button', async () => {
+    const { onClose } = openPicker();
+    await screen.findByText('a home');
+    const trigger = screen.getByRole('button', { name: 'Filter by day' });
+    fireEvent.click(trigger);
+    const thirteenth = await screen.findByRole('button', { name: '13' });
+    thirteenth.focus();
+    fireEvent.keyDown(thirteenth, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: '13' })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+    // With the calendar closed, Escape is the dialog's again.
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns focus to the calendar button once a day is chosen or cleared', async () => {
+    openPicker();
+    await screen.findByText('a home');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    const thirteenth = await screen.findByRole('button', { name: '13' });
+    await waitFor(() => expect(thirteenth).toBeEnabled());
+    thirteenth.focus();
+    fireEvent.click(thirteenth);
+    const trigger = document.querySelector('.acc-cal-trigger');
+    expect(trigger).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'All days' }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it('shows the month of the chosen scoreboard and starts its selection afresh', async () => {
+    vi.mocked(reportsApi.listReportDays).mockImplementation(async (params = {}) => ({
+      days: params.oid ? ['2026-10-03'] : ['2026-12-13'],
+    }));
+    openPicker();
+    await screen.findByText('a home');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    expect(await screen.findByText(/December 2026/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[0]!);
+    expect(screen.getByRole('button', { name: 'Add 1 match(es)' })).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('picker-scoreboard'), { target: { value: 'court1' } });
+    // Rows that are no longer listed are not added behind the user's back.
+    expect(await screen.findByRole('button', { name: 'Add 0 match(es)' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(reportsApi.listReportDays).toHaveBeenLastCalledWith({
+        oid: 'court1',
+        notInTournament: 1,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    expect(await screen.findByText(/October 2026/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '3' })).toBeEnabled());
+  });
+
+  it('names each row checkbox after its match', async () => {
+    openPicker();
+    await screen.findByText('a home');
+    expect(
+      screen.getByRole('checkbox', { name: /^Select match: a home – a away, / }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: /^Select match: b home – b away, / }),
+    ).toBeInTheDocument();
   });
 });

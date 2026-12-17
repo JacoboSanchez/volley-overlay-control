@@ -9,6 +9,7 @@ import type { Tournament } from '../api/tournaments';
 import { useAsyncRunner } from '../hooks/useAsyncAction';
 import { useI18n } from '../i18n';
 import Dialog from './Dialog';
+import RetryError from './RetryError';
 import PhaseSelect, { knownPhaseId } from './tournaments/PhaseSelect';
 
 const NEW = 'new';
@@ -129,12 +130,10 @@ function AddToTournamentForm({ matchIds, oid, onClose, onAdded, onPartial }: For
       <p className="acc-muted">{t('acc.tournaments.dialogHint')}</p>
       {adding.error && <div className="acc-error">{adding.error}</div>}
       {loadFailed ? (
-        <div className="acc-error">
-          {t('acc.tournaments.errorLoad')}{' '}
-          <button type="button" className="acc-btn ghost" onClick={() => setAttempt((n) => n + 1)}>
-            {t('acc.tournaments.retry')}
-          </button>
-        </div>
+        <RetryError
+          message={t('acc.tournaments.errorLoad')}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       ) : tournaments === null ? (
         <p className="acc-muted">{t('acc.common.loading')}</p>
       ) : (
@@ -208,7 +207,8 @@ function AddToTournamentForm({ matchIds, oid, onClose, onAdded, onPartial }: For
         <button type="button" className="acc-btn ghost" onClick={onClose}>
           {t('acc.common.cancel')}
         </button>
-        <button type="submit" className="acc-btn" disabled={!canSubmit}>
+        {/* Not ``disabled``: a failed submit must not drop keyboard focus. */}
+        <button type="submit" className="acc-btn" aria-disabled={!canSubmit}>
           {isNew ? t('acc.tournaments.createAndAdd') : t('acc.tournaments.add')}
         </button>
       </div>

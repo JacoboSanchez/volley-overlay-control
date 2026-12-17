@@ -20,12 +20,24 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("tournament_phases") as batch:
-        batch.add_column(sa.Column(
-            "auto_add_target", sa.Boolean(), server_default=sa.false(), nullable=False,
-        ))
+    # A plain ``ALTER TABLE ... ADD COLUMN``, not a batch operation: on SQLite
+    # a batch add with an SQL-expression default rebuilds the table, and
+    # dropping the old ``tournament_phases`` would fire ``ON DELETE SET NULL``
+    # on every ``tournament_matches.phase_id`` that references it.
+    op.add_column("tournament_phases", sa.Column(
+        "auto_add_target", sa.Boolean(), server_default=sa.false(), nullable=False,
+    ))
 
 
 def downgrade() -> None:
+    connection = op.get_bind()
+    sqlite = connection.dialect.name == "sqlite"
+    if sqlite:
+        # Dropping a column rebuilds the table on SQLite. Disable FK actions
+        # for that structural copy (as 0007 does) so matches keep their phase;
+        # the copied phase ids keep every reference valid.
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
     with op.batch_alter_table("tournament_phases") as batch:
         batch.drop_column("auto_add_target")
+    if sqlite:
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")

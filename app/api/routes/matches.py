@@ -20,7 +20,7 @@ from app.auth.dependencies import require_user
 from app.db.engine import get_db
 from app.db.models.user import User
 from app.match_report.signing import make_signed_query
-from app.overlay_key import is_valid_skey, make_skey, split_skey
+from app.overlay_key import make_skey
 
 router = APIRouter()
 
@@ -36,15 +36,6 @@ class BulkDeleteMatchesRequest(BaseModel):
 class BulkDeleteMatchesResponse(BaseModel):
     requested: int
     deleted: int
-
-
-def _present(summary: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy with the storage-key ``oid`` mapped to the raw oid."""
-    out = dict(summary)
-    skey = out.get("oid")
-    if isinstance(skey, str) and is_valid_skey(skey):
-        out["oid"] = split_skey(skey)[1]
-    return out
 
 
 def _owns(skey: object, user: User) -> bool:
@@ -70,12 +61,8 @@ NotInTournament = Annotated[int | None, Query(
 
 def _require_own_tournament(db: Session, user: User, tournament_id: int | None) -> None:
     """404 unless *tournament_id* (when given) is one of the caller's own."""
-    if tournament_id is None:
-        return
-    try:
+    if tournament_id is not None:
         tournaments_service.get_tournament(db, user.id, tournament_id)
-    except tournaments_service.TournamentNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Event not found.") from exc
 
 
 @router.get("/matches", summary="List the caller's archived matches")
@@ -138,7 +125,7 @@ def list_matches(
     return {
         "count": total,
         "matches": [
-            {**_present(s), "tournaments": memberships.get(s["match_id"], [])}
+            {**match_archive.present_summary(s), "tournaments": memberships.get(s["match_id"], [])}
             for s in summaries
         ],
         "limit": limit,
@@ -202,7 +189,7 @@ def get_match(
     payload = match_archive.load_match(match_id)
     if payload is None or not _owns(payload.get("oid"), user):
         raise HTTPException(status_code=404, detail="Match not found.")
-    return _present(payload)
+    return match_archive.present_summary(payload)
 
 
 @router.delete("/matches/{match_id}", status_code=204, summary="Delete one of the caller's matches")

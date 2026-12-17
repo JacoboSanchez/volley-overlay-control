@@ -1,6 +1,7 @@
 import type { MatchSummary } from '../../api/reports';
 import type { Selection } from '../../hooks/useSelection';
 import { useI18n } from '../../i18n';
+import { matchLabel } from '../../utils/matchLabel';
 import MatchTeams, { MatchDuration, MatchEnded } from '../MatchTeams';
 import SelectAllCheckbox from '../SelectAllCheckbox';
 
@@ -36,13 +37,18 @@ export default function MatchTable({
       <thead>
         <tr>
           <th scope="col">
-            <SelectAllCheckbox
-              label={selectAllLabel(all)}
-              checked={all}
-              indeterminate={sel.someSelected(selectable)}
-              disabled={selectable.length === 0}
-              onChange={() => sel.toggleAll(selectable)}
-            />
+            {/* On a phone the header row is this cell alone, with its name
+                spelled out next to the box (CSS). */}
+            <label className="acc-trn-selectall">
+              <SelectAllCheckbox
+                label={selectAllLabel(all)}
+                checked={all}
+                indeterminate={sel.someSelected(selectable)}
+                disabled={selectable.length === 0}
+                onChange={() => sel.toggleAll(selectable)}
+              />
+              <span aria-hidden="true">{selectAllLabel(all)}</span>
+            </label>
           </th>
           <th scope="col">{t('acc.reports.colEnded')}</th>
           <th scope="col">{t('acc.reports.scoreboard')}</th>
@@ -59,7 +65,7 @@ export default function MatchTable({
               <td>
                 <input
                   type="checkbox"
-                  aria-label={t('acc.reports.selectMatch')}
+                  aria-label={t('acc.reports.selectMatch', { match: matchLabel(m, t) })}
                   checked={!locked && sel.has(m.match_id)}
                   disabled={locked}
                   onChange={() => sel.toggle(m.match_id)}

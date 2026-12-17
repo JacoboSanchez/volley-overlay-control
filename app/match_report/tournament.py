@@ -13,15 +13,19 @@ first, each as a card with its per-set scores. A phase flagged as a group
 stage gets a standings table computed from its matches; the phase flagged as
 deciding the winner feeds the card at the top — the *champion* (winner of
 its latest match) or, when that phase is a group stage, the standings
-*leader*. Chips filter by phase and by day; a select filters by team.
+*leader*. Chips filter by phase, a calendar popover by day and a select by
+team.
+
+Times follow the match report's convention: each is printed with its zone
+(the server's, which is also the zone the day filter groups by) and rewritten
+into the reader's local time by a small script.
 """
 
 from __future__ import annotations
 
-import calendar
 import html
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode
 
@@ -32,26 +36,34 @@ from app import tournaments_service
 from app.db.engine import session_scope
 from app.match_report.history import (
     _MONTHS,
-    _WEEKDAYS,
     _day_key,
     _fmt_duration,
+    _month_grid,
     _valid_day,
+    _week_row,
 )
 from app.match_report.history import _t as _history_t
-from app.match_report.i18n import resolve_locale
-from app.match_report.render import _initials, _logo_url, _team_color, _team_name
+from app.match_report.i18n import pick_locale
+from app.match_report.render import (
+    LOCAL_TIME_JS,
+    _initials,
+    _logo_url,
+    _team_color,
+    _team_name,
+)
 from app.match_report.stats import _safe_int
 
 tournament_router = APIRouter()
 
 # The share token must never leak through a ``Referer`` header when a reader
 # follows an outbound link, and the page must stay out of search indexes.
-_HEADERS = {"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+SHARE_HEADERS = {"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
 
 _MAX_SETS = 9
+_MAX_TEAM_FILTER = 200
 
-# Strings specific to this page (the shared ones — "Tournament", "All
-# phases", "{n} min", ... — come from the history page's table).
+# Strings specific to this page (the shared ones — "All phases", "All days",
+# "{n} min", ... — come from the history page's table).
 _STRINGS: dict[str, dict[str, str]] = {
     "en": {
         "champion": "Champion", "leader": "Leader", "allTeams": "All teams",
@@ -60,6 +72,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "played": "Played", "playedAbbr": "P", "won": "Won", "wonAbbr": "W",
         "lost": "Lost", "lostAbbr": "L", "sets": "Sets", "points": "Points",
         "ratio": "Ratio", "record": "{w} won · {l} lost", "filters": "Filters",
+        "noFilterMatches": "No matches for these filters.", "clearFilters": "Clear filters",
     },
     "es": {
         "champion": "Campeón", "leader": "Líder", "allTeams": "Todos los equipos",
@@ -68,6 +81,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "played": "Jugados", "playedAbbr": "PJ", "won": "Ganados", "wonAbbr": "G",
         "lost": "Perdidos", "lostAbbr": "P", "sets": "Sets", "points": "Puntos",
         "ratio": "Ratio", "record": "{w} ganados · {l} perdidos", "filters": "Filtros",
+        "noFilterMatches": "Ningún partido coincide con estos filtros.",
+        "clearFilters": "Quitar filtros",
     },
     "pt": {
         "champion": "Campeão", "leader": "Líder", "allTeams": "Todas as equipas",
@@ -76,6 +91,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "played": "Jogados", "playedAbbr": "J", "won": "Vitórias", "wonAbbr": "V",
         "lost": "Derrotas", "lostAbbr": "D", "sets": "Sets", "points": "Pontos",
         "ratio": "Rácio", "record": "{w} vitórias · {l} derrotas", "filters": "Filtros",
+        "noFilterMatches": "Nenhum jogo corresponde a estes filtros.",
+        "clearFilters": "Limpar filtros",
     },
     "it": {
         "champion": "Campione", "leader": "Capolista", "allTeams": "Tutte le squadre",
@@ -84,6 +101,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "played": "Giocate", "playedAbbr": "G", "won": "Vinte", "wonAbbr": "V",
         "lost": "Perse", "lostAbbr": "P", "sets": "Set", "points": "Punti",
         "ratio": "Quoziente", "record": "{w} vinte · {l} perse", "filters": "Filtri",
+        "noFilterMatches": "Nessuna partita corrisponde a questi filtri.",
+        "clearFilters": "Rimuovi filtri",
     },
     "fr": {
         "champion": "Champion", "leader": "Leader", "allTeams": "Toutes les équipes",
@@ -92,6 +111,8 @@ _STRINGS: dict[str, dict[str, str]] = {
         "played": "Joués", "playedAbbr": "J", "won": "Gagnés", "wonAbbr": "G",
         "lost": "Perdus", "lostAbbr": "P", "sets": "Sets", "points": "Points",
         "ratio": "Ratio", "record": "{w} gagnés · {l} perdus", "filters": "Filtres",
+        "noFilterMatches": "Aucun match ne correspond à ces filtres.",
+        "clearFilters": "Effacer les filtres",
     },
     "de": {
         "champion": "Sieger", "leader": "Tabellenführer", "allTeams": "Alle Teams",
@@ -100,6 +121,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "played": "Gespielt", "playedAbbr": "Sp", "won": "Siege", "wonAbbr": "S",
         "lost": "Niederlagen", "lostAbbr": "N", "sets": "Sätze", "points": "Punkte",
         "ratio": "Quotient", "record": "{w} Siege · {l} Niederlagen", "filters": "Filter",
+        "noFilterMatches": "Keine Spiele für diese Filter.", "clearFilters": "Filter zurücksetzen",
     },
 }
 
@@ -297,25 +319,25 @@ def report_context(match_id: str, token: str | None, locale: str) -> ReportConte
     """Tournament context for *match_id*'s report, iff *token* covers it.
 
     ``None`` for a missing token or one whose tournament does not hold the
-    match, so a stray ``?t=`` never renders tournament links.
+    match, so a stray ``?t=`` never renders tournament links. A non-``None``
+    result is also the proof that the token grants read access.
     """
     if not token:
         return None
     with session_scope() as db:
-        tournament = tournaments_service.share_token_grants(db, token, match_id)
-        if tournament is None:
+        found = tournaments_service.share_token_member(db, token, match_id)
+        if found is None:
             return None
+        tournament, phase_id = found
         phases = {p.id: p.name for p in tournaments_service.list_phases(db, tournament.id)}
-        matches = [
-            _match_from_report(report, phase_id)
-            for report, phase_id in tournaments_service.list_member_reports(db, tournament.id)
+        # Same-phase matches first, each group newest first.
+        rest = [
+            _match_from_report(report, pid)
+            for report, pid in tournaments_service.list_sibling_reports(
+                db, tournament.id, match_id, phase_id, _MAX_OTHER_MATCHES,
+            )
         ]
         share_token, name = tournament.share_token, tournament.name
-    current = next((m for m in matches if m.match_id == match_id), None)
-    phase_id = current.phase_id if current is not None else None
-    rest = [m for m in matches if m.match_id != match_id]
-    # Stable sort: same-phase matches first, each group still newest first.
-    rest.sort(key=lambda m: m.phase_id != phase_id)
     others = tuple(
         (
             m.match_id,
@@ -323,7 +345,7 @@ def report_context(match_id: str, token: str | None, locale: str) -> ReportConte
             f"{_team_label(locale, m.names[1], 2)}",
             phases.get(m.phase_id) if m.phase_id else None,
         )
-        for m in rest[:_MAX_OTHER_MATCHES]
+        for m in rest
     )
     return ReportContext(share_token, name, phases.get(phase_id) if phase_id else None, others)
 
@@ -364,10 +386,19 @@ def _team_label(locale: str, name: str | None, team: int) -> str:
     return name or f"{_history_t(locale, 'team')} {team}"
 
 
-def _when(m: _Match) -> str:
-    if m.ended_at is None:
+def _when_html(ended_at: float | None) -> str:
+    """When a match ended, as HTML.
+
+    Server-local time **with its zone name** — the same zone the day filter
+    groups by — in a ``data-utc-ts`` span, which the page script rewrites into
+    the reader's local time exactly as the match report does. On a UTC server
+    the text is the report's own ``YYYY-MM-DD HH:MM UTC``.
+    """
+    if ended_at is None:
         return "—"
-    return datetime.fromtimestamp(m.ended_at).strftime("%Y-%m-%d %H:%M")
+    local = datetime.fromtimestamp(ended_at).astimezone()
+    text = f"{local.strftime('%Y-%m-%d %H:%M')} {local.tzname() or ''}".strip()
+    return f'<span data-utc-ts="{int(ended_at)}">{html.escape(text)}</span>'
 
 
 def _chips(items: list[tuple[str, str, bool]], *, first_name: str = "") -> str:
@@ -408,13 +439,13 @@ def _match_card(token: str, locale: str, m: _Match) -> str:
             f'<span class="tpts">{sets}</span></div>'
         )
 
-    meta = _when(m)
+    meta = _when_html(m.ended_at)
     duration = _fmt_duration(locale, m.duration_s)
     if duration != "—":
-        meta += f" · {duration}"
+        meta += f" · {html.escape(duration)}"
     return (
         f'<a class="card match" href="{html.escape(report_url(token, locale, m.match_id), quote=True)}">'
-        f'<div class="meta"><span>{html.escape(meta)}</span>'
+        f'<div class="meta"><span>{meta}</span>'
         f'<span class="go">{html.escape(_t(locale, "report"))} ›</span></div>'
         f"{line(1)}{line(2)}</a>"
     )
@@ -486,10 +517,10 @@ def _winner_card(token: str, locale: str, phases: list[_Phase],
     loser = _team_label(locale, final.names[lo], lo + 1)
     color = final.colors[w]
     scores = " · ".join(f"{s[w]}–{s[lo]}" for s in final.set_scores)
-    meta = f"{decider.name} · {_when(final)}"
+    meta = f"{html.escape(decider.name)} · {_when_html(final.ended_at)}"
     duration = _fmt_duration(locale, final.duration_s)
     if duration != "—":
-        meta += f" · {duration}"
+        meta += f" · {html.escape(duration)}"
     return (
         f'<a class="card hero" style="border-color:{color}" '
         f'href="{html.escape(report_url(token, locale, final.match_id), quote=True)}">'
@@ -497,7 +528,7 @@ def _winner_card(token: str, locale: str, phases: list[_Phase],
         '<div><div class="hero-tag">'
         f'{html.escape(_t(locale, "champion"))}</div>'
         f'<div class="hero-name">{html.escape(winner)}</div></div></div>'
-        f'<div class="hero-info"><div class="dim">{html.escape(meta)}</div>'
+        f'<div class="hero-info"><div class="dim">{meta}</div>'
         f"<div><strong>{html.escape(winner)} {final.sets[w]}</strong>"
         f'<span class="dim"> – {final.sets[lo]} {html.escape(loser)}</span></div>'
         f'<div class="dim">{html.escape(scores)}</div></div>'
@@ -561,16 +592,18 @@ section { display:flex; flex-direction:column; gap:12px; }
 .cal-month:not(:first-child) { margin-top:10px; }
 .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
 .cal-week span { text-align:center; color:var(--muted); font-size:11px; }
-.cal-grid:not(.cal-week) > * { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px;
+.cal-cell { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px;
   font-size:14px; color:var(--muted); opacity:.55; }
-.cal-grid .blank { visibility:hidden; }
-.cal-grid a { opacity:1 !important; color:var(--fg) !important; font-weight:700; text-decoration:none; border:1px solid var(--link); background:var(--surface2); }
-.cal-grid a:hover { background:var(--line); }
-.cal-grid a.sel { background:var(--fg); border-color:var(--fg); color:var(--bg) !important; }
+.cal-cell.blank { visibility:hidden; }
+.cal-cell.has { opacity:1; color:var(--fg); font-weight:700; text-decoration:none; border:1px solid var(--link); background:var(--surface2); }
+.cal-cell.has:hover { background:var(--line); }
+.cal-cell.sel, .cal-cell.sel:hover { background:var(--fg); border-color:var(--fg); color:var(--bg); }
 .cal-all { align-self:flex-start; margin-top:8px; font-size:14px; }
 .teamf { display:inline-flex; align-items:center; gap:8px; font-size:14px; color:var(--muted); }
 .teamf select, .teamf button { min-height:44px; padding:0 12px; border:1px solid var(--line); border-radius:10px;
   background:var(--surface); color:var(--fg); font:inherit; }
+.teamf button { cursor:pointer; font-weight:600; }
+.teamf button:hover { background:var(--surface2); }
 .match { display:flex; flex-direction:column; gap:8px; padding:14px 16px; color:var(--fg); text-decoration:none; }
 .match:hover, a.hero:hover { background:var(--surface2); color:var(--fg); }
 .meta { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:var(--muted); }
@@ -591,7 +624,7 @@ section { display:flex; flex-direction:column; gap:12px; }
 .standings .pos { text-align:center; color:var(--muted); width:6%; }
 .standings tbody th { font-weight:600; }
 .trow { display:flex; align-items:center; gap:10px; }
-.empty { color:var(--muted); }
+.empty { margin:0; color:var(--muted); }
 """
 
 
@@ -623,44 +656,26 @@ def _header(locale: str, name: str, matches: list[_Match], days: list[str],
     )
 
 
-def _day_picker(token: str, locale: str, days: list[str], *, active_phase: int | None,
-                active_day: str, active_team: str) -> str:
+def _day_picker(token: str, locale: str, days: list[str], have: set[str], *,
+                active_phase: int | None, active_day: str, active_team: str) -> str:
     """The day filter: a button that opens a calendar of the months the
-    tournament was played in. Only days with matches are links; the rest are
-    dimmed. A ``<details>`` element, so it works without JavaScript."""
+    tournament was played in (*days*). Only the days in *have* — those with a
+    match under the other active filters — are links; the rest are dimmed. A
+    ``<details>`` element, so it works without JavaScript."""
     esc = html.escape
-    have = set(days)
     months = _MONTHS.get(locale, _MONTHS["en"])
-    weekdays = _WEEKDAYS.get(locale, _WEEKDAYS["en"])
 
     def href(day: str) -> str:
-        return esc(
-            _url(token, locale=locale, day=day, phase=active_phase, team=active_team),
-            quote=True,
-        )
+        return _url(token, locale=locale, day=day, phase=active_phase, team=active_team)
 
-    week = "".join(f"<span>{esc(w)}</span>" for w in weekdays)
-    blocks = []
-    for year, month in sorted({(int(d[:4]), int(d[5:7])) for d in days}):
-        cells = ['<span class="blank"></span>'] * date(year, month, 1).weekday()
-        for n in range(1, calendar.monthrange(year, month)[1] + 1):
-            key = f"{year:04d}-{month:02d}-{n:02d}"
-            if key not in have:
-                cells.append(f"<span>{n}</span>")
-            elif key == active_day:
-                # The selected day clears the filter, like a toggle.
-                cells.append(
-                    f'<a class="sel" aria-current="true" aria-label="{key}" href="{href("")}">{n}</a>'
-                )
-            else:
-                cells.append(f'<a aria-label="{key}" href="{href(key)}">{n}</a>')
-        blocks.append(
-            f'<div class="cal-month">{esc(months[month - 1])} {year}</div>'
-            f'<div class="cal-grid cal-week" aria-hidden="true">{week}</div>'
-            f'<div class="cal-grid">{"".join(cells)}</div>'
-        )
+    week = _week_row(locale)
+    blocks = [
+        f'<div class="cal-month">{esc(months[month - 1])} {year}</div>{week}'
+        + _month_grid(year, month, have, active_day, href)
+        for year, month in sorted({(int(d[:4]), int(d[5:7])) for d in days})
+    ]
     reset = (
-        f'<a class="cal-all" href="{href("")}">{esc(_t(locale, "allDays"))}</a>'
+        f'<a class="cal-all" href="{esc(href(""), quote=True)}">{esc(_t(locale, "allDays"))}</a>'
         if active_day else ""
     )
     label = active_day or _t(locale, "allDays")
@@ -672,7 +687,7 @@ def _day_picker(token: str, locale: str, days: list[str], *, active_phase: int |
 
 
 def _filters(token: str, locale: str, phases: list[_Phase], days: list[str],
-             team_names: dict[str, str], *, active_phase: int | None,
+             filter_days: set[str], team_names: dict[str, str], *, active_phase: int | None,
              active_day: str, active_team: str) -> str:
     esc = html.escape
     rows = []
@@ -689,13 +704,14 @@ def _filters(token: str, locale: str, phases: list[_Phase], days: list[str],
         ], first_name=_t(locale, "allPhases")))
     if len(days) >= 2:
         rows.append(_day_picker(
-            token, locale, days,
+            token, locale, days, filter_days,
             active_phase=active_phase, active_day=active_day, active_team=active_team,
         ))
     team_filter = ""
     if len(team_names) >= 2:
-        # A plain GET form: the select submits on change, and a button covers
-        # readers without JavaScript. The other active filters ride along.
+        # A plain GET form with its own submit button — a select that reloaded
+        # the page on change would navigate away under a keyboard user
+        # arrowing through it. The other active filters ride along.
         hidden = "".join(
             f'<input type="hidden" name="{k}" value="{esc(v, quote=True)}">'
             for k, v in (
@@ -711,15 +727,16 @@ def _filters(token: str, locale: str, phases: list[_Phase], days: list[str],
         team_filter = (
             f'<form class="teamf" method="get" action="/event/{esc(token, quote=True)}">'
             f'{hidden}<label for="team">{esc(_history_t(locale, "team"))}</label>'
-            f'<select id="team" name="team" onchange="this.form.submit()">{options}</select>'
-            f'<noscript><button type="submit">{esc(_t(locale, "filter"))}</button></noscript>'
+            f'<select id="team" name="team">{options}</select>'
+            f'<button type="submit">{esc(_t(locale, "filter"))}</button>'
             "</form>"
         )
     if not rows and not team_filter:
         return ""
     return (
         f'<nav class="filters" aria-label="{esc(_t(locale, "filters"), quote=True)}">'
-        f'<div class="rows">{"".join(rows)}</div>{team_filter}</nav>'
+        + (f'<div class="rows">{"".join(rows)}</div>' if rows else "")
+        + f"{team_filter}</nav>"
     )
 
 
@@ -754,7 +771,7 @@ def _grid(token: str, locale: str, items: list[_Match]) -> str:
 
 
 def _sections(token: str, locale: str, phases: list[_Phase], matches: list[_Match],
-              visible: list[_Match], active_phase: int | None) -> str:
+              visible: list[_Match], active_phase: int | None, *, filtered: bool) -> str:
     if not phases:
         out = [f"<section>{_grid(token, locale, visible)}</section>"] if visible else []
     else:
@@ -771,15 +788,30 @@ def _sections(token: str, locale: str, phases: list[_Phase], matches: list[_Matc
             selected=False,
         ))
     rendered = "".join(out)
-    return rendered or f'<p class="empty">{html.escape(_t(locale, "empty"))}</p>'
+    if rendered:
+        return rendered
+    if matches and filtered:
+        # The filters left nothing: say so and offer the way back, rather
+        # than claiming the event has no matches.
+        return (
+            f'<p class="empty">{html.escape(_t(locale, "noFilterMatches"))} '
+            f'<a href="{html.escape(_url(token, locale=locale), quote=True)}">'
+            f'{html.escape(_t(locale, "clearFilters"))}</a></p>'
+        )
+    return f'<p class="empty">{html.escape(_t(locale, "empty"))}</p>'
 
 
-# Closes the day calendar on a click outside it or on Escape. Without
-# JavaScript the button still opens and closes it.
+# Rewrites the times into the reader's local zone (as the report does), and
+# closes the day calendar on a click outside it or on Escape — handing focus
+# back to its button when it was inside. Without JavaScript the zone-labelled
+# times stand and the button still opens and closes the calendar.
 _SCRIPT = (
-    "<script>(function(){var d=document.querySelector('details.dayf');if(!d)return;"
-    "document.addEventListener('click',function(e){if(!d.contains(e.target))d.open=false;});"
-    "document.addEventListener('keydown',function(e){if(e.key==='Escape')d.open=false;});"
+    "<script>(function(){" + LOCAL_TIME_JS
+    + "var d=document.querySelector('details.dayf');if(!d)return;"
+    "document.addEventListener('click',function(e){if(d.open&&!d.contains(e.target))d.open=false;});"
+    "document.addEventListener('keydown',function(e){if(e.key!=='Escape'||!d.open)return;"
+    "var f=d.contains(document.activeElement);d.open=false;"
+    "if(f)d.querySelector('summary').focus();});"
     "})();</script>"
 )
 
@@ -792,12 +824,20 @@ def _render(token: str, locale: str, name: str, phases: list[_Phase],
     team_names = _team_names(matches)
     if active_team not in team_names:
         active_team = ""
-    visible = [
+    # A day the event has no match on (an old link, a match removed since) is
+    # no filter at all — and neither is the only day there is, which has no
+    # calendar to clear it from.
+    if active_day not in days or len(days) < 2:
+        active_day = ""
+    in_scope = [
         m for m in matches
         if (active_phase is None or m.phase_id == active_phase)
-        and (not active_day or _day_key(m.ended_at) == active_day)
         and (not active_team or active_team in (m.team_key(1), m.team_key(2)))
     ]
+    # The calendar offers the days that have a match under the other filters.
+    filter_days = {d for m in in_scope if (d := _day_key(m.ended_at))}
+    visible = [m for m in in_scope if not active_day or _day_key(m.ended_at) == active_day]
+    filtered = active_phase is not None or bool(active_day) or bool(active_team)
     return (
         f'<!DOCTYPE html>\n<html lang="{esc(locale)}"><head>\n'
         '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -806,10 +846,10 @@ def _render(token: str, locale: str, name: str, phases: list[_Phase],
         f"<body><main>{_header(locale, name, matches, days, len(team_names))}"
         f"{_winner_card(token, locale, phases, matches)}"
         + _filters(
-            token, locale, phases, days, team_names,
+            token, locale, phases, days, filter_days, team_names,
             active_phase=active_phase, active_day=active_day, active_team=active_team,
         )
-        + _sections(token, locale, phases, matches, visible, active_phase)
+        + _sections(token, locale, phases, matches, visible, active_phase, filtered=filtered)
         + "</main>" + _SCRIPT + "</body></html>"
     )
 
@@ -823,11 +863,13 @@ def tournament_page(
     share_token: str,
     day: str = Query(default=""),
     phase: str = Query(default=""),
-    team: str = Query(default="", max_length=200),
+    team: str = Query(default=""),
     lang: str | None = Query(default=None),
     accept_language: str | None = Header(default=None),
 ) -> HTMLResponse:
-    locale = resolve_locale(lang if lang else accept_language)
+    locale = pick_locale(lang, accept_language)
+    # An over-long team is no team anyone could have picked: no filter, not an error.
+    team = team.strip().casefold() if len(team) <= _MAX_TEAM_FILTER else ""
     with session_scope() as db:
         tournament = tournaments_service.get_by_share_token(db, share_token)
         if tournament is None:
@@ -844,6 +886,6 @@ def tournament_page(
             tournament.share_token, locale, tournament.name, phases, matches,
             active_phase=_parse_phase(phase, {p.id for p in phases}),
             active_day=_valid_day(day),
-            active_team=team.strip().casefold(),
+            active_team=team,
         )
-    return HTMLResponse(rendered, headers=_HEADERS)
+    return HTMLResponse(rendered, headers=SHARE_HEADERS)

@@ -18,6 +18,7 @@ from __future__ import annotations
 import calendar as _calmod
 import html
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from datetime import time as datetime_time
 
@@ -26,7 +27,7 @@ from fastapi.responses import HTMLResponse
 
 from app.api import match_archive
 from app.env_vars_manager import EnvVarsManager
-from app.match_report.i18n import resolve_locale
+from app.match_report.i18n import pick_locale
 from app.overlay_key import make_skey
 
 match_history_router = APIRouter()
@@ -45,8 +46,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Table tennis",
         "day": "Day", "filter": "Filter", "allDays": "All days",
         "prevMonth": "Previous month", "nextMonth": "Next month", "team": "Team",
-        "phase": "Phase", "allPhases": "All phases", "all": "All",
-        "matchCount": "Matches: {n}",
+        "allPhases": "All phases", "all": "All",
     },
     "es": {
         "title": "Historial de partidos — {label}", "date": "Fecha", "match": "Partido",
@@ -57,8 +57,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tenis de mesa",
         "day": "Día", "filter": "Filtrar", "allDays": "Todos los días",
         "prevMonth": "Mes anterior", "nextMonth": "Mes siguiente", "team": "Equipo",
-        "phase": "Fase", "allPhases": "Todas las fases", "all": "Todas",
-        "matchCount": "Partidos: {n}",
+        "allPhases": "Todas las fases", "all": "Todas",
     },
     "pt": {
         "title": "Histórico de jogos — {label}", "date": "Data", "match": "Jogo",
@@ -69,8 +68,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tênis de mesa",
         "day": "Dia", "filter": "Filtrar", "allDays": "Todos os dias",
         "prevMonth": "Mês anterior", "nextMonth": "Mês seguinte", "team": "Equipa",
-        "phase": "Fase", "allPhases": "Todas as fases", "all": "Todas",
-        "matchCount": "Jogos: {n}",
+        "allPhases": "Todas as fases", "all": "Todas",
     },
     "it": {
         "title": "Storico partite — {label}", "date": "Data", "match": "Partita",
@@ -81,8 +79,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Ping pong",
         "day": "Giorno", "filter": "Filtra", "allDays": "Tutti i giorni",
         "prevMonth": "Mese precedente", "nextMonth": "Mese successivo", "team": "Squadra",
-        "phase": "Fase", "allPhases": "Tutte le fasi", "all": "Tutte",
-        "matchCount": "Partite: {n}",
+        "allPhases": "Tutte le fasi", "all": "Tutte",
     },
     "fr": {
         "title": "Historique des matchs — {label}", "date": "Date", "match": "Match",
@@ -93,8 +90,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tennis de table",
         "day": "Jour", "filter": "Filtrer", "allDays": "Tous les jours",
         "prevMonth": "Mois précédent", "nextMonth": "Mois suivant", "team": "Équipe",
-        "phase": "Phase", "allPhases": "Toutes les phases", "all": "Toutes",
-        "matchCount": "Matchs : {n}",
+        "allPhases": "Toutes les phases", "all": "Toutes",
     },
     "de": {
         "title": "Spielverlauf — {label}", "date": "Datum", "match": "Spiel",
@@ -105,8 +101,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tischtennis",
         "day": "Tag", "filter": "Filtern", "allDays": "Alle Tage",
         "prevMonth": "Voriger Monat", "nextMonth": "Nächster Monat", "team": "Team",
-        "phase": "Phase", "allPhases": "Alle Phasen", "all": "Alle",
-        "matchCount": "Spiele: {n}",
+        "allPhases": "Alle Phasen", "all": "Alle",
     },
 }
 
@@ -137,8 +132,6 @@ _WEEKDAYS: dict[str, list[str]] = {
     "de": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
 }
 
-# Shared with the tournament page (``app.match_report.tournament``) so both
-# public listings look the same.
 _PAGE_CSS = """\
 :root { color-scheme: dark; }
 body { background:#0f1115; color:#e7e9ee; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px; }
@@ -262,8 +255,8 @@ def _fmt_date(ended_at: object) -> str:
 
 
 def _day_key(ended_at: object) -> str | None:
-    """Server-local ``YYYY-MM-DD`` for *ended_at*, or ``None`` — matches the
-    date the day-filter input submits."""
+    """Server-local ``YYYY-MM-DD`` for *ended_at*, or ``None`` — the key the
+    day calendars link to and ``?day=`` filters by."""
     if not isinstance(ended_at, (int, float)):
         return None
     return datetime.fromtimestamp(ended_at).strftime("%Y-%m-%d")
@@ -343,6 +336,41 @@ def _filter_links(token: str, locale: str, active_mode: str,
     return "<div class='filters'>" + "".join(out) + "</div>"
 
 
+def _week_row(locale: str) -> str:
+    """The Monday-first weekday header of a month grid."""
+    weekdays = _WEEKDAYS.get(locale, _WEEKDAYS["en"])
+    return (
+        '<div class="cal-grid cal-week" aria-hidden="true">'
+        + "".join(f"<span>{html.escape(w)}</span>" for w in weekdays)
+        + "</div>"
+    )
+
+
+def _month_grid(year: int, month: int, have: set[str], selected: str,
+                href_for: Callable[[str], str]) -> str:
+    """One Monday-first month of day cells, shared by the public calendars.
+
+    Days in *have* are links to ``href_for(day)``; the *selected* day links to
+    ``href_for("")`` instead, so choosing it again clears the filter. Every
+    other day is a dimmed number. Each page styles the ``cal-cell`` classes.
+    """
+    cells = ['<span class="cal-cell blank"></span>'] * date(year, month, 1).weekday()
+    for n in range(1, _calmod.monthrange(year, month)[1] + 1):
+        key = f"{year:04d}-{month:02d}-{n:02d}"
+        if key == selected:
+            href = html.escape(href_for(""), quote=True)
+            cells.append(
+                f'<a class="cal-cell has sel" aria-current="true" aria-label="{key}" '
+                f'href="{href}">{n}</a>'
+            )
+        elif key in have:
+            href = html.escape(href_for(key), quote=True)
+            cells.append(f'<a class="cal-cell has" aria-label="{key}" href="{href}">{n}</a>')
+        else:
+            cells.append(f'<span class="cal-cell">{n}</span>')
+    return '<div class="cal-grid">' + "".join(cells) + "</div>"
+
+
 def _calendar(token: str, locale: str, available_days: list[str],
               selected_day: str, cal: str, sort: str, direction: str,
               mode: str) -> str:
@@ -352,7 +380,6 @@ def _calendar(token: str, locale: str, available_days: list[str],
     have = set(available_days)
     year, month = _view_month(cal, selected_day, available_days)
     months = _MONTHS.get(locale, _MONTHS["en"])
-    weekdays = _WEEKDAYS.get(locale, _WEEKDAYS["en"])
     this_cal = f"{year:04d}-{month:02d}"
 
     py, pm = _month_shift(year, month, -1)
@@ -371,29 +398,17 @@ def _calendar(token: str, locale: str, available_days: list[str],
         + _nav(ny, nm, "›", "nextMonth")
         + "</div>"
     )
-    week = ("<div class='cal-grid cal-week'>"
-            + "".join(f"<span>{html.escape(w)}</span>" for w in weekdays)
-            + "</div>")
 
-    offset = date(year, month, 1).weekday()  # 0 = Monday
-    cells = ["<span class='cal-cell blank'></span>"] * offset
-    for d in range(1, _calmod.monthrange(year, month)[1] + 1):
-        key = f"{year:04d}-{month:02d}-{d:02d}"
-        if key in have:
-            sel = key == selected_day
-            href = _url(token, sort=sort, direction=direction, mode=mode,
-                        day=("" if sel else key), locale=locale, cal=this_cal)
-            cls = "cal-cell has" + (" sel" if sel else "")
-            cells.append(f"<a class='{cls}' href='{html.escape(href)}'>{d}</a>")
-        else:
-            cells.append(f"<span class='cal-cell'>{d}</span>")
-    grid = "<div class='cal-grid'>" + "".join(cells) + "</div>"
+    def _day_href(day: str) -> str:
+        return _url(token, sort=sort, direction=direction, mode=mode,
+                    day=day, locale=locale, cal=this_cal)
+
+    week = _week_row(locale)
+    grid = _month_grid(year, month, have, selected_day, _day_href)
 
     reset = ""
     if selected_day:
-        href = _url(token, sort=sort, direction=direction, mode=mode, day="",
-                    locale=locale, cal=this_cal)
-        reset = (f"<a class='btn' href='{html.escape(href)}'>"
+        reset = (f"<a class='btn' href='{html.escape(_day_href(''))}'>"
                  f"{html.escape(_t(locale, 'allDays'))}</a>")
 
     return "<div class='cal'>" + head + week + grid + reset + "</div>"
@@ -489,7 +504,7 @@ def match_history(
             headers={"WWW-Authenticate": "Cookie"},
         )
 
-    locale = resolve_locale(lang if lang else accept_language)
+    locale = pick_locale(lang, accept_language)
     sort = "duration" if sort == "duration" else "ended"
     direction = "asc" if dir == "asc" else "desc"
     active_mode = mode if mode in _VALID_MODES else ""

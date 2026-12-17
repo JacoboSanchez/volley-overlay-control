@@ -14279,7 +14279,6 @@
             "required": false,
             "schema": {
               "default": "",
-              "maxLength": 200,
               "title": "Team",
               "type": "string"
             }
@@ -14520,7 +14519,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 64,
                   "type": "string"
                 },
                 {
@@ -14649,7 +14647,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 64,
                   "type": "string"
                 },
                 {

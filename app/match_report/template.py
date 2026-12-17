@@ -471,14 +471,25 @@ REPORT_TEMPLATE = """<!doctype html>
   // Progressive enhancement: rewrite the server-rendered UTC
   // timestamps into the viewer's locale/timezone. The UTC original
   // moves to the tooltip; without JS the UTC text simply stands.
-  document.querySelectorAll('[data-utc-ts]').forEach(function (el) {{
-    const epoch = parseFloat(el.getAttribute('data-utc-ts'));
-    if (!isFinite(epoch)) return;
-    el.title = el.textContent;
-    el.textContent = new Date(epoch * 1000).toLocaleString(undefined, {{
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit',
-    }});
+  {local_time_js}
+
+  // A report opened from an event page carries that event's share token
+  // (``?t=``), and browsers print the page URL in their own header /
+  // footer. Take the token off the address bar for the duration of the
+  // print so one report on paper never hands out the whole event; it
+  // comes back afterwards, so a reload keeps working.
+  let tokenUrl = null;
+  window.addEventListener('beforeprint', function () {{
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('t')) return;
+    tokenUrl = window.location.href;
+    url.searchParams.delete('t');
+    window.history.replaceState(window.history.state, '', url);
+  }});
+  window.addEventListener('afterprint', function () {{
+    if (tokenUrl === null) return;
+    window.history.replaceState(window.history.state, '', tokenUrl);
+    tokenUrl = null;
   }});
 
   const toolbar = document.querySelector('.toolbar');

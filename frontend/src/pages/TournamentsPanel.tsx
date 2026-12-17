@@ -4,6 +4,7 @@ import { listTournaments } from '../api/tournaments';
 import type { Tournament } from '../api/tournaments';
 import CopyField from '../components/CopyField';
 import EmptyState from '../components/EmptyState';
+import RetryError from '../components/RetryError';
 import NewTournamentDialog from '../components/tournaments/NewTournamentDialog';
 import { useI18n } from '../i18n';
 
@@ -44,7 +45,7 @@ export default function TournamentsPanel({
           {t('acc.tournaments.newTournament')}
         </button>
       </div>
-      {error && <div className="acc-error">{error}</div>}
+      {error && <RetryError message={error} onRetry={() => void load()} />}
       {tournaments === null ? (
         <p className="acc-muted">{t('acc.common.loading')}</p>
       ) : tournaments.length === 0 ? (

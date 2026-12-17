@@ -48,9 +48,10 @@ from app.match_report.color_utils import (
     _ensure_distinct_chart_colors,
 )
 from app.match_report.export import csv_filename, render_point_log_csv
-from app.match_report.i18n import SUPPORTED_LOCALES, resolve_locale
+from app.match_report.i18n import pick_locale
 from app.match_report.i18n import t as _t
 from app.match_report.render import (
+    LOCAL_TIME_JS,
     _fmt_seconds,
     _fmt_ts,
     _fmt_ts_html,
@@ -79,22 +80,7 @@ from app.match_report.stats import (
     _trim_pregame,
 )
 from app.match_report.template import REPORT_TEMPLATE as _REPORT_TEMPLATE
-from app.match_report.tournament import report_context, report_url
-
-
-def _is_supported_locale_tag(value: str | None) -> bool:
-    """``True`` when *value*'s primary tag matches a supported locale.
-
-    Used to disambiguate between a ``?lang=en`` that legitimately
-    requested English and a ``?lang=xx`` that fell through to
-    English by accident — the latter should defer to the
-    ``Accept-Language`` header instead of locking the report into
-    the default.
-    """
-    if not isinstance(value, str) or not value.strip():
-        return False
-    primary = value.strip().split("-", 1)[0].split(",", 1)[0].lower()
-    return primary in SUPPORTED_LOCALES
+from app.match_report.tournament import SHARE_HEADERS, report_context, report_url
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +119,7 @@ def match_report(
                                description="Signed-URL expiry (unix seconds)."),
     sig: str | None = Query(default=None,
                                description="Signed-URL HMAC-SHA256 hex digest."),
-    t: str | None = Query(default=None, max_length=64,
+    t: str | None = Query(default=None,
                              description="Tournament share token."),
     lang: str | None = Query(
         default=None,
@@ -149,11 +135,6 @@ def match_report(
     ),
     accept_language: str | None = Header(default=None),
 ) -> HTMLResponse:
-    check_read_access(request, match_id, exp=exp, sig=sig, tournament_token=t)
-    payload = match_archive.load_match(match_id)
-    if payload is None:
-        raise HTTPException(status_code=404, detail="Match not found.")
-
     # Explicit ``?lang=`` wins over the browser's ``Accept-Language``.
     # Without this, a report shared from a Spanish-set control UI to
     # a browser with an English Accept-Language would render in
@@ -161,10 +142,21 @@ def match_report(
     # An unsupported ``?lang=xx`` falls through to ``Accept-Language``
     # rather than locking the report into the default — otherwise
     # the cap would silently override a usable browser preference.
-    if lang and _is_supported_locale_tag(lang):
-        locale = resolve_locale(lang)
-    else:
-        locale = resolve_locale(accept_language)
+    locale = pick_locale(lang, accept_language)
+    # A reader who arrived from a tournament page keeps that context: the
+    # copy-link button / CSV carry the share token (so the copied link
+    # works for the next reader too), the toolbar links back to the
+    # tournament and names the match's phase, and the page ends with a few
+    # more of its matches. ``tournament`` is ``None`` for a token that does
+    # not cover this match, so a stray ``?t=`` never renders a link. It is
+    # resolved once, here, and doubles as the token's access check.
+    tournament = report_context(match_id, t, locale)
+    check_read_access(
+        request, match_id, exp=exp, sig=sig, tournament_granted=tournament is not None,
+    )
+    payload = match_archive.load_match(match_id)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="Match not found.")
     customization = payload.get("customization", {}) or {}
     final = payload.get("final_state", {}) or {}
     config = payload.get("config", {}) or {}
@@ -273,13 +265,6 @@ def match_report(
     # once at the template kwarg) and produce ``&amp;amp;`` for any
     # ``&`` in a team name.
     match_label = f"{team1_name} {team1_sets} – {team2_sets} {team2_name}"
-    # A reader who arrived from a tournament page keeps that context: the
-    # copy-link button / CSV carry the share token (so the copied link
-    # works for the next reader too), the toolbar links back to the
-    # tournament and names the match's phase, and the page ends with a few
-    # more of its matches. ``tournament`` is ``None`` for a token that does
-    # not cover this match, so a stray ``?t=`` never renders a link.
-    tournament = report_context(match_id, t, locale)
     # The footer permalink is what ends up on paper / in a saved PDF, so it
     # stays the bare report URL: printing one report must not hand out the
     # token that opens the whole tournament. Only the interactive copy-link
@@ -437,8 +422,14 @@ def match_report(
         csv_href=html.escape(csv_href, quote=True),
         permalink=html.escape(permalink, quote=True),
         tournament_back=tournament_back,
+        local_time_js=LOCAL_TIME_JS,
     )
-    return HTMLResponse(content=rendered)
+    # With the share token in its URL the page must not leak it through a
+    # ``Referer`` (team logos can be third-party images) nor be indexed —
+    # the same headers the event page itself sends.
+    return HTMLResponse(
+        content=rendered, headers=SHARE_HEADERS if tournament is not None else None,
+    )
 
 
 @match_report_router.get(
@@ -452,7 +443,7 @@ def match_report_csv(
                                description="Signed-URL expiry (unix seconds)."),
     sig: str | None = Query(default=None,
                                description="Signed-URL HMAC-SHA256 hex digest."),
-    t: str | None = Query(default=None, max_length=64,
+    t: str | None = Query(default=None,
                              description="Tournament share token."),
 ) -> Response:
     """Machine-readable point log for the same archived match.

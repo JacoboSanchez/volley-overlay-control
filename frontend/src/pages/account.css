@@ -1706,7 +1706,8 @@
 }
 /* Busy controls stay focusable (see TournamentView.run), so they are dimmed
    through aria-disabled instead of the disabled attribute. */
-.acc-tview [aria-disabled='true'] {
+.acc-tview [aria-disabled='true'],
+.acc-tdialog .acc-btn[aria-disabled='true'] {
   opacity: 0.55;
   cursor: default;
 }
@@ -1878,6 +1879,9 @@
 }
 .acc-trn-matches th:nth-child(1) {
   width: 32px;
+}
+.acc-trn-selectall span {
+  display: none;
 }
 .acc-trn-matches th:nth-child(2) {
   width: 24%;
@@ -2193,6 +2197,35 @@
   }
   .acc-trn-matches td[data-label]::before {
     display: none;
+  }
+  /* The header row is hidden on a phone; keep its "select all" box, with
+     its name spelled out, above the cards. */
+  .acc-trn-matches thead {
+    display: block;
+  }
+  .acc-trn-matches thead tr {
+    border: none;
+    display: block;
+    margin-bottom: 6px;
+    padding: 0 6px;
+  }
+  .acc-trn-matches thead th {
+    display: none;
+  }
+  .acc-trn-matches thead th:first-child {
+    border: none;
+    display: block;
+    padding: 0 6px;
+    width: auto;
+  }
+  .acc-trn-selectall {
+    align-items: center;
+    display: inline-flex;
+    gap: 10px;
+  }
+  .acc-trn-selectall span {
+    display: inline;
+    font-weight: 400;
   }
   .acc-trn-matches td:nth-child(1) {
     grid-area: 1 / 1 / span 2 / auto;

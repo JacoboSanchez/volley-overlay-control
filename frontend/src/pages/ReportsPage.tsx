@@ -9,7 +9,9 @@ import MatchCalendar from '../components/MatchCalendar';
 import MatchTeams, { MatchDuration, MatchEnded } from '../components/MatchTeams';
 import Pager from '../components/Pager';
 import SelectAllCheckbox from '../components/SelectAllCheckbox';
-import TabList from '../components/TabList';
+import { matchLabel } from '../utils/matchLabel';
+import { MATCH_PAGE_SIZE } from '../utils/paging';
+import TabList, { TabPanel } from '../components/TabList';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useSelection } from '../hooks/useSelection';
@@ -23,7 +25,6 @@ type SortDir = 'asc' | 'desc';
 type Tab = 'reports' | 'tournaments';
 const TABS: readonly Tab[] = ['reports', 'tournaments'];
 
-const PAGE_SIZE = 20;
 const MATCH_MODES = ['indoor', 'beach', 'table_tennis'] as const;
 
 export default function ReportsPage() {
@@ -110,8 +111,8 @@ export default function ReportsPage() {
         day,
         sort: sortKey,
         direction: sortDir,
-        limit: PAGE_SIZE,
-        offset: page * PAGE_SIZE,
+        limit: MATCH_PAGE_SIZE,
+        offset: page * MATCH_PAGE_SIZE,
       });
       if (seq !== loadSeq.current) return;
       setMatches(res.matches);
@@ -155,7 +156,7 @@ export default function ReportsPage() {
     void loadDays();
   }, [loadDays]);
 
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(total / MATCH_PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
 
   useEffect(() => {
@@ -303,7 +304,7 @@ export default function ReportsPage() {
         ariaLabel={t('acc.reports.title')}
       />
 
-      <div role="tabpanel" id="reports-tabpanel" aria-labelledby={`reports-tab-${tab}`}>
+      <TabPanel idPrefix="reports-tab" panelId="reports-tabpanel" value={tab}>
         {tab === 'tournaments' ? (
           <TournamentsPanel overlays={overlays} onOpen={setOpenTournament} />
         ) : overlaysLoaded && !error && overlays.length === 0 ? (
@@ -450,7 +451,7 @@ export default function ReportsPage() {
                           <td>
                             <input
                               type="checkbox"
-                              aria-label={t('acc.reports.selectMatch')}
+                              aria-label={t('acc.reports.selectMatch', { match: matchLabel(m, t) })}
                               checked={sel.has(m.match_id)}
                               onChange={() => sel.toggle(m.match_id)}
                             />
@@ -510,7 +511,7 @@ export default function ReportsPage() {
             )}
           </>
         )}
-      </div>
+      </TabPanel>
 
       <AddToTournamentDialog
         open={addOpen}

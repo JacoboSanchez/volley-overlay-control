@@ -4,7 +4,6 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
 
 from app import overlays_service, tournaments_service
 from app.api import match_archive
@@ -182,22 +181,24 @@ class TestOwnerApi:
         uid = client.test_user_id
         m1, m2 = _archive(uid), _archive(uid)
         t = _create(client)
-        real_flush = db_session.flush
-        calls = {"n": 0}
+        real_count = tournaments_service.match_count
 
-        def flaky_flush(*args, **kwargs):
-            # Simulate the other request winning the race for the first row.
-            calls["n"] += 1
-            if calls["n"] == 1:
-                raise IntegrityError("insert", {}, Exception("duplicate"))
-            return real_flush(*args, **kwargs)
+        def racing_count(db, tournament_id):
+            # The other request wins the race for the first match, after this
+            # one has already checked which matches are new.
+            monkeypatch.undo()
+            report_id = db.execute(
+                select(MatchReport.id).where(MatchReport.match_id == m1)
+            ).scalar_one()
+            db.add(TournamentMatch(tournament_id=tournament_id, match_report_id=report_id))
+            db.flush()
+            return real_count(db, tournament_id)
 
-        monkeypatch.setattr(db_session, "flush", flaky_flush)
+        monkeypatch.setattr(tournaments_service, "match_count", racing_count)
         added = tournaments_service.add_matches(db_session, uid, t["id"], [m1, m2])
-        monkeypatch.undo()
         db_session.commit()
         assert added == 1
-        assert client.get(f"/api/v1/tournaments/{t['id']}").json()["match_count"] == 1
+        assert client.get(f"/api/v1/tournaments/{t['id']}").json()["match_count"] == 2
 
     def test_match_limit(self, client, monkeypatch):
         uid = client.test_user_id
@@ -355,9 +356,12 @@ class TestPublicPage:
     def test_day_filter_and_locale(self, client, anon):
         uid = client.test_user_id
         token = _create(client, match_ids=[_archive(uid)])["share_token"]
+        # A day the event has no match on is no filter at all: the page never
+        # dead-ends on an old link.
         res = anon.get(f"/event/{token}?day=1999-01-01&lang=es")
         assert res.status_code == 200
-        assert "Aún no hay partidos archivados." in res.text
+        assert "Wolves" in res.text and "Informe" in res.text
+        assert "day=1999-01-01" not in res.text
         # The page is titled with the tournament's name alone.
         assert "Evento" not in res.text and "<title>Winter Cup</title>" in res.text
         # An impossible date degrades to "no filter" instead of a 500.
@@ -574,7 +578,7 @@ class TestPhases:
             assert res.status_code == 200, junk
             assert "Wolves" in res.text
 
-    def test_day_and_phase_filters_combine(self, client, anon):
+    def test_day_and_phase_filters_combine(self, client, anon, db_session):
         uid = client.test_user_id
         m = _archive(uid)
         t = _create(client, match_ids=[m])
@@ -586,10 +590,23 @@ class TestPhases:
         token = t["share_token"]
         hit = anon.get(f"/event/{token}?phase={final['id']}").text
         assert _card(m) in hit
-        miss = anon.get(f"/event/{token}?phase={final['id']}&day=1999-01-01").text
-        assert _card(m) not in miss and "No archived matches yet." in miss
+        # A second, unfiled match on another day gives the event a calendar.
+        other = _archive(uid, names=("Herons", "Owls"))
+        client.post(f"/api/v1/tournaments/{t['id']}/matches", json={"match_ids": [other]})
+        db_session.execute(
+            update(MatchReport).where(MatchReport.match_id == other)
+            .values(ended_at=datetime(2026, 11, 29, 12).timestamp())
+        )
+        db_session.commit()
+        miss = anon.get(f"/event/{token}?phase={final['id']}&day=2026-11-29").text
+        assert _card(m) not in miss and _card(other) not in miss
+        # The filters left nothing: say so — not that the event is empty —
+        # and offer the way out.
+        assert "No archived matches yet." not in miss
+        assert "No matches for these filters." in miss
+        assert f'<a href="/event/{token}?lang=en">Clear filters</a>' in miss
         # Each filter's links keep the other filter.
-        assert f"phase={final['id']}" in miss and "day=1999-01-01" in miss
+        assert f"phase={final['id']}" in miss and "day=2026-11-29" in miss
 
     def test_day_filter_is_a_calendar_of_the_days_played(self, client, anon, db_session):
         uid = client.test_user_id
@@ -608,14 +625,14 @@ class TestPhases:
         # Only days with matches are links; the others are plain numbers.
         assert 'aria-label="2026-11-29" href="/event/' in page
         assert 'aria-label="2026-12-01"' in page
-        assert 'aria-label="2026-11-30"' not in page and "<span>30</span>" in page
+        assert 'aria-label="2026-11-30"' not in page and '<span class="cal-cell">30</span>' in page
         assert "Todos los días</summary>" in page
 
         picked = anon.get(f"/event/{token}?day=2026-12-01&lang=es").text
         assert _card(second) in picked and _card(first) not in picked
         # The chosen day is shown on the button, and choosing it again clears it.
         assert "2026-12-01</summary>" in picked
-        assert 'class="sel" aria-current="true" aria-label="2026-12-01"' in picked
+        assert 'class="cal-cell has sel" aria-current="true" aria-label="2026-12-01"' in picked
         assert 'class="cal-all"' in picked
 
     def test_a_single_day_needs_no_day_filter(self, client, anon):
@@ -700,12 +717,17 @@ class TestStandingsAndWinner:
 
     def test_standings_ignore_filters_and_stay_with_the_selected_phase(self, client, anon):
         pool = self._pool(client.test_user_id)
-        token, phases = self._setup(client, [{"name": "Pool A", "is_group": True}], {0: pool})
+        # One more match, outside the pool, between two other teams.
+        extra = _played(client.test_user_id, ("Lynx", "Bears"), [(25, 20), (25, 20)])
+        token, phases = self._setup(
+            client, [{"name": "Pool A", "is_group": True}, {"name": "Friendly"}],
+            {0: pool, 1: [extra]},
+        )
         page = anon.get(f"/event/{token}?team=hawks").text
         assert _card(pool[2]) not in page
         assert page[page.index("<tbody>"):].count("<tr>") == 3
         # Filtered down to no match at all, the picked phase keeps its table.
-        empty = anon.get(f"/event/{token}?phase={phases[0]['id']}&day=1999-01-01").text
+        empty = anon.get(f"/event/{token}?phase={phases[0]['id']}&team=lynx").text
         assert "Standings" in empty and "/report?t=" not in empty
 
     def test_ordinary_phases_have_no_standings(self, client, anon):

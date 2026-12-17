@@ -9,21 +9,38 @@ lives in :mod:`app.match_report.tournament`.
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy.orm import Session
 
 from app import tournaments_service
+from app.api import match_archive
 from app.api.overlay_links_service import public_base_url
 from app.auth.dependencies import require_user
 from app.db.engine import get_db
 from app.db.models.tournament import Tournament, TournamentPhase
 from app.db.models.user import User
-from app.overlay_key import is_valid_skey, split_skey
 
 router = APIRouter()
 
 _MAX_ID = tournaments_service.MAX_ID
 TournamentId = Annotated[int, Path(ge=1, le=_MAX_ID)]
+
+
+def _collapse_spaces(value: object) -> object:
+    """Collapse runs of whitespace before the length limits are checked.
+
+    The service stores names collapsed, so the limit applies to what would be
+    stored: a short name padded with spaces is not "too long". An all-blank
+    value is passed through untouched for the service to reject with its own
+    message.
+    """
+    if isinstance(value, str):
+        return " ".join(value.split()) or value
+    return value
+
+
+CollapsedStr = Annotated[str, BeforeValidator(_collapse_spaces)]
+
 
 class PhaseOut(BaseModel):
     id: int
@@ -43,7 +60,9 @@ class PhaseIn(BaseModel):
     id: int | None = Field(
         None, ge=1, le=_MAX_ID, description="Existing phase to keep; omit to create one",
     )
-    name: str = Field(..., min_length=1, max_length=tournaments_service.PHASE_NAME_MAX_LENGTH)
+    name: CollapsedStr = Field(
+        ..., min_length=1, max_length=tournaments_service.PHASE_NAME_MAX_LENGTH,
+    )
     is_group: bool | None = Field(
         None, description="Omit to keep an existing phase's value (false for a new one)",
     )
@@ -81,7 +100,9 @@ class TournamentDetailOut(TournamentOut):
 
 
 class CreateTournamentRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=tournaments_service.NAME_MAX_LENGTH)
+    name: CollapsedStr = Field(
+        ..., min_length=1, max_length=tournaments_service.NAME_MAX_LENGTH,
+    )
     match_ids: list[str] = Field(default_factory=list, max_length=100)
     auto_add_oids: list[str] = Field(default_factory=list, max_length=50)
     phases: list[PhaseIn] = Field(
@@ -92,7 +113,7 @@ class CreateTournamentRequest(BaseModel):
 
 
 class UpdateTournamentRequest(BaseModel):
-    name: str | None = Field(
+    name: CollapsedStr | None = Field(
         None, min_length=1, max_length=tournaments_service.NAME_MAX_LENGTH,
     )
     auto_add_oids: list[str] | None = Field(None, max_length=50)
@@ -155,13 +176,7 @@ def _out(
 
 
 def _specs(phases: list[PhaseIn]) -> list[tournaments_service.PhaseSpec]:
-    return [
-        tournaments_service.PhaseSpec(
-            id=p.id, name=p.name, is_group=p.is_group,
-            decides_winner=p.decides_winner, auto_add_target=p.auto_add_target,
-        )
-        for p in phases
-    ]
+    return [tournaments_service.PhaseSpec(**p.model_dump()) for p in phases]
 
 
 def _one(request: Request, db: Session, row: Tournament) -> dict[str, Any]:
@@ -173,19 +188,10 @@ def _one(request: Request, db: Session, row: Tournament) -> dict[str, Any]:
     )
 
 
-def _present(summary: dict[str, Any]) -> dict[str, Any]:
-    """Map the storage-key ``oid`` back to the human overlay id."""
-    out = dict(summary)
-    skey = out.get("oid")
-    if isinstance(skey, str) and is_valid_skey(skey):
-        out["oid"] = split_skey(skey)[1]
-    return out
-
-
 def _detail(request: Request, db: Session, row: Tournament) -> dict[str, Any]:
     out = _one(request, db, row)
     out["matches"] = [
-        _present(s) for s in tournaments_service.list_match_summaries(db, row.id)
+        match_archive.present_summary(s) for s in tournaments_service.list_match_summaries(db, row.id)
     ]
     return out
 
@@ -264,17 +270,12 @@ def update_tournament(
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
-    row = tournaments_service.get_tournament(db, user.id, tournament_id)
-    if body.name is not None:
-        row = tournaments_service.rename_tournament(db, user.id, tournament_id, body.name)
-    if body.auto_add_oids is not None:
-        row = tournaments_service.set_auto_add_oids(
-            db, user.id, tournament_id, body.auto_add_oids,
-        )
-    if body.phases is not None:
-        row = tournaments_service.set_phases(
-            db, user.id, tournament_id, _specs(body.phases),
-        )
+    row = tournaments_service.update_tournament(
+        db, user.id, tournament_id,
+        name=body.name,
+        auto_add_oids=body.auto_add_oids,
+        phases=_specs(body.phases) if body.phases is not None else None,
+    )
     return _one(request, db, row)
 
 

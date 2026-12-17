@@ -51,6 +51,21 @@ def _fmt_ts(ts: float | None) -> str:
     return dt.strftime("%Y-%m-%d %H:%M UTC")
 
 
+# Progressive enhancement shared by the report and the event page: rewrite
+# every server-rendered ``data-utc-ts`` timestamp into the viewer's
+# locale/timezone. The zone-labelled original moves to the tooltip; without
+# JS it simply stands. Plain statements, to be dropped inside a script's IIFE.
+LOCAL_TIME_JS = (
+    "document.querySelectorAll('[data-utc-ts]').forEach(function(el){"
+    "var epoch=parseFloat(el.getAttribute('data-utc-ts'));"
+    "if(!isFinite(epoch))return;"
+    "el.title=el.textContent;"
+    "el.textContent=new Date(epoch*1000).toLocaleString(undefined,"
+    "{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});"
+    "});"
+)
+
+
 def _fmt_ts_html(ts: float | None) -> str:
     """``_fmt_ts`` wrapped in a span carrying the raw epoch.
 

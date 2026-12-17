@@ -593,6 +593,30 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
 _LANG_TAG_RE = re.compile(r"^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$")
 
 
+def is_supported_locale_tag(value: str | None) -> bool:
+    """``True`` when *value*'s primary tag matches a supported locale.
+
+    Used to disambiguate between a ``?lang=en`` that legitimately
+    requested English and a ``?lang=xx`` that fell through to
+    English by accident — the latter should defer to the
+    ``Accept-Language`` header instead of locking the page into
+    the default.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return False
+    primary = value.strip().split("-", 1)[0].split(",", 1)[0].lower()
+    return primary in SUPPORTED_LOCALES
+
+
+def pick_locale(lang: str | None, accept_language: str | None) -> str:
+    """The locale of a public page: an explicit, supported ``?lang=`` wins
+    over the browser's ``Accept-Language``; an unsupported ``?lang=xx`` falls
+    through to the header rather than locking the page into English."""
+    if lang and is_supported_locale_tag(lang):
+        return resolve_locale(lang)
+    return resolve_locale(accept_language)
+
+
 def resolve_locale(accept_language: str | None) -> str:
     """Pick the best supported locale for an ``Accept-Language`` header.
 

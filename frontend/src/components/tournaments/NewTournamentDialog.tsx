@@ -92,7 +92,8 @@ function NewTournamentForm({ overlays, onClose, onCreated }: FormProps) {
         <button type="button" className="acc-btn ghost" onClick={onClose}>
           {t('acc.common.cancel')}
         </button>
-        <button type="submit" className="acc-btn" disabled={!canSubmit}>
+        {/* Not ``disabled``: a failed submit must not drop keyboard focus. */}
+        <button type="submit" className="acc-btn" aria-disabled={!canSubmit}>
           {t('acc.tournaments.create')}
         </button>
       </div>

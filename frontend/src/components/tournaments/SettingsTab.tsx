@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { OverlayPayload } from '../../api/overlays';
-import {
-  deleteTournament,
-  regenerateTournamentLink,
-  updateTournament,
-} from '../../api/tournaments';
+import { deleteTournament, regenerateTournamentLink } from '../../api/tournaments';
 import { useI18n } from '../../i18n';
 import { overlayLabel } from '../../utils/overlayLabel';
 import { useConfirm } from '../ConfirmProvider';
@@ -20,6 +16,8 @@ export default function SettingsTab({
   busy,
   run,
   reload,
+  update: save,
+  apply,
   overlays,
   onDeleted,
 }: TournamentTabProps & {
@@ -34,10 +32,9 @@ export default function SettingsTab({
   const followed = new Set(detail.auto_add_oids);
   const nameChanged = draftName.trim().length > 0 && draftName.trim() !== detail.name;
 
-  function update(body: Parameters<typeof updateTournament>[1], done?: () => void) {
+  function update(body: Parameters<typeof save>[0], done?: () => void) {
     void run(async () => {
-      await updateTournament(detail.id, body);
-      await reload();
+      await save(body);
       done?.();
     });
   }
@@ -52,7 +49,7 @@ export default function SettingsTab({
     });
     if (!ok) return;
     void run(async () => {
-      await regenerateTournamentLink(detail.id);
+      apply(await regenerateTournamentLink(detail.id));
       await reload();
       toast(t('acc.tournaments.toastRegenerated'));
     });
@@ -164,8 +161,8 @@ export default function SettingsTab({
           <button
             type="submit"
             className="acc-btn ghost"
-            disabled={!nameChanged}
-            aria-disabled={busy}
+            // Not ``disabled``: it would drop focus once the name is saved.
+            aria-disabled={busy || !nameChanged}
           >
             {t('acc.tournaments.saveName')}
           </button>

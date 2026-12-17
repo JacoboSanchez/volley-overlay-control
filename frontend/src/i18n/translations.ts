@@ -738,6 +738,8 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.toastAdded': '{n} match(es) added to {name}',
     'acc.tournaments.errorAdd': 'Could not add the matches.',
     'acc.tournaments.errorLoad': 'Could not load events.',
+    'acc.tournaments.errorStale':
+      'This event could not be refreshed. Try again before changing it.',
     'acc.tournaments.errorSave': 'Could not save the event.',
     'acc.tournaments.intro':
       'Group matches from any of your scoreboards under one name and share them with a single link.',
@@ -894,7 +896,7 @@ export const translations: Record<string, TranslationDict> = {
     'acc.reports.team': 'Team {n}',
     'acc.reports.minutes': '{n} min',
     'acc.reports.openReport': 'Open report',
-    'acc.reports.selectMatch': 'Select match',
+    'acc.reports.selectMatch': 'Select match: {match}',
     'acc.reports.deleteOne': 'Delete report',
     'acc.reports.deleteSelected': 'Delete selected ({n})',
     'acc.reports.selectPage': 'Select all on this page',
@@ -1818,6 +1820,8 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.toastAdded': '{n} partido(s) añadido(s) a {name}',
     'acc.tournaments.errorAdd': 'No se pudieron añadir los partidos.',
     'acc.tournaments.errorLoad': 'No se pudieron cargar los eventos.',
+    'acc.tournaments.errorStale':
+      'No se pudo actualizar este evento. Reinténtalo antes de cambiarlo.',
     'acc.tournaments.errorSave': 'No se pudo guardar el evento.',
     'acc.tournaments.intro':
       'Agrupa partidos de cualquiera de tus marcadores bajo un nombre y compártelos con un único enlace.',
@@ -1975,7 +1979,7 @@ export const translations: Record<string, TranslationDict> = {
     'acc.reports.team': 'Equipo {n}',
     'acc.reports.minutes': '{n} min',
     'acc.reports.openReport': 'Abrir informe',
-    'acc.reports.selectMatch': 'Seleccionar partido',
+    'acc.reports.selectMatch': 'Seleccionar partido: {match}',
     'acc.reports.deleteOne': 'Borrar informe',
     'acc.reports.deleteSelected': 'Borrar seleccionados ({n})',
     'acc.reports.selectPage': 'Seleccionar todo en esta página',
@@ -2898,6 +2902,8 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.toastAdded': '{n} jogo(s) adicionado(s) a {name}',
     'acc.tournaments.errorAdd': 'Não foi possível adicionar os jogos.',
     'acc.tournaments.errorLoad': 'Não foi possível carregar os eventos.',
+    'acc.tournaments.errorStale':
+      'Não foi possível atualizar este evento. Tente novamente antes de o alterar.',
     'acc.tournaments.errorSave': 'Não foi possível guardar o evento.',
     'acc.tournaments.intro':
       'Agrupe jogos de qualquer um dos seus marcadores sob um nome e partilhe-os com um único link.',
@@ -3055,7 +3061,7 @@ export const translations: Record<string, TranslationDict> = {
     'acc.reports.team': 'Equipa {n}',
     'acc.reports.minutes': '{n} min',
     'acc.reports.openReport': 'Abrir relatório',
-    'acc.reports.selectMatch': 'Selecionar jogo',
+    'acc.reports.selectMatch': 'Selecionar jogo: {match}',
     'acc.reports.deleteOne': 'Eliminar relatório',
     'acc.reports.deleteSelected': 'Eliminar selecionados ({n})',
     'acc.reports.selectPage': 'Selecionar tudo nesta página',
@@ -3970,6 +3976,8 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.toastAdded': '{n} partita/e aggiunta/e a {name}',
     'acc.tournaments.errorAdd': 'Impossibile aggiungere le partite.',
     'acc.tournaments.errorLoad': 'Impossibile caricare gli eventi.',
+    'acc.tournaments.errorStale':
+      'Impossibile aggiornare questo evento. Riprova prima di modificarlo.',
     'acc.tournaments.errorSave': 'Impossibile salvare l’evento.',
     'acc.tournaments.intro':
       'Raggruppa le partite di qualsiasi tuo tabellone sotto un nome e condividile con un unico link.',
@@ -4127,7 +4135,7 @@ export const translations: Record<string, TranslationDict> = {
     'acc.reports.team': 'Squadra {n}',
     'acc.reports.minutes': '{n} min',
     'acc.reports.openReport': 'Apri report',
-    'acc.reports.selectMatch': 'Seleziona partita',
+    'acc.reports.selectMatch': 'Seleziona partita: {match}',
     'acc.reports.deleteOne': 'Elimina report',
     'acc.reports.deleteSelected': 'Elimina selezionati ({n})',
     'acc.reports.selectPage': 'Seleziona tutto in questa pagina',
@@ -5049,6 +5057,8 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.toastAdded': '{n} match(s) ajouté(s) à {name}',
     'acc.tournaments.errorAdd': 'Impossible d’ajouter les matchs.',
     'acc.tournaments.errorLoad': 'Impossible de charger les événements.',
+    'acc.tournaments.errorStale':
+      'Impossible d’actualiser cet événement. Réessayez avant de le modifier.',
     'acc.tournaments.errorSave': 'Impossible d’enregistrer l’événement.',
     'acc.tournaments.intro':
       'Regroupez des matchs de n’importe lequel de vos tableaux sous un nom et partagez-les avec un seul lien.',
@@ -5206,7 +5216,7 @@ export const translations: Record<string, TranslationDict> = {
     'acc.reports.team': 'Équipe {n}',
     'acc.reports.minutes': '{n} min',
     'acc.reports.openReport': 'Ouvrir le rapport',
-    'acc.reports.selectMatch': 'Sélectionner le match',
+    'acc.reports.selectMatch': 'Sélectionner le match : {match}',
     'acc.reports.deleteOne': 'Supprimer le rapport',
     'acc.reports.deleteSelected': 'Supprimer la sélection ({n})',
     'acc.reports.selectPage': 'Tout sélectionner sur cette page',
@@ -6128,6 +6138,8 @@ export const translations: Record<string, TranslationDict> = {
     'acc.tournaments.toastAdded': '{n} Spiel(e) zu {name} hinzugefügt',
     'acc.tournaments.errorAdd': 'Die Spiele konnten nicht hinzugefügt werden.',
     'acc.tournaments.errorLoad': 'Events konnten nicht geladen werden.',
+    'acc.tournaments.errorStale':
+      'Dieses Event konnte nicht aktualisiert werden. Erneut versuchen, bevor es geändert wird.',
     'acc.tournaments.errorSave': 'Das Event konnte nicht gespeichert werden.',
     'acc.tournaments.intro':
       'Fassen Sie Spiele beliebiger Anzeigetafeln unter einem Namen zusammen und teilen Sie sie mit einem einzigen Link.',
@@ -6286,7 +6298,7 @@ export const translations: Record<string, TranslationDict> = {
     'acc.reports.team': 'Team {n}',
     'acc.reports.minutes': '{n} Min.',
     'acc.reports.openReport': 'Bericht öffnen',
-    'acc.reports.selectMatch': 'Spiel auswählen',
+    'acc.reports.selectMatch': 'Spiel auswählen: {match}',
     'acc.reports.deleteOne': 'Bericht löschen',
     'acc.reports.deleteSelected': 'Auswahl löschen ({n})',
     'acc.reports.selectPage': 'Alle auf dieser Seite auswählen',

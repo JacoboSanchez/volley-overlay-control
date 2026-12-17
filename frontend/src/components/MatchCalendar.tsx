@@ -38,6 +38,14 @@ export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCa
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  /** Close the popover from inside it: its focused control unmounts, so
+   *  focus goes back to the trigger rather than to the top of the page. */
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
 
   const daysWithMatches = useMemo(() => {
     return new Set(matchDays);
@@ -106,8 +114,20 @@ export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCa
     : t('acc.reports.filterByDay');
 
   return (
-    <div className="acc-cal" ref={wrap}>
+    // Escape closes the popover only — not a dialog the calendar sits in.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      className="acc-cal"
+      ref={wrap}
+      onKeyDown={(e) => {
+        if (!open || e.key !== 'Escape') return;
+        e.stopPropagation();
+        e.nativeEvent.stopImmediatePropagation();
+        close();
+      }}
+    >
       <button
+        ref={trigger}
         type="button"
         className={`acc-btn ghost acc-cal-trigger${selected ? ' is-active' : ''}`}
         aria-expanded={open}
@@ -122,7 +142,11 @@ export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCa
         <button
           type="button"
           className="acc-btn ghost acc-cal-clear"
-          onClick={() => onSelect(null)}
+          onClick={() => {
+            // This button goes with the selection.
+            onSelect(null);
+            trigger.current?.focus();
+          }}
         >
           {t('acc.reports.allDays')}
         </button>
@@ -171,7 +195,7 @@ export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCa
                   aria-pressed={sel}
                   onClick={() => {
                     onSelect(sel ? null : key);
-                    setOpen(false);
+                    close();
                   }}
                 >
                   {d}

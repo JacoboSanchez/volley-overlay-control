@@ -49,6 +49,23 @@ archive by hand.
   in, where only days with matches can be chosen. The page is titled with
   the event's name alone. Group stages get a standings table (played, won,
   lost, sets, points, points ratio), where teams are matched by name.
+  The calendar offers the days that have a match under the phase and team
+  already chosen, a day without matches in the link is ignored, and filters
+  that leave nothing show a **Clear filters** link. Match times are shown in
+  the visitor's own time zone, as on the match report. The team filter is
+  applied with a **Filter** button rather than on selection.
+- **Event links stay private.** A report opened from an event sends
+  `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, like the event
+  page, and printing it no longer prints the share token in the page
+  address.
+- **Event editing, keyboard and screen readers.** Escape in the day calendar
+  closes the calendar, not the dialog around it; focus stays on a sensible
+  control after choosing a day, emptying an event or applying a phase set;
+  each match checkbox is named after its match; and on phones every match
+  table keeps its **Select all**. Changing a filter in **Add matches**
+  clears the selection. If the event could not be re-read after a change,
+  further changes are held back until it loads again, so a save can no
+  longer overwrite phases with an outdated list.
 - **Auto-add.** An event can follow scoreboards so every match that
   finishes on them joins it automatically, filed under the phase chosen in
   **File them under** (none by default; a phase set chosen on the Phases

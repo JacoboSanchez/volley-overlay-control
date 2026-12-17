@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OverlayPayload } from '../api/overlays';
-import { getTournament } from '../api/tournaments';
-import type { TournamentDetail } from '../api/tournaments';
-import TabList from '../components/TabList';
+import { getTournament, updateTournament } from '../api/tournaments';
+import type { Tournament, TournamentDetail } from '../api/tournaments';
+import RetryError from '../components/RetryError';
+import TabList, { TabPanel } from '../components/TabList';
 import { useToast } from '../components/Toast';
 import AddMatchesDialog from '../components/tournaments/AddMatchesDialog';
 import MatchesTab from '../components/tournaments/MatchesTab';
 import PhasesTab from '../components/tournaments/PhasesTab';
 import SettingsTab from '../components/tournaments/SettingsTab';
-import { useToastRunner } from '../hooks/useToastAction';
+import { useToastRunner, type ToastRunner } from '../hooks/useToastAction';
 import { useI18n } from '../i18n';
 import { writeToClipboard } from '../utils/clipboard';
 
@@ -49,12 +50,14 @@ export default function TournamentView({
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
   const [error, setError] = useState('');
   // One guard for every mutation on the three tabs.
-  const { run, pending: busy } = useToastRunner(t('acc.tournaments.errorSave'));
+  const { run: runGuarded, pending: busy } = useToastRunner(t('acc.tournaments.errorSave'));
   const [tab, setTab] = useState<ViewTab>('matches');
   const [picker, setPicker] = useState(false);
   // Only the newest load may write state (a slow earlier response must not
   // undo a fresher one after a mutation).
   const seq = useRef(0);
+  // The last re-read failed: what is on screen may be out of date.
+  const stale = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async () => {
@@ -62,11 +65,45 @@ export default function TournamentView({
     setError('');
     try {
       const res = await getTournament(id);
-      if (mine === seq.current) setDetail(res);
+      if (mine !== seq.current) return;
+      stale.current = false;
+      setDetail(res);
     } catch {
-      if (mine === seq.current) setError(t('acc.tournaments.errorLoad'));
+      if (mine !== seq.current) return;
+      stale.current = true;
+      setError(t('acc.tournaments.errorLoad'));
     }
   }, [id, t]);
+
+  /** Show what a mutation answered straight away, so the view never keeps
+   *  older phases or scoreboards than the server has when the re-read fails. */
+  const apply = useCallback((saved: Tournament) => {
+    seq.current++; // an in-flight read started before the change is outdated
+    setDetail((prev) => (prev ? { ...prev, ...saved } : prev));
+  }, []);
+
+  const update = useCallback(
+    async (body: Parameters<typeof updateTournament>[1]) => {
+      apply(await updateTournament(id, body));
+      await load();
+    },
+    [id, apply, load],
+  );
+
+  /** No change is made from a stale view: phases and scoreboards are saved
+   *  as complete lists, so one built from old data would delete what was
+   *  added since. Re-read instead, and let the user repeat the action. */
+  const run = useCallback<ToastRunner['run']>(
+    (fn) => {
+      if (stale.current) {
+        toast(t('acc.tournaments.errorStale'), 'error');
+        void load();
+        return Promise.resolve(false);
+      }
+      return runGuarded(fn);
+    },
+    [runGuarded, load, toast, t],
+  );
 
   useEffect(() => {
     void load();
@@ -95,14 +132,7 @@ export default function TournamentView({
       )}
     </nav>
   );
-  const retry = (
-    <div className="acc-error">
-      {error}{' '}
-      <button type="button" className="acc-btn ghost" onClick={() => void load()}>
-        {t('acc.tournaments.retry')}
-      </button>
-    </div>
-  );
+  const retry = <RetryError message={error} onRetry={() => void load()} />;
 
   if (!detail) {
     return (
@@ -137,7 +167,7 @@ export default function TournamentView({
     },
     { key: 'settings' as const, label: t('acc.tournaments.tabSettings') },
   ];
-  const tabProps = { detail, busy, run, reload: load };
+  const tabProps = { detail, busy, run, reload: load, update, apply };
 
   const shareUrl = detail.share_url;
   async function copyLink() {
@@ -172,7 +202,7 @@ export default function TournamentView({
         panelId="tournament-tabpanel"
         ariaLabel={detail.name}
       />
-      <div role="tabpanel" id="tournament-tabpanel" aria-labelledby={`tournament-tab-${tab}`}>
+      <TabPanel idPrefix="tournament-tab" panelId="tournament-tabpanel" value={tab}>
         {tab === 'matches' ? (
           <MatchesTab {...tabProps} onAdd={() => setPicker(true)} />
         ) : tab === 'phases' ? (
@@ -180,7 +210,7 @@ export default function TournamentView({
         ) : (
           <SettingsTab {...tabProps} overlays={overlays} onDeleted={() => onExit('tournaments')} />
         )}
-      </div>
+      </TabPanel>
 
       <AddMatchesDialog
         open={picker}

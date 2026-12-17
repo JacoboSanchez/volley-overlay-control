@@ -15,7 +15,8 @@ from typing import Any
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, load_only
 
 from app import overlays_service
@@ -52,13 +53,9 @@ class TournamentError(ServiceError):
 class TournamentNotFoundError(TournamentError, NotFoundServiceError):
     """The tournament does not exist in the caller's scope."""
 
-    status_code = 404
-
 
 class TournamentLimitError(TournamentError, ConflictServiceError):
     """A per-user or per-tournament cap would be exceeded."""
-
-    status_code = 409
 
 
 def _generate_share_token(db: Session) -> str:
@@ -83,12 +80,23 @@ def _clean_name(raw: str) -> str:
     return name
 
 
-def _owned(db: Session, user_id: int, tournament_id: int) -> Tournament:
-    row = db.execute(
-        select(Tournament).where(
-            Tournament.id == tournament_id, Tournament.user_id == user_id,
-        )
-    ).scalar_one_or_none()
+def _owned(
+    db: Session, user_id: int, tournament_id: int, *, lock: bool = False,
+) -> Tournament:
+    """The caller's tournament, or :class:`TournamentNotFoundError`.
+
+    *lock* takes a row lock (``SELECT ... FOR UPDATE``) for writers that
+    replace child rows: two overlapping saves of the same tournament then run
+    one after the other, so the second sees the first one's rows instead of
+    colliding with them on a unique constraint. SQLite ignores the clause —
+    it already serializes writers.
+    """
+    stmt = select(Tournament).where(
+        Tournament.id == tournament_id, Tournament.user_id == user_id,
+    )
+    if lock:
+        stmt = stmt.with_for_update()
+    row = db.execute(stmt).scalar_one_or_none()
     if row is None:
         raise TournamentNotFoundError("Event not found.")
     return row
@@ -134,21 +142,43 @@ def create_tournament(
     db.add(row)
     db.flush()
     if phases:
-        set_phases(db, user_id, row.id, phases)
+        _set_phases(db, row, phases)
     if auto_add_oids:
-        set_auto_add_oids(db, user_id, row.id, auto_add_oids)
+        _set_auto_add_oids(db, row, auto_add_oids)
     if match_ids:
-        add_matches(db, user_id, row.id, match_ids)
+        _add_matches(db, row, match_ids, None)
+    return row
+
+
+def update_tournament(
+    db: Session,
+    user_id: int,
+    tournament_id: int,
+    *,
+    name: str | None = None,
+    auto_add_oids: list[str] | None = None,
+    phases: list[PhaseSpec] | None = None,
+) -> Tournament:
+    """Apply the given parts of an edit; a part left as ``None`` is untouched.
+
+    Any part being rejected raises, and the caller's transaction rolls the
+    whole edit back — a save never lands half-applied.
+    """
+    row = _owned(db, user_id, tournament_id, lock=True)
+    if name is not None:
+        row.name = _clean_name(name)
+        db.flush()
+    if auto_add_oids is not None:
+        _set_auto_add_oids(db, row, auto_add_oids)
+    if phases is not None:
+        _set_phases(db, row, phases)
     return row
 
 
 def rename_tournament(
     db: Session, user_id: int, tournament_id: int, name: str,
 ) -> Tournament:
-    row = _owned(db, user_id, tournament_id)
-    row.name = _clean_name(name)
-    db.flush()
-    return row
+    return update_tournament(db, user_id, tournament_id, name=name)
 
 
 def delete_tournament(db: Session, user_id: int, tournament_id: int) -> None:
@@ -208,7 +238,12 @@ def add_matches(
     the same contract as the bulk delete. *phase_id* files the matches this
     call adds under that phase; ones already in the tournament keep theirs.
     """
-    tournament = _owned(db, user_id, tournament_id)
+    return _add_matches(db, _owned(db, user_id, tournament_id), match_ids, phase_id)
+
+
+def _add_matches(
+    db: Session, tournament: Tournament, match_ids: list[str], phase_id: int | None,
+) -> int:
     if phase_id is not None:
         _phase_of(db, tournament, phase_id)
     wanted = list(dict.fromkeys(m for m in match_ids if isinstance(m, str)))
@@ -216,7 +251,8 @@ def add_matches(
         return 0
     report_ids = db.execute(
         select(MatchReport.id).where(
-            MatchReport.user_id == user_id, MatchReport.match_id.in_(wanted),
+            MatchReport.user_id == tournament.user_id,
+            MatchReport.match_id.in_(wanted),
         )
     ).scalars().all()
     existing = set(db.execute(
@@ -233,21 +269,21 @@ def add_matches(
             f"An event can hold at most {MAX_MATCHES_PER_TOURNAMENT} matches."
         )
     # The existence check above races with a concurrent add of the same match
-    # (a double-submitted dialog). Insert each row in its own savepoint so the
-    # loser of that race skips the duplicate instead of failing the request
-    # on the unique (tournament_id, match_report_id) constraint.
-    added = 0
-    for rid in fresh:
-        try:
-            with db.begin_nested():
-                db.add(TournamentMatch(
-                    tournament_id=tournament.id, match_report_id=rid, phase_id=phase_id,
-                ))
-                db.flush()
-        except IntegrityError:
-            continue
-        added += 1
-    return added
+    # (a double-submitted dialog). One ``INSERT ... ON CONFLICT DO NOTHING``
+    # lets the loser of that race skip exactly the duplicate — the unique
+    # (tournament_id, match_report_id) pair — while any other integrity
+    # failure (a phase deleted meanwhile, say) still fails the request. It is
+    # a single statement, so the add lands whole or not at all.
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    result = db.execute(
+        insert(TournamentMatch)
+        .values([
+            {"tournament_id": tournament.id, "match_report_id": rid, "phase_id": phase_id}
+            for rid in fresh
+        ])
+        .on_conflict_do_nothing(index_elements=["tournament_id", "match_report_id"])
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
 
 
 def remove_matches(
@@ -279,7 +315,7 @@ def _summaries_stmt(tournament_id: int) -> Any:
 
     return (
         select(MatchReport, TournamentMatch.phase_id)
-        .options(load_only(*match_archive._SUMMARY_COLUMNS))
+        .options(load_only(*match_archive.SUMMARY_COLUMNS))
         .join(TournamentMatch, TournamentMatch.match_report_id == MatchReport.id)
         .where(TournamentMatch.tournament_id == tournament_id)
     )
@@ -309,7 +345,7 @@ def list_match_summaries(db: Session, tournament_id: int) -> list[dict[str, Any]
     from app.api import match_archive
 
     return [
-        {**match_archive._summary(report), "phase_id": pid}
+        {**match_archive.summarize(report), "phase_id": pid}
         for report, pid in list_member_reports(db, tournament_id)
     ]
 
@@ -393,6 +429,17 @@ class PhaseSpec:
 _PHASE_FLAGS = ("is_group", "decides_winner", "auto_add_target")
 
 
+def _phase_flags(spec: PhaseSpec, current: TournamentPhase | None) -> dict[str, bool]:
+    """*spec*'s flags, each ``None`` resolved to the phase's current value."""
+    out: dict[str, bool] = {}
+    for attr in _PHASE_FLAGS:
+        value = getattr(spec, attr)
+        if value is None:
+            value = bool(getattr(current, attr)) if current is not None else False
+        out[attr] = value
+    return out
+
+
 def set_phases(
     db: Session,
     user_id: int,
@@ -407,7 +454,10 @@ def set_phases(
     unassigned. At most one phase may decide the winner, and at most one
     may be the phase automatically added matches are filed under.
     """
-    tournament = _owned(db, user_id, tournament_id)
+    return update_tournament(db, user_id, tournament_id, phases=phases)
+
+
+def _set_phases(db: Session, tournament: Tournament, phases: list[PhaseSpec]) -> None:
     if len(phases) > MAX_PHASES_PER_TOURNAMENT:
         raise TournamentLimitError(
             f"An event can have at most {MAX_PHASES_PER_TOURNAMENT} phases."
@@ -430,13 +480,8 @@ def set_phases(
     for kept_id in kept_ids:
         existing[kept_id].name = f"~{secrets.token_hex(16)}"
     db.flush()
-    def _flag(spec_value: bool | None, phase_id: int | None, attr: str) -> bool:
-        if spec_value is not None:
-            return spec_value
-        return bool(getattr(existing[phase_id], attr)) if phase_id is not None else False
-
     flags = [
-        {attr: _flag(getattr(spec, attr), spec.id, attr) for attr in _PHASE_FLAGS}
+        _phase_flags(spec, existing[spec.id] if spec.id is not None else None)
         for spec in phases
     ]
     if sum(f["decides_winner"] for f in flags) > 1:
@@ -456,7 +501,6 @@ def set_phases(
         if phase_id is None:
             db.add(row)
     db.flush()
-    return tournament
 
 
 def set_match_phase(
@@ -519,10 +563,13 @@ def set_auto_add_oids(
     db: Session, user_id: int, tournament_id: int, oids: list[str],
 ) -> Tournament:
     """Replace the overlays whose finished matches join this tournament."""
-    tournament = _owned(db, user_id, tournament_id)
+    return update_tournament(db, user_id, tournament_id, auto_add_oids=oids)
+
+
+def _set_auto_add_oids(db: Session, tournament: Tournament, oids: list[str]) -> None:
     wanted = list(dict.fromkeys(oids))
     for oid in wanted:
-        if overlays_service.get_overlay(db, user_id, oid) is None:
+        if overlays_service.get_overlay(db, tournament.user_id, oid) is None:
             raise TournamentError(f"Unknown scoreboard: {oid!r}.")
     db.execute(
         sa_delete(TournamentAutoAdd)
@@ -532,7 +579,6 @@ def set_auto_add_oids(
         TournamentAutoAdd(tournament_id=tournament.id, oid=oid) for oid in wanted
     )
     db.flush()
-    return tournament
 
 
 def auto_add_report(db: Session, user_id: int, oid: str, report_id: int) -> int:
@@ -594,17 +640,45 @@ def get_by_share_token(db: Session, token: str) -> Tournament | None:
     ).scalar_one_or_none()
 
 
-def share_token_grants(db: Session, token: str, match_id: str) -> Tournament | None:
-    """The tournament *token* names, iff *match_id* is one of its members."""
+def share_token_member(
+    db: Session, token: str, match_id: str,
+) -> tuple[Tournament, int | None] | None:
+    """The tournament *token* names and *match_id*'s phase id in it, iff the
+    match is one of its members."""
     tournament = get_by_share_token(db, token)
     if tournament is None:
         return None
     member = db.execute(
-        select(TournamentMatch.id)
+        select(TournamentMatch.phase_id)
         .join(MatchReport, MatchReport.id == TournamentMatch.match_report_id)
         .where(
             TournamentMatch.tournament_id == tournament.id,
             MatchReport.match_id == match_id,
         )
     ).first()
-    return tournament if member is not None else None
+    return (tournament, member[0]) if member is not None else None
+
+
+def share_token_grants(db: Session, token: str, match_id: str) -> Tournament | None:
+    """The tournament *token* names, iff *match_id* is one of its members."""
+    found = share_token_member(db, token, match_id)
+    return found[0] if found is not None else None
+
+
+def list_sibling_reports(
+    db: Session, tournament_id: int, match_id: str, phase_id: int | None, limit: int,
+) -> list[tuple[MatchReport, int | None]]:
+    """Up to *limit* member matches other than *match_id*: those filed under
+    *phase_id* first (``None`` = unassigned), each group newest first."""
+    # Phase ids start at 1, so 0 stands in for "no phase" on both sides.
+    other_phase = func.coalesce(TournamentMatch.phase_id, 0) != (phase_id or 0)
+    stmt = (
+        _summaries_stmt(tournament_id)
+        .where(MatchReport.match_id != match_id)
+        .order_by(
+            other_phase,
+            func.coalesce(MatchReport.ended_at, 0.0).desc(), MatchReport.id.desc(),
+        )
+        .limit(limit)
+    )
+    return [(report, pid) for report, pid in db.execute(stmt).all()]

@@ -1,29 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { updateTournament } from '../../api/tournaments';
 import type { TournamentPhase, TournamentPhaseInput } from '../../api/tournaments';
 import { useI18n } from '../../i18n';
 import { useConfirm } from '../ConfirmProvider';
-import { matchCountByPhase } from './shared';
 import type { TournamentTabProps } from './shared';
 
 /** The tournament's phases in playing order, which one names the winner, and
  *  an outline of what that produces on the shared page. */
-export default function PhasesTab({ detail, busy, run, reload }: TournamentTabProps) {
+export default function PhasesTab({ detail, busy, run, update }: TournamentTabProps) {
   const { t } = useI18n();
   const confirm = useConfirm();
   const [newPhase, setNewPhase] = useState('');
   const newPhaseInput = useRef<HTMLInputElement>(null);
   const phases = detail.phases;
-  const counts = matchCountByPhase(detail);
+  const counts = new Map<number, number>();
+  for (const m of detail.matches) {
+    if (m.phase_id != null) counts.set(m.phase_id, (counts.get(m.phase_id) ?? 0) + 1);
+  }
   const decider = phases.find((p) => p.decides_winner) ?? null;
 
   /** Save the complete ordered phase list, then re-read (a deleted phase
    *  unfiles its matches server-side). */
   function save(next: TournamentPhaseInput[]): Promise<boolean> {
-    return run(async () => {
-      await updateTournament(detail.id, { phases: next });
-      await reload();
-    });
+    return run(() => update({ phases: next }));
   }
 
   // Common starting points, offered while there are no phases. They are
@@ -43,8 +41,12 @@ export default function PhasesTab({ detail, busy, run, reload }: TournamentTabPr
       .join(' · ');
   /** Automatically added matches start in the first phase, so a group stage
    *  fills its standings without any filing by hand. */
-  const applyPreset = (preset: TournamentPhaseInput[]) =>
-    void save(preset.map((x, i) => ({ ...x, auto_add_target: i === 0 })));
+  async function applyPreset(preset: TournamentPhaseInput[]) {
+    // The buttons go once there are phases; keep focus inside the card.
+    if (await save(preset.map((x, i) => ({ ...x, auto_add_target: i === 0 })))) {
+      newPhaseInput.current?.focus();
+    }
+  }
 
   async function onAdd() {
     const name = newPhase.trim();
@@ -164,8 +166,9 @@ export default function PhasesTab({ detail, busy, run, reload }: TournamentTabPr
           <button
             type="submit"
             className="acc-btn ghost"
-            disabled={!newPhase.trim()}
-            aria-disabled={busy}
+            // Not ``disabled``: the button would drop focus once the add clears
+            // the input. ``onAdd`` ignores an empty name.
+            aria-disabled={busy || !newPhase.trim()}
           >
             {t('acc.tournaments.phaseAdd')}
           </button>
@@ -184,7 +187,7 @@ export default function PhasesTab({ detail, busy, run, reload }: TournamentTabPr
                     type="button"
                     className="acc-btn ghost"
                     aria-disabled={busy}
-                    onClick={() => applyPreset(preset)}
+                    onClick={() => void applyPreset(preset)}
                   >
                     {label}
                   </button>

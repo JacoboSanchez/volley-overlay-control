@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { MatchSummary } from '../../api/reports';
 import { removeTournamentMatches, setTournamentMatchPhase } from '../../api/tournaments';
 import type { TournamentPhase } from '../../api/tournaments';
@@ -36,7 +36,16 @@ export default function MatchesTab({
   const sel = useSelection<string>();
   // The phase the selection is moved to (``null`` = out of every phase).
   const [target, setTarget] = useState<number | null>(null);
+  // "Add matches" — in the toolbar, or in the empty state once the last
+  // match is gone. Focus lands there after a move / removal, whose rows and
+  // selection bar unmount; an effect, so that it runs after the re-render.
   const addButton = useRef<HTMLButtonElement>(null);
+  const focusAdd = useRef(false);
+  useEffect(() => {
+    if (busy || !focusAdd.current) return;
+    focusAdd.current = false;
+    addButton.current?.focus();
+  });
 
   const phases = detail.phases;
   const hasPhases = phases.length > 0;
@@ -58,7 +67,7 @@ export default function MatchesTab({
   const phaseId = knownPhaseId(phases, target);
 
   if (detail.matches.length === 0) {
-    return <EmptyTournament detail={detail} onAdd={onAdd} />;
+    return <EmptyTournament detail={detail} onAdd={onAdd} addButton={addButton} />;
   }
 
   function onMove() {
@@ -79,7 +88,7 @@ export default function MatchesTab({
         // Sent in chunks: a failure can still have moved some of them.
         await reload();
       }
-      addButton.current?.focus();
+      focusAdd.current = true;
     });
   }
 
@@ -100,8 +109,7 @@ export default function MatchesTab({
       } finally {
         await reload();
       }
-      // The rows and the bar are gone: keep focus inside the tab.
-      addButton.current?.focus();
+      focusAdd.current = true;
     });
   }
 
@@ -180,9 +188,7 @@ function MatchSection({
         <div className="acc-trn-section-head">
           <h3>{name}</h3>
           <span className="acc-muted">
-            {matches.length
-              ? t('acc.tournaments.matchCount', { n: matches.length })
-              : t('acc.tournaments.emptyMatches')}
+            {t('acc.tournaments.matchCount', { n: matches.length })}
           </span>
           {!phase && <span className="acc-pill is-warn">{t('acc.tournaments.needsPhase')}</span>}
           {phase?.decides_winner && (
@@ -214,9 +220,11 @@ function MatchSection({
 function EmptyTournament({
   detail,
   onAdd,
+  addButton,
 }: {
   detail: TournamentTabProps['detail'];
   onAdd: () => void;
+  addButton: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useI18n();
   const auto = detail.auto_add_oids;
@@ -247,7 +255,7 @@ function EmptyTournament({
                 : t('acc.tournaments.startAuto', { oids: auto.join(', ') })
             }`}
         </p>
-        <button type="button" className="acc-btn" onClick={onAdd}>
+        <button ref={addButton} type="button" className="acc-btn" onClick={onAdd}>
           {t('acc.tournaments.addMatches')}
         </button>
       </div>

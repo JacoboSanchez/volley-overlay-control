@@ -50,7 +50,7 @@ _MATCH_ID_RE = re.compile(r"^match_[0-9a-f]{20}_\d{8}T\d{6}_\d{6}Z$")
 # ``audit_log`` can be several hundred JSON records per match; selecting the
 # whole ORM entity made a 20-row account page deserialize 20 complete match
 # transcripts just to render dates, names and scores.
-_SUMMARY_COLUMNS = (
+SUMMARY_COLUMNS = (
     MatchReport.id,
     MatchReport.match_id,
     MatchReport.user_id,
@@ -78,7 +78,20 @@ def _ts_for_now() -> str:
     return now.strftime("%Y%m%dT%H%M%S") + f"_{now.microsecond:06d}Z"
 
 
-def _summary(r: MatchReport) -> dict:
+def present_summary(summary: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy with the storage-key ``oid`` mapped to the raw oid.
+
+    Summaries carry the internal ``<user_id>:<oid>`` key; owner-facing
+    responses show the overlay id the user typed.
+    """
+    out = dict(summary)
+    skey = out.get("oid")
+    if isinstance(skey, str) and is_valid_skey(skey):
+        out["oid"] = split_skey(skey)[1]
+    return out
+
+
+def summarize(r: MatchReport) -> dict:
     fs = r.final_state or {}
     t1 = fs.get("team_1", {}) or {}
     t2 = fs.get("team_2", {}) or {}
@@ -291,7 +304,7 @@ def list_matches(
     """
     with session_scope() as db:
         stmt = _scope_predicates(
-            select(MatchReport).options(load_only(*_SUMMARY_COLUMNS)),
+            select(MatchReport).options(load_only(*SUMMARY_COLUMNS)),
             oid,
             user_id,
         )
@@ -316,7 +329,7 @@ def list_matches(
             stmt = stmt.offset(offset)
         if limit is not None:
             stmt = stmt.limit(limit)
-        return [_summary(r) for r in db.execute(stmt).scalars().all()]
+        return [summarize(r) for r in db.execute(stmt).scalars().all()]
 
 
 def count_matches(

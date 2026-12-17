@@ -8,13 +8,15 @@ import { useAsyncRunner } from '../../hooks/useAsyncAction';
 import { useSelection } from '../../hooks/useSelection';
 import { useI18n } from '../../i18n';
 import { overlayLabel } from '../../utils/overlayLabel';
+import { MATCH_PAGE_SIZE as PAGE_SIZE } from '../../utils/paging';
 import Dialog from '../Dialog';
 import MatchCalendar from '../MatchCalendar';
 import Pager from '../Pager';
+import RetryError from '../RetryError';
 import MatchTable from './MatchTable';
 import PhaseSelect from './PhaseSelect';
 
-const PAGE_SIZE = 20;
+const NO_DAYS: string[] = [];
 
 interface PickerProps {
   tournament: TournamentDetail;
@@ -44,7 +46,8 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<MatchSummary[] | null>(null);
   const [total, setTotal] = useState(0);
-  const [days, setDays] = useState<string[]>([]);
+  // The days with a match, and the filters they were read for.
+  const [days, setDays] = useState<{ key: string; days: string[] }>({ key: '', days: [] });
   const [phaseId, setPhaseId] = useState<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -81,17 +84,19 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
     };
   }, [oid, day, page, hideMembers, tournamentId, attempt]);
 
+  const daysKey = `${oid}|${hideMembers}`;
   useEffect(() => {
     let stale = false;
+    const key = `${oid}|${hideMembers}`;
     listReportDays({
       ...(oid ? { oid } : {}),
       notInTournament: hideMembers ? tournamentId : null,
     })
       .then((res) => {
-        if (!stale) setDays(res.days);
+        if (!stale) setDays({ key, days: res.days });
       })
       .catch(() => {
-        if (!stale) setDays([]);
+        if (!stale) setDays({ key, days: [] });
       });
     return () => {
       stale = true;
@@ -101,6 +106,15 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const isMember = (m: MatchSummary) => m.tournaments?.some((x) => x.id === tournamentId) ?? false;
   const filtered = Boolean(oid || day);
+
+  /** A filter change shows a different list: start it from its first page
+   *  with nothing ticked, so "Add N" only ever counts rows that were seen
+   *  under the filters now on screen. (Paging keeps the selection.) */
+  function refilter(change: () => void) {
+    change();
+    setPage(0);
+    sel.clear();
+  }
 
   function submit() {
     if (adding.pending || sel.size === 0) return;
@@ -130,11 +144,12 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
           <select
             className="acc-input acc-filter-select"
             value={oid}
-            onChange={(e) => {
-              setOid(e.target.value);
-              setDay('');
-              setPage(0);
-            }}
+            onChange={(e) =>
+              refilter(() => {
+                setOid(e.target.value);
+                setDay('');
+              })
+            }
             data-testid="picker-scoreboard"
           >
             <option value="">{t('acc.tournaments.pickerAllScoreboards')}</option>
@@ -146,34 +161,33 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
           </select>
         </label>
         <MatchCalendar
-          matchDays={days}
+          // Remounted per set of filters, and empty until their days arrive:
+          // the calendar opens on the newest month of its first days only.
+          key={daysKey}
+          matchDays={days.key === daysKey ? days.days : NO_DAYS}
           selected={day || null}
-          onSelect={(next) => {
-            setDay(next ?? '');
-            setPage(0);
-          }}
+          onSelect={(next) => refilter(() => setDay(next ?? ''))}
         />
         <label className="acc-tdialog-check acc-trn-picker-hide">
           <input
             type="checkbox"
             checked={hideMembers}
-            onChange={(e) => {
-              setHideMembers(e.target.checked);
-              setDay('');
-              setPage(0);
-            }}
+            onChange={(e) =>
+              refilter(() => {
+                setHideMembers(e.target.checked);
+                setDay('');
+              })
+            }
           />
           <span>{t('acc.tournaments.pickerHide')}</span>
         </label>
       </div>
       {adding.error && <div className="acc-error">{adding.error}</div>}
       {loadFailed && (
-        <div className="acc-error">
-          {t('acc.reports.errorReports')}{' '}
-          <button type="button" className="acc-btn ghost" onClick={() => setAttempt((n) => n + 1)}>
-            {t('acc.tournaments.retry')}
-          </button>
-        </div>
+        <RetryError
+          message={t('acc.reports.errorReports')}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       )}
       <div className="acc-trn-picker-list">
         {rows === null ? (
@@ -212,7 +226,8 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
         <button type="button" className="acc-btn ghost" onClick={onClose}>
           {t('acc.common.cancel')}
         </button>
-        <button type="submit" className="acc-btn" disabled={adding.pending || sel.size === 0}>
+        {/* Not ``disabled``: a failed add must not drop keyboard focus. */}
+        <button type="submit" className="acc-btn" aria-disabled={adding.pending || sel.size === 0}>
           {t('acc.tournaments.pickerAdd', { n: sel.size })}
         </button>
       </div>

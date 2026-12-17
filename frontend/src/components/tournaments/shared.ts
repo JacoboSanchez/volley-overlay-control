@@ -1,4 +1,4 @@
-import type { TournamentDetail } from '../../api/tournaments';
+import type { Tournament, TournamentDetail, updateTournament } from '../../api/tournaments';
 import type { ToastRunner } from '../../hooks/useToastAction';
 
 /** What every tab of the tournament view works with. */
@@ -12,13 +12,9 @@ export interface TournamentTabProps {
   run: ToastRunner['run'];
   /** Re-read the tournament from the server. */
   reload: () => Promise<void>;
-}
-
-/** How many of the tournament's matches are filed under each phase. */
-export function matchCountByPhase(detail: TournamentDetail): Map<number, number> {
-  const counts = new Map<number, number>();
-  for (const m of detail.matches) {
-    if (m.phase_id != null) counts.set(m.phase_id, (counts.get(m.phase_id) ?? 0) + 1);
-  }
-  return counts;
+  /** Save a change to the tournament itself, show the server's answer at
+   *  once and re-read. Call inside ``run``. */
+  update: (body: Parameters<typeof updateTournament>[1]) => Promise<void>;
+  /** Show a tournament the server just answered with (matches are kept). */
+  apply: (saved: Tournament) => void;
 }

@@ -157,7 +157,7 @@ describe('ReportsPage', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderWithI18n(<ReportsPage />);
     await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
-    fireEvent.click(screen.getAllByLabelText('Select match')[0]!); // selects m1
+    fireEvent.click(screen.getAllByLabelText(/^Select match/)[0]!); // selects m1
     fireEvent.click(screen.getByRole('button', { name: /Delete selected \(1\)/ }));
     await waitFor(() => expect(reportsApi.deleteMatches).toHaveBeenCalledWith(['m1']));
     expect(reportsApi.deleteMatches).toHaveBeenCalledTimes(1);
@@ -172,7 +172,7 @@ describe('ReportsPage', () => {
     renderWithI18n(<ReportsPage />);
     await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
 
-    fireEvent.click(screen.getAllByLabelText('Select match')[0]!);
+    fireEvent.click(screen.getAllByLabelText(/^Select match/)[0]!);
     fireEvent.click(screen.getByRole('button', { name: /Delete selected \(1\)/ }));
 
     await waitFor(() => expect(reportsApi.deleteMatches).toHaveBeenCalledWith(['m1']));
@@ -311,7 +311,7 @@ describe('ReportsPage', () => {
     expect(await screen.findByText('Autumn League')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add to event…' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select match' })[1]!);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[1]!);
     fireEvent.click(screen.getByRole('button', { name: 'Add to event…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
     await waitFor(() =>

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 export interface TabItem<K extends string> {
   key: K;
@@ -7,8 +7,8 @@ export interface TabItem<K extends string> {
 
 /** A WAI-ARIA tab list: roving tabindex (Tab reaches the selected tab, the
  *  arrow keys / Home / End move between them and select as they go). Each tab
- *  gets the id ``<idPrefix>-<key>`` so its panel can name it with
- *  ``aria-labelledby``. */
+ *  gets the id ``<idPrefix>-<key>``; render the content in a {@link TabPanel}
+ *  given the same ``idPrefix`` and ``panelId`` so the two name each other. */
 export default function TabList<K extends string>({
   tabs,
   value,
@@ -67,6 +67,25 @@ export default function TabList<K extends string>({
           {tab.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The panel of a {@link TabList}, named by its selected tab. */
+export function TabPanel<K extends string>({
+  idPrefix,
+  panelId,
+  value,
+  children,
+}: {
+  idPrefix: string;
+  panelId: string;
+  value: K;
+  children: ReactNode;
+}) {
+  return (
+    <div role="tabpanel" id={panelId} aria-labelledby={`${idPrefix}-${value}`}>
+      {children}
     </div>
   );
 }
