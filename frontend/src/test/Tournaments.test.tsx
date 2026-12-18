@@ -19,6 +19,7 @@ vi.mock('../api/tournaments', () => ({
 vi.mock('../api/reports', () => ({
   listReports: vi.fn(),
   listReportDays: vi.fn(),
+  listReportFacets: vi.fn(),
 }));
 vi.mock('../utils/clipboard', () => ({ writeToClipboard: vi.fn() }));
 
@@ -369,6 +370,7 @@ describe('TournamentView', () => {
       direction: 'desc',
     });
     vi.mocked(reportsApi.listReportDays).mockResolvedValue({ days: [] });
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({ modes: [], teams: [] });
     const onExit = vi.fn();
     renderWithToasts(<TournamentView id={1} overlays={overlays} onExit={onExit} />);
     await screen.findByRole('heading', { name: d.name });
@@ -943,13 +945,16 @@ describe('AddMatchesDialog', () => {
   beforeEach(() => {
     vi.mocked(reportsApi.listReports).mockResolvedValue(page([row('a'), row('b')]));
     vi.mocked(reportsApi.listReportDays).mockResolvedValue({ days: ['2026-12-13'] });
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({ modes: [], teams: [] });
   });
+
+  const calendar = () => screen.getByRole('button', { name: /^Days:/ });
 
   it('lists matches from every scoreboard, leaving out the ones already in', async () => {
     openPicker();
     expect(await screen.findByText('a home')).toBeInTheDocument();
     expect(reportsApi.listReports).toHaveBeenLastCalledWith({
-      day: null,
+      days: [],
       limit: 20,
       offset: 0,
       notInTournament: 1,
@@ -967,26 +972,90 @@ describe('AddMatchesDialog', () => {
     fireEvent.change(screen.getByTestId('picker-scoreboard'), { target: { value: 'court1' } });
     await waitFor(() =>
       expect(reportsApi.listReports).toHaveBeenLastCalledWith(
-        expect.objectContaining({ oid: 'court1', day: null }),
+        expect.objectContaining({ oid: 'court1', days: [] }),
       ),
     );
+    expect(reportsApi.listReportFacets).toHaveBeenLastCalledWith('court1');
     await waitFor(() =>
       expect(reportsApi.listReportDays).toHaveBeenLastCalledWith({
         oid: 'court1',
         notInTournament: 1,
       }),
     );
-    // The day filter is a calendar: only days with matches can be chosen.
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    // The day filter is a calendar that marks the days with matches.
+    fireEvent.click(calendar());
     const thirteenth = await screen.findByRole('button', { name: '13' });
-    await waitFor(() => expect(thirteenth).toBeEnabled());
-    expect(screen.getByRole('button', { name: '14' })).toBeDisabled();
+    await waitFor(() => expect(thirteenth).toHaveClass('has-match'));
+    expect(screen.getByRole('button', { name: '14' })).not.toHaveClass('has-match');
     fireEvent.click(thirteenth);
     await waitFor(() =>
       expect(reportsApi.listReports).toHaveBeenLastCalledWith(
-        expect.objectContaining({ oid: 'court1', day: '2026-12-13', offset: 0 }),
+        expect.objectContaining({ oid: 'court1', days: ['2026-12-13'], offset: 0 }),
       ),
     );
+    // A second day makes it the range between them; Ctrl-click adds one more.
+    fireEvent.click(screen.getByRole('button', { name: '15' }));
+    fireEvent.click(screen.getByRole('button', { name: '20' }), { ctrlKey: true });
+    await waitFor(() =>
+      expect(reportsApi.listReports).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          days: ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-20'],
+        }),
+      ),
+    );
+    // Each run of days is a chip that can be taken away on its own.
+    fireEvent.click(screen.getByRole('button', { name: /^Remove filter: .*13.*15/ }));
+    await waitFor(() =>
+      expect(reportsApi.listReports).toHaveBeenLastCalledWith(
+        expect.objectContaining({ days: ['2026-12-20'] }),
+      ),
+    );
+  });
+
+  it('narrows by team and by type, the type only among the types there are', async () => {
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({
+      modes: ['indoor', 'beach'],
+      teams: ['Harbor Herons'],
+    });
+    openPicker();
+    await screen.findByText('a home');
+    const type = await screen.findByTestId('picker-mode');
+    expect([...type.querySelectorAll('option')].map((o) => o.value)).toEqual([
+      '',
+      'indoor',
+      'beach',
+    ]);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[0]!);
+    fireEvent.change(type, { target: { value: 'beach' } });
+    await waitFor(() =>
+      expect(reportsApi.listReports).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mode: 'beach', notInTournament: 1 }),
+      ),
+    );
+    await waitFor(() =>
+      expect(reportsApi.listReportDays).toHaveBeenLastCalledWith({
+        mode: 'beach',
+        notInTournament: 1,
+      }),
+    );
+    // A filter change starts the selection afresh.
+    expect(screen.getByRole('button', { name: 'Add 0 match(es)' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Team'), { target: { value: 'Harbor' } });
+    await waitFor(() =>
+      expect(reportsApi.listReports).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mode: 'beach', team: 'Harbor' }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Remove filter: Team: Harbor' })).toBeInTheDocument();
+  });
+
+  it('has no type filter while the matches are all of one type', async () => {
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({ modes: ['indoor'], teams: [] });
+    openPicker();
+    await screen.findByText('a home');
+    await waitFor(() => expect(reportsApi.listReportFacets).toHaveBeenCalled());
+    expect(screen.queryByTestId('picker-mode')).not.toBeInTheDocument();
   });
 
   it('adds the picked matches, filed under the chosen phase', async () => {
@@ -1023,16 +1092,38 @@ describe('AddMatchesDialog', () => {
     vi.mocked(reportsApi.listReports).mockResolvedValue(
       page([row('a', { tournaments: [{ id: 1, name: 'Winter Cup' }] }), row('b')]),
     );
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide matches already in this event' }));
+    const showing = screen.getByTestId('picker-show');
+    expect(showing).toHaveValue('this');
+    fireEvent.change(showing, { target: { value: 'all' } });
     expect(await screen.findByText('Already added')).toBeInTheDocument();
-    expect(reportsApi.listReports).toHaveBeenLastCalledWith(
-      expect.objectContaining({ notInTournament: null }),
-    );
+    const all = vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
+    expect(all).not.toHaveProperty('notInTournament');
+    expect(all).not.toHaveProperty('noTournament');
+    // The Event column says where each match already is.
+    expect(screen.getByRole('columnheader', { name: 'Event' })).toBeInTheDocument();
+    expect(screen.getByText('Winter Cup', { selector: '.acc-tpill' })).toBeInTheDocument();
     const boxes = screen.getAllByRole('checkbox', { name: /^Select match/ });
     expect(boxes[0]).toBeDisabled();
     // "Select all" takes only the ones that can still be added.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }));
     expect(screen.getByRole('button', { name: 'Add 1 match(es)' })).toBeEnabled();
+  });
+
+  it('can list only the matches that are in no event at all', async () => {
+    openPicker();
+    await screen.findByText('a home');
+    fireEvent.change(screen.getByTestId('picker-show'), { target: { value: 'any' } });
+    await waitFor(() =>
+      expect(reportsApi.listReports).toHaveBeenLastCalledWith(
+        expect.objectContaining({ noTournament: true }),
+      ),
+    );
+    expect(vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0]).not.toHaveProperty(
+      'notInTournament',
+    );
+    await waitFor(() =>
+      expect(reportsApi.listReportDays).toHaveBeenLastCalledWith({ noTournament: true }),
+    );
   });
 
   it('says when there is nothing to add, and reports a failed add', async () => {
@@ -1070,7 +1161,7 @@ describe('AddMatchesDialog', () => {
   it('closes only the calendar on Escape, and keeps focus on its button', async () => {
     const { onClose } = openPicker();
     await screen.findByText('a home');
-    const trigger = screen.getByRole('button', { name: 'Filter by day' });
+    const trigger = calendar();
     fireEvent.click(trigger);
     const thirteenth = await screen.findByRole('button', { name: '13' });
     thirteenth.focus();
@@ -1083,18 +1174,18 @@ describe('AddMatchesDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('returns focus to the calendar button once a day is chosen or cleared', async () => {
+  it('keeps the calendar open and focused while days are chosen, then closes onto its button', async () => {
     openPicker();
     await screen.findByText('a home');
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    fireEvent.click(calendar());
     const thirteenth = await screen.findByRole('button', { name: '13' });
-    await waitFor(() => expect(thirteenth).toBeEnabled());
     thirteenth.focus();
     fireEvent.click(thirteenth);
-    const trigger = document.querySelector('.acc-cal-trigger');
-    expect(trigger).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: 'All days' }));
-    expect(trigger).toHaveFocus();
+    // Still open, so a second day can make it a range.
+    expect(screen.getByRole('button', { name: '13' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(calendar()).toHaveFocus();
+    expect(calendar()).toHaveTextContent(/13/);
   });
 
   it('shows the month of the chosen scoreboard and starts its selection afresh', async () => {
@@ -1103,9 +1194,9 @@ describe('AddMatchesDialog', () => {
     }));
     openPicker();
     await screen.findByText('a home');
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    fireEvent.click(calendar());
     expect(await screen.findByText(/December 2026/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    fireEvent.click(calendar());
 
     fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[0]!);
     expect(screen.getByRole('button', { name: 'Add 1 match(es)' })).toBeInTheDocument();
@@ -1118,9 +1209,9 @@ describe('AddMatchesDialog', () => {
         notInTournament: 1,
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by day' }));
+    fireEvent.click(calendar());
     expect(await screen.findByText(/October 2026/i)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: '3' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '3' })).toHaveClass('has-match'));
   });
 
   it('names each row checkbox after its match', async () => {

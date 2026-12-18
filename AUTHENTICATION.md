@@ -263,8 +263,9 @@ board and cannot touch the owner's account.
 | `DELETE` | `/my/groups/{group_id}/teams/{team_id}` | Y | Remove one. |
 | `GET` / `POST` | `/customization/presets` | Y | The caller's saved theme presets. |
 | `DELETE` | `/customization/presets/{slug}` | Y | |
-| `GET` | `/matches` | Y | Lists only the caller's archived matches; filtering, sorting and paging remain owner-scoped. `not_in_tournament` (also on `/matches/days`) must name one of the caller's own tournaments (`404` otherwise). |
+| `GET` | `/matches` | Y | Lists only the caller's archived matches; filtering, sorting and paging remain owner-scoped. `not_in_tournament` and `tournament_id` (both also on `/matches/days`) must name one of the caller's own tournaments (`404` otherwise). |
 | `GET` | `/matches/days` | Y | Distinct local calendar days from only the caller's archived matches. |
+| `GET` | `/matches/facets` | Y | Match modes and team names found in only the caller's archived matches (optionally one overlay of theirs). |
 | `POST` | `/matches/bulk-delete` | Y | Owner-scoped transactional delete of up to 100 archived match ids; ids owned by another account are ignored. |
 | `GET` | `/matches/{id}` | Y | Owner-only (`404` otherwise). |
 | `DELETE` | `/matches/{id}` | Y | Owner-only delete (§8 / §7.1). |

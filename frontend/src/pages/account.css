@@ -347,6 +347,93 @@
   padding: 8px 10px;
 }
 
+/* Filter bar of a match list: one small label above each control, wrapping
+   onto further lines as the width runs out. */
+.acc-fbar {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-top: 12px;
+}
+.acc-ffield {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.acc-ffield > label,
+.acc-ffield > span {
+  color: #98a2b3;
+  font-size: 0.75rem;
+}
+.acc-ffield .acc-filter-select {
+  max-width: 100%;
+}
+.acc-ffield .acc-btn {
+  margin: 0;
+}
+/* Selects, the team box and the calendar trigger share one height so the
+   labels above them sit on one line. */
+.acc-ffield .acc-input,
+.acc-ffield .acc-filter-select,
+.acc-ffield .acc-cal-trigger {
+  box-sizing: border-box;
+  height: 42px;
+}
+.acc-filter-team {
+  width: 180px;
+}
+.acc-fclear {
+  padding: 8px 4px;
+}
+.acc-fchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.acc-fchips:focus {
+  outline: none;
+}
+.acc-fchips:empty {
+  margin: 0;
+}
+.acc-fchip {
+  align-items: center;
+  background: #181b22;
+  border: 1px solid #2c333f;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 0.8rem;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+}
+.acc-fchip button {
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  color: #98a2b3;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 2px 6px;
+}
+.acc-fchip button:hover {
+  color: #e7e9ee;
+}
+@media (max-width: 720px) {
+  .acc-ffield,
+  .acc-ffield .acc-filter-select,
+  .acc-ffield .acc-cal,
+  .acc-ffield .acc-cal-trigger {
+    width: 100%;
+  }
+  .acc-cal-pop {
+    max-width: 100%;
+  }
+}
+
 .acc-row {
   display: flex;
   gap: 10px;
@@ -1385,17 +1472,21 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
-  color: #5a616e;
-  cursor: default;
+  color: #7d8594;
+  cursor: pointer;
+  font-family: inherit;
 }
 .acc-cal-blank {
   border: none;
+  cursor: default;
 }
-/* A day with at least one match: brighter, clickable, dot-marked. */
+.acc-cal-cell:not(.acc-cal-blank):hover {
+  border-color: #4f8cff;
+}
+/* A day with at least one match: brighter, dot-marked. */
 .acc-cal-cell.has-match {
   color: #e7e9ee;
   border-color: #2c333f;
-  cursor: pointer;
 }
 .acc-cal-cell.has-match::after {
   content: '';
@@ -1417,6 +1508,44 @@
 }
 .acc-cal-cell.is-selected::after {
   background: #fff;
+}
+.acc-cal-hint {
+  color: #98a2b3;
+  font-size: 0.75rem;
+  margin: 8px 0 0;
+}
+.acc-cal-foot {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.acc-cal-several {
+  align-items: center;
+  color: #98a2b3;
+  display: inline-flex;
+  font-size: 0.8rem;
+  gap: 6px;
+}
+.acc-cal-foot-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+.acc-cal-link {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: #7fb0ff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 6px 8px;
+}
+.acc-cal-link[aria-disabled='true'] {
+  color: #5a616e;
+  cursor: default;
 }
 
 .acc-match-teams {
@@ -1895,6 +2024,12 @@
 .acc-trn-matches th:nth-child(6) {
   width: 150px;
 }
+.acc-trn-matches th.acc-trn-evcol {
+  width: 20%;
+}
+.acc-trn-picker .acc-fbar {
+  margin-top: 0;
+}
 .acc-trn-empty {
   border: 1px dashed #333b49;
   border-radius: 12px;
@@ -2120,22 +2255,6 @@
   max-height: 84dvh;
   width: min(880px, 86vw);
 }
-.acc-trn-picker-filters {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-}
-.acc-trn-picker-filters .acc-filter-select {
-  max-width: 100%;
-}
-.acc-tdialog-check.acc-trn-picker-hide {
-  align-items: center;
-  margin-top: 0;
-}
-.acc-trn-picker-hide input {
-  margin-top: 0;
-}
 .acc-trn-picker-list {
   border: 1px solid #232833;
   border-radius: 10px;
@@ -2253,6 +2372,10 @@
   }
   .acc-trn-matches td:nth-child(6) .acc-row {
     margin-bottom: 0;
+  }
+  .acc-trn-matches td.acc-trn-evcol {
+    grid-area: 4 / 2 / auto / span 2;
+    justify-self: start;
   }
   .acc-trn-matches td .acc-btn {
     margin: 0;

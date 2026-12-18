@@ -1353,6 +1353,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/matches/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Match modes and team names present in the caller's archive
+         * @description What the report filters can offer: only the modes that actually occur
+         *     (so a single-mode archive needs no mode filter) and the team names to
+         *     suggest. Not narrowed by the other filters, so the choices stay put.
+         */
+        get: operations["match_facets_api_v1_matches_facets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/live/stats": {
         parameters: {
             query?: never;
@@ -2743,6 +2765,13 @@ export interface components {
             /** Must Change Password */
             must_change_password: boolean;
             user: components["schemas"]["UserOut"];
+        };
+        /** MatchFacets */
+        MatchFacets: {
+            /** Modes */
+            modes: ("indoor" | "beach" | "table_tennis")[];
+            /** Teams */
+            teams: string[];
         };
         /**
          * MatchPointInfo
@@ -6524,6 +6553,14 @@ export interface operations {
                 offset?: number;
                 /** @description Leave out the matches already in this tournament of the caller's */
                 not_in_tournament?: number | null;
+                /** @description Repeatable '<from>,<to>' Unix-seconds window (from inclusive, to exclusive); a match in any of them is kept */
+                ended_in?: string[] | null;
+                /** @description Only the matches in this tournament of the caller's */
+                tournament_id?: number | null;
+                /** @description Only the matches that are in no tournament at all */
+                no_tournament?: boolean;
+                /** @description Case-insensitive part of either team's name */
+                team?: string | null;
             };
             header?: never;
             path?: never;
@@ -6600,6 +6637,12 @@ export interface operations {
                 tz?: string;
                 /** @description Leave out the matches already in this tournament of the caller's */
                 not_in_tournament?: number | null;
+                /** @description Only the matches in this tournament of the caller's */
+                tournament_id?: number | null;
+                /** @description Only the matches that are in no tournament at all */
+                no_tournament?: boolean;
+                /** @description Case-insensitive part of either team's name */
+                team?: string | null;
             };
             header?: never;
             path?: never;
@@ -6618,6 +6661,40 @@ export interface operations {
                     "application/json": {
                         [key: string]: string[];
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    match_facets_api_v1_matches_facets_get: {
+        parameters: {
+            query?: {
+                /** @description Limit to a single overlay id */
+                oid?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchFacets"];
                 };
             };
             /** @description Validation Error */

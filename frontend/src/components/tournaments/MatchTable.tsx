@@ -16,6 +16,7 @@ export default function MatchTable({
   lockedBadge,
   isLocked,
   reportLinks = false,
+  eventColumn = false,
 }: {
   matches: readonly MatchSummary[];
   sel: Selection<string>;
@@ -27,6 +28,8 @@ export default function MatchTable({
   lockedBadge?: string;
   /** Add a trailing column that opens each match's report. */
   reportLinks?: boolean;
+  /** Add a column naming the events each match is already in. */
+  eventColumn?: boolean;
 }) {
   const { t } = useI18n();
   const selectable = matches.filter((m) => !isLocked?.(m)).map((m) => m.match_id);
@@ -54,6 +57,11 @@ export default function MatchTable({
           <th scope="col">{t('acc.reports.scoreboard')}</th>
           <th scope="col">{t('acc.reports.colMatch')}</th>
           <th scope="col">{t('acc.reports.colDuration')}</th>
+          {eventColumn && (
+            <th scope="col" className="acc-trn-evcol">
+              {t('acc.tournaments.col')}
+            </th>
+          )}
           {reportLinks && <th scope="col"></th>}
         </tr>
       </thead>
@@ -86,6 +94,18 @@ export default function MatchTable({
               <td data-label={t('acc.reports.colDuration')}>
                 <MatchDuration m={m} />
               </td>
+              {eventColumn && (
+                <td
+                  className={`acc-trn-evcol${m.tournaments?.length ? '' : ' acc-td-empty'}`}
+                  data-label={m.tournaments?.length ? t('acc.tournaments.col') : undefined}
+                >
+                  {m.tournaments?.map((x) => (
+                    <span key={x.id} className="acc-pill is-on acc-tpill">
+                      {x.name}
+                    </span>
+                  ))}
+                </td>
+              )}
               {reportLinks && (
                 <td>
                   <div className="acc-row acc-row-end">

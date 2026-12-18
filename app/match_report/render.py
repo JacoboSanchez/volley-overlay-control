@@ -120,6 +120,18 @@ def _team_color(customization: dict, team: int, primary: bool) -> str:
     return fallback_bg if primary else fallback_fg
 
 
+def team_name_keys(team: int) -> tuple[str, ...]:
+    """Customization keys that can hold team *team*'s name, most canonical
+    first. Shared with the archive's SQL team filter so both resolve a
+    match's teams from the same keys in the same order."""
+    return (
+        f"Team {team} Name",
+        f"Team {team} Text Name",
+        f"team_{team}_name",
+        f"name{team}",
+    )
+
+
 def _team_name(customization: dict, team: int) -> str:
     # ``Team {n} Name`` is the canonical key the React control UI
     # writes; ``Team {n} Text Name`` is the legacy alias the rest
@@ -130,12 +142,7 @@ def _team_name(customization: dict, team: int) -> str:
     # the report falls back to the literal ``Team 1`` / ``Team 2``
     # strings for any UNO-backed match. Snake-case and ``name{n}``
     # cover older / external archives.
-    for key in (
-        f"Team {team} Name",
-        f"Team {team} Text Name",
-        f"team_{team}_name",
-        f"name{team}",
-    ):
+    for key in team_name_keys(team):
         value = customization.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip()

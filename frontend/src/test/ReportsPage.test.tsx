@@ -14,6 +14,7 @@ vi.mock('../api/overlays', () => ({
 vi.mock('../api/reports', () => ({
   listReports: vi.fn(),
   listReportDays: vi.fn(),
+  listReportFacets: vi.fn(),
   deleteMatch: vi.fn(),
   deleteMatches: vi.fn(),
 }));
@@ -71,6 +72,8 @@ describe('ReportsPage', () => {
       };
     });
     vi.mocked(reportsApi.listReportDays).mockResolvedValue({ days: ['1970-01-01'] });
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({ modes: [], teams: [] });
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
     vi.mocked(reportsApi.deleteMatches).mockImplementation(async (ids) => ({
       requested: ids.length,
       deleted: ids.length,
@@ -187,12 +190,162 @@ describe('ReportsPage', () => {
       { ...match('m1', 2000, 600), mode: 'beach' },
       { ...match('m2', 1000, 1200), mode: 'table_tennis' },
     ];
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({
+      modes: ['beach', 'table_tennis'],
+      teams: [],
+    });
     renderWithI18n(<ReportsPage />);
     await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
-    fireEvent.change(screen.getByTestId('reports-mode-filter'), { target: { value: 'beach' } });
+    const type = await screen.findByTestId('reports-mode-filter');
+    // Only the types the scoreboard's matches have are offered.
+    expect([...type.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'All types',
+      'Beach',
+      'Table tennis',
+    ]);
+    fireEvent.change(type, { target: { value: 'beach' } });
     await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(1));
     // The remaining row is the beach match (10 min).
     expect(screen.getByText('10 min')).toBeInTheDocument();
+    // The active filter is a chip, and removing it brings the rest back.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove filter: Type: Beach' }));
+    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+  });
+
+  it('has no type filter while the matches are all of one type', async () => {
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({ modes: ['indoor'], teams: [] });
+    renderWithI18n(<ReportsPage />);
+    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await waitFor(() => expect(reportsApi.listReportFacets).toHaveBeenCalledWith('o1'));
+    expect(screen.queryByTestId('reports-mode-filter')).toBeNull();
+    expect(screen.queryByLabelText('Type')).toBeNull();
+  });
+
+  it('keeps the chosen days when the type changes, and sends both', async () => {
+    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({
+      modes: ['indoor', 'beach'],
+      teams: [],
+    });
+    vi.mocked(reportsApi.listReportDays).mockResolvedValue({ days: ['2026-03-12'] });
+    renderWithI18n(<ReportsPage />);
+    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    fireEvent.click(screen.getByRole('button', { name: /^Days:/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '12' }));
+    fireEvent.click(screen.getByRole('button', { name: '14' }));
+    fireEvent.click(screen.getByRole('button', { name: '20' }), { ctrlKey: true });
+    const days = ['2026-03-12', '2026-03-13', '2026-03-14', '2026-03-20'];
+    await waitFor(() =>
+      expect(vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0]).toMatchObject({ days }),
+    );
+    // One chip per run of consecutive days.
+    expect(screen.getAllByRole('button', { name: /^Remove filter:/ })).toHaveLength(2);
+
+    fireEvent.change(await screen.findByTestId('reports-mode-filter'), {
+      target: { value: 'beach' },
+    });
+    await waitFor(() =>
+      expect(vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0]).toMatchObject({
+        days,
+        mode: 'beach',
+      }),
+    );
+    // The calendar dots follow the type; the days themselves are not a filter of theirs.
+    expect(vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0]).toEqual({
+      oid: 'o1',
+      mode: 'beach',
+    });
+  });
+
+  it('filters by event, by "not in an event", and by team', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([
+        { id: 7, name: 'Spring Cup' } as tournamentsApi.Tournament,
+      ]);
+      vi.mocked(reportsApi.listReportFacets).mockResolvedValue({
+        modes: [],
+        teams: ['Harbor Herons', 'Ridge Aces'],
+      });
+      renderWithI18n(<ReportsPage />);
+      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+      const last = () => vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
+      const lastDays = () => vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0];
+
+      const event = screen.getByLabelText('Event');
+      await waitFor(() => expect(event.querySelectorAll('option')).toHaveLength(3));
+      fireEvent.change(event, { target: { value: '7' } });
+      await waitFor(() => expect(last()).toMatchObject({ tournamentId: 7 }));
+      expect(lastDays()).toMatchObject({ tournamentId: 7 });
+      expect(screen.getByRole('button', { name: 'Remove filter: Event: Spring Cup' })).toBeTruthy();
+
+      fireEvent.change(event, { target: { value: 'none' } });
+      await waitFor(() => expect(last()).toMatchObject({ noTournament: true }));
+      expect(last()).not.toHaveProperty('tournamentId');
+
+      // Typing a team asks once the typing pauses, not per keystroke.
+      const team = screen.getByLabelText('Team');
+      const before = vi.mocked(reportsApi.listReports).mock.calls.length;
+      fireEvent.change(team, { target: { value: 'Rid' } });
+      fireEvent.change(team, { target: { value: 'Ridge ' } });
+      expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBe(before);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      await waitFor(() => expect(last()).toMatchObject({ team: 'Ridge', noTournament: true }));
+      expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBe(before + 1);
+      expect(lastDays()).toMatchObject({ team: 'Ridge', noTournament: true });
+      // The box keeps what was typed, trailing space included.
+      expect(team).toHaveValue('Ridge ');
+      expect(document.querySelectorAll('datalist option')).toHaveLength(2);
+
+      // "Clear filters" drops them all and stays focusable.
+      const clear = screen.getByRole('button', { name: 'Clear filters' });
+      fireEvent.click(clear);
+      await waitFor(() => expect(last()).not.toHaveProperty('team'));
+      expect(last()).not.toHaveProperty('noTournament');
+      expect(team).toHaveValue('');
+      expect(clear).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.queryByRole('button', { name: /^Remove filter:/ })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('turns the event filter into a search box past fifteen events', async () => {
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue(
+      Array.from(
+        { length: 16 },
+        (_, i) => ({ id: i + 1, name: `Cup ${i + 1}` }) as tournamentsApi.Tournament,
+      ),
+    );
+    renderWithI18n(<ReportsPage />);
+    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    const last = () => vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
+    const event = await screen.findByRole('combobox', { name: 'Event' });
+    await waitFor(() => expect(event.tagName).toBe('INPUT'));
+    const box = screen.getByLabelText('Event');
+    const before = vi.mocked(reportsApi.listReports).mock.calls.length;
+    // Half a name is not a choice yet.
+    fireEvent.change(box, { target: { value: 'Cup 1' } });
+    await waitFor(() => expect(last()).toMatchObject({ tournamentId: 1 }));
+    fireEvent.change(box, { target: { value: 'Cup 12' } });
+    await waitFor(() => expect(last()).toMatchObject({ tournamentId: 12 }));
+    fireEvent.change(box, { target: { value: 'Cup 12x' } });
+    expect(last()).toMatchObject({ tournamentId: 12 });
+    fireEvent.change(box, { target: { value: 'not in an event' } });
+    await waitFor(() => expect(last()).toMatchObject({ noTournament: true }));
+    fireEvent.change(box, { target: { value: '' } });
+    await waitFor(() => expect(last()).not.toHaveProperty('noTournament'));
+    expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('shows no filters for a scoreboard without any match', async () => {
+    reportRows = [];
+    renderWithI18n(<ReportsPage />);
+    expect(await screen.findByText(/No archived matches for this scoreboard yet/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Days:/ })).toBeNull();
+    expect(screen.queryByLabelText('Team')).toBeNull();
+    expect(screen.getByLabelText('Scoreboard')).toBeInTheDocument();
   });
 
   it('paginates when there are more than one page of matches', async () => {
@@ -308,7 +461,9 @@ describe('ReportsPage', () => {
     vi.mocked(tournamentsApi.addTournamentMatches).mockResolvedValue(1);
     renderWithI18n(<ReportsPage />);
     // The membership pill for m1 comes from the list response.
-    expect(await screen.findByText('Autumn League')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Autumn League', { selector: '.acc-tpill' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add to event…' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[1]!);

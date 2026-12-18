@@ -1,11 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getOverlays } from '../api/overlays';
 import type { OverlayPayload } from '../api/overlays';
 import { deleteMatches, listReportDays, listReports } from '../api/reports';
 import type { MatchSummary } from '../api/reports';
+import { listTournaments } from '../api/tournaments';
+import type { Tournament } from '../api/tournaments';
 import AddToTournamentDialog from '../components/AddToTournamentDialog';
 import EmptyState from '../components/EmptyState';
 import MatchCalendar from '../components/MatchCalendar';
+import {
+  dayChips,
+  EventFilter,
+  eventParams,
+  FilterChips,
+  FilterField,
+  modeLabel,
+  TeamFilter,
+  TypeFilter,
+  useMatchFacets,
+} from '../components/MatchFilters';
+import type { EventChoice, FilterChip } from '../components/MatchFilters';
 import MatchTeams, { MatchDuration, MatchEnded } from '../components/MatchTeams';
 import Pager from '../components/Pager';
 import SelectAllCheckbox from '../components/SelectAllCheckbox';
@@ -25,10 +39,8 @@ type SortDir = 'asc' | 'desc';
 type Tab = 'reports' | 'tournaments';
 const TABS: readonly Tab[] = ['reports', 'tournaments'];
 
-const MATCH_MODES = ['indoor', 'beach', 'table_tennis'] as const;
-
 export default function ReportsPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { toast } = useToast();
   const confirm = useConfirm();
   const [overlays, setOverlays] = useState<OverlayPayload[]>([]);
@@ -36,8 +48,17 @@ export default function ReportsPage() {
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const [matchDays, setMatchDays] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
-  const [day, setDay] = useState<string | null>(null);
+  const [days, setDays] = useState<string[]>([]);
   const [modeFilter, setModeFilter] = useState<string>('');
+  const [eventFilter, setEventFilter] = useState<EventChoice>('');
+  const [team, setTeam] = useState('');
+  // The caller's events, for the Event filter.
+  const [events, setEvents] = useState<Tournament[]>([]);
+  // A scoreboard with no match at all needs no filters, only saying so —
+  // which is also how the page starts, until its first list arrives.
+  const [knownEmpty, setKnownEmpty] = useState(true);
+  const [facetsVersion, setFacetsVersion] = useState(0);
+  const facets = useMatchFacets(oid, Boolean(oid), facetsVersion);
   const sel = useSelection<string>();
   // Stable across selection changes, unlike `sel` itself — safe as an effect dep.
   const { clear: clearSelection } = sel;
@@ -60,8 +81,10 @@ export default function ReportsPage() {
   // Delete handlers can outlive the render that created them. Keep the
   // currently displayed query scopes in refs so a completed deletion never
   // invokes an old ``load`` closure after the operator changed controls.
-  const listScope = [oid, modeFilter, day ?? '', sortKey, sortDir, page].join('\u0000');
-  const daysScope = [oid, modeFilter].join('\u0000');
+  const filterScope = [oid, modeFilter, eventFilter, team].join('\u0000');
+  const listScope = [filterScope, days.join(','), sortKey, sortDir, page].join('\u0000');
+  const daysScope = filterScope;
+  const filtersActive = Boolean(modeFilter || days.length || eventFilter || team);
   const listScopeRef = useRef(listScope);
   const daysScopeRef = useRef(daysScope);
   listScopeRef.current = listScope;
@@ -88,6 +111,31 @@ export default function ReportsPage() {
     })();
   }, [t]);
 
+  const loadEvents = useCallback(async () => {
+    try {
+      setEvents(await listTournaments());
+    } catch {
+      // Without the list the Event filter only offers "any" and "none".
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
+
+  // A type the scoreboard on screen has no match of cannot be filtered by
+  // (another scoreboard was picked, or its last such match was deleted).
+  useEffect(() => {
+    if (modeFilter && !facets.modes.includes(modeFilter)) setModeFilter('');
+  }, [facets.modes, modeFilter]);
+
+  // Nor can an event that no longer exists.
+  useEffect(() => {
+    if (eventFilter && eventFilter !== 'none' && events.length > 0) {
+      if (!events.some((e) => String(e.id) === eventFilter)) setEventFilter('');
+    }
+  }, [eventFilter, events]);
+
   // Overlay/mode/day/sort/page are server-side filters now, so changing one
   // starts a fresh request while the previous may still be in flight. Only
   // the newest may write state: a slower earlier response landing last would
@@ -108,7 +156,9 @@ export default function ReportsPage() {
       const res = await listReports({
         oid,
         ...(modeFilter ? { mode: modeFilter } : {}),
-        day,
+        days,
+        ...eventParams(eventFilter),
+        ...(team ? { team } : {}),
         sort: sortKey,
         direction: sortDir,
         limit: MATCH_PAGE_SIZE,
@@ -117,6 +167,7 @@ export default function ReportsPage() {
       if (seq !== loadSeq.current) return;
       setMatches(res.matches);
       setTotal(res.count);
+      setKnownEmpty(res.count === 0 && !filtersActive);
     } catch {
       if (seq !== loadSeq.current) return;
       setError(t('acc.reports.errorReports'));
@@ -125,14 +176,14 @@ export default function ReportsPage() {
       // clear it while its replacement is still running.
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [day, modeFilter, oid, page, sortDir, sortKey, t]);
+  }, [days, eventFilter, filtersActive, modeFilter, oid, page, sortDir, sortKey, t, team]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   // Calendar dots are a separate scalar-only query. Re-read them when the
-  // overlay or mode changes, never on page/sort/day changes — plus after a
+  // overlay, type, event or team changes, never on page/sort/day changes — plus after a
   // deletion, which can empty a day the calendar would otherwise keep
   // offering until the operator switched overlay or mode.
   const daysSeq = useRef(0);
@@ -142,7 +193,12 @@ export default function ReportsPage() {
       setMatchDays([]);
       return Promise.resolve();
     }
-    return listReportDays({ oid, ...(modeFilter ? { mode: modeFilter } : {}) })
+    return listReportDays({
+      oid,
+      ...(modeFilter ? { mode: modeFilter } : {}),
+      ...eventParams(eventFilter),
+      ...(team ? { team } : {}),
+    })
       .then((res) => {
         // Same ordering guard as ``load``.
         if (seq === daysSeq.current) setMatchDays(res.days);
@@ -150,7 +206,7 @@ export default function ReportsPage() {
       .catch(() => {
         if (seq === daysSeq.current) setMatchDays([]);
       });
-  }, [modeFilter, oid]);
+  }, [eventFilter, modeFilter, oid, team]);
 
   useEffect(() => {
     void loadDays();
@@ -181,7 +237,56 @@ export default function ReportsPage() {
   }
 
   const someSelected = sel.size > 0;
-  const filtersActive = Boolean(modeFilter || day);
+
+  /** A filter change shows a different list: first page, nothing ticked. */
+  const refilter = useCallback(
+    (change: () => void) => {
+      change();
+      setPage(0);
+      clearSelection();
+    },
+    [clearSelection],
+  );
+
+  const chips = useMemo<FilterChip[]>(() => {
+    const out = dayChips(days, lang, (next) => refilter(() => setDays(next)));
+    if (modeFilter) {
+      out.push({
+        key: 'type',
+        label: t('acc.reports.chipType', { value: modeLabel(modeFilter, t) }),
+        onRemove: () => refilter(() => setModeFilter('')),
+      });
+    }
+    if (eventFilter) {
+      const name =
+        eventFilter === 'none'
+          ? t('acc.reports.noEvent')
+          : (events.find((e) => String(e.id) === eventFilter)?.name ?? '');
+      out.push({
+        key: 'event',
+        label: eventFilter === 'none' ? name : t('acc.reports.chipEvent', { value: name }),
+        onRemove: () => refilter(() => setEventFilter('')),
+      });
+    }
+    if (team) {
+      out.push({
+        key: 'team',
+        label: t('acc.reports.chipTeam', { value: team }),
+        onRemove: () => refilter(() => setTeam('')),
+      });
+    }
+    return out;
+  }, [days, eventFilter, events, lang, modeFilter, refilter, t, team]);
+
+  function clearFilters() {
+    if (!filtersActive) return;
+    refilter(() => {
+      setDays([]);
+      setModeFilter('');
+      setEventFilter('');
+      setTeam('');
+    });
+  }
 
   // The header checkbox selects/clears just the rows on the *current page*,
   // adding to (or removing from) any selection made on other pages — so a
@@ -208,6 +313,8 @@ export default function ReportsPage() {
     setDeleting(true);
     try {
       const result = await deleteMatches(ids);
+      // The deleted matches may have been the last of their type or team.
+      setFacetsVersion((v) => v + 1);
       sel.clear();
       await refreshStillActiveScopes();
       if (result.deleted > 0) toast(t('acc.reports.toastDeleted', { n: result.deleted }));
@@ -256,7 +363,10 @@ export default function ReportsPage() {
     setTab(next);
     // Tournaments can be renamed / deleted and matches removed in the
     // Tournaments tab, so the Tournament column is re-read on the way back.
-    if (next === 'reports') void load();
+    if (next === 'reports') {
+      void load();
+      void loadEvents();
+    }
   }
 
   // Leaving a tournament unmounts whatever had focus there: land on the tab
@@ -278,7 +388,9 @@ export default function ReportsPage() {
     setAddOpen(false);
     sel.clear();
     toast(t('acc.tournaments.toastAdded', { n: added, name }));
-    // Refresh the Tournament column for the rows just added.
+    // Refresh the Tournament column for the rows just added, and the Event
+    // filter for an event the dialog may have created.
+    void loadEvents();
     await load();
   }
 
@@ -313,26 +425,62 @@ export default function ReportsPage() {
           </EmptyState>
         ) : (
           <>
-            <label className="acc-field" style={{ maxWidth: 320, marginTop: 12 }}>
-              <span>{t('acc.reports.scoreboard')}</span>
-              <select
-                className="acc-input"
-                value={oid}
-                onChange={(e) => {
-                  setOid(e.target.value);
-                  setDay(null);
-                  setModeFilter('');
-                  setPage(0);
-                  clearSelection();
-                }}
-              >
-                {overlays.map((o) => (
-                  <option key={o.oid} value={o.oid}>
-                    {overlayLabel(o)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="acc-fbar">
+              <FilterField label={t('acc.reports.scoreboard')} htmlFor="reports-scoreboard">
+                <select
+                  id="reports-scoreboard"
+                  className="acc-input acc-filter-select"
+                  value={oid}
+                  onChange={(e) => refilter(() => setOid(e.target.value))}
+                >
+                  {overlays.map((o) => (
+                    <option key={o.oid} value={o.oid}>
+                      {overlayLabel(o)}
+                    </option>
+                  ))}
+                </select>
+              </FilterField>
+              {/* Outside the loading switch below: a filter being typed into
+                  must not unmount while its own request is in flight. */}
+              {!knownEmpty && (
+                <>
+                  <TypeFilter
+                    modes={facets.modes}
+                    value={modeFilter}
+                    onChange={(mode) => refilter(() => setModeFilter(mode))}
+                    testId="reports-mode-filter"
+                  />
+                  <FilterField label={t('acc.reports.days')}>
+                    <MatchCalendar
+                      key={daysScope}
+                      matchDays={matchDays}
+                      selected={days}
+                      onSelect={(next) => refilter(() => setDays(next))}
+                    />
+                  </FilterField>
+                  <EventFilter
+                    events={events}
+                    value={eventFilter}
+                    onChange={(choice) => refilter(() => setEventFilter(choice))}
+                  />
+                  <TeamFilter
+                    teams={facets.teams}
+                    value={team}
+                    onChange={(next) => refilter(() => setTeam(next))}
+                  />
+                  {/* Not ``disabled`` or conditional: it keeps focus when used. */}
+                  <button
+                    type="button"
+                    className="acc-cal-link acc-fclear"
+                    aria-disabled={!filtersActive}
+                    onClick={clearFilters}
+                  >
+                    {t('acc.reports.clearFilters')}
+                  </button>
+                </>
+              )}
+            </div>
+            {!knownEmpty && <FilterChips chips={chips} />}
 
             {loading ? (
               <p className="acc-muted">{t('acc.common.loading')}</p>
@@ -341,37 +489,6 @@ export default function ReportsPage() {
             ) : (
               <>
                 <div className="acc-row acc-reports-filters">
-                  <label className="acc-filter-inline">
-                    <span>{t('acc.reports.matchType')}</span>
-                    <select
-                      className="acc-input acc-filter-select"
-                      value={modeFilter}
-                      onChange={(e) => {
-                        setModeFilter(e.target.value);
-                        setDay(null);
-                        setPage(0);
-                        clearSelection();
-                      }}
-                      data-testid="reports-mode-filter"
-                    >
-                      <option value="">{t('acc.reports.allTypes')}</option>
-                      {MATCH_MODES.map((m) => (
-                        <option key={m} value={m}>
-                          {t(`rules.mode.${m}`)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <MatchCalendar
-                    key={oid + modeFilter}
-                    matchDays={matchDays}
-                    selected={day}
-                    onSelect={(value) => {
-                      setDay(value);
-                      setPage(0);
-                      clearSelection();
-                    }}
-                  />
                   <span className="acc-muted">
                     {t('acc.reports.showing', { shown: matches.length, total })}
                   </span>
@@ -399,11 +516,7 @@ export default function ReportsPage() {
                   )}
                 </div>
                 {matches.length === 0 ? (
-                  <EmptyState>
-                    {day
-                      ? t('acc.reports.emptyNoMatchesDay')
-                      : t('acc.reports.emptyNoMatchesFilter')}
-                  </EmptyState>
+                  <EmptyState>{t('acc.reports.emptyNoMatchesFilter')}</EmptyState>
                 ) : (
                   <table className="acc-table">
                     <thead>

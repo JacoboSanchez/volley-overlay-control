@@ -1,5 +1,6 @@
 /** Archived match reports — ``/api/v1/matches/*``. */
 
+import { dayRuns, runBounds } from '../utils/days';
 import { request } from './http';
 
 export interface MatchSummary {
@@ -25,13 +26,34 @@ export type SortDirection = 'asc' | 'desc';
 export interface ReportListParams {
   oid?: string;
   mode?: string;
-  day?: string | null;
+  /** Local ``YYYY-MM-DD`` days to keep; none means every day. */
+  days?: readonly string[];
   sort?: MatchSort;
   direction?: SortDirection;
   limit?: number;
   offset?: number;
   /** Leave out the matches already in this tournament (the "add matches" picker). */
   notInTournament?: number | null;
+  /** Only the matches of this tournament. */
+  tournamentId?: number | null;
+  /** Only the matches that are in no tournament at all. */
+  noTournament?: boolean;
+  /** Either team's name contains this, whatever the case. */
+  team?: string;
+}
+
+/** The filters that decide which days have a match (everything but the days). */
+export type ReportDaysParams = Pick<
+  ReportListParams,
+  'oid' | 'mode' | 'notInTournament' | 'tournamentId' | 'noTournament' | 'team'
+>;
+
+/** What the caller's archived matches offer to filter by. */
+export interface ReportFacets {
+  /** The match types that occur, e.g. ``['indoor', 'beach']``. */
+  modes: string[];
+  /** Team names, for suggestions. */
+  teams: string[];
 }
 
 export interface ReportListResponse {
@@ -43,26 +65,17 @@ export interface ReportListResponse {
   direction: SortDirection;
 }
 
-/** Local-day epoch bounds. Constructing both midnights in local time also
- * handles 23/25-hour daylight-saving transition days correctly. */
-function localDayBounds(day: string): [number, number] {
-  const start = new Date(`${day}T00:00:00`);
-  const next = new Date(start);
-  next.setDate(start.getDate() + 1);
-  return [start.getTime() / 1000, next.getTime() / 1000];
-}
-
 function query(params: ReportListParams, includePage: boolean): string {
   const q = new URLSearchParams();
   if (params.oid) q.set('oid', params.oid);
   if (params.mode) q.set('mode', params.mode);
-  if (params.day) {
-    const [from, to] = localDayBounds(params.day);
-    q.set('ended_from', String(from));
-    q.set('ended_to', String(to));
-  }
   if (params.notInTournament) q.set('not_in_tournament', String(params.notInTournament));
+  if (params.tournamentId) q.set('tournament_id', String(params.tournamentId));
+  if (params.noTournament) q.set('no_tournament', 'true');
+  if (params.team?.trim()) q.set('team', params.team.trim());
   if (includePage) {
+    // One ``ended_in`` per run of consecutive days; the server ORs them.
+    for (const run of dayRuns(params.days ?? [])) q.append('ended_in', runBounds(run).join(','));
     q.set('sort', params.sort ?? 'ended');
     q.set('direction', params.direction ?? 'desc');
     q.set('limit', String(params.limit ?? 20));
@@ -75,13 +88,15 @@ export function listReports(params: ReportListParams = {}): Promise<ReportListRe
   return request('GET', `/matches?${query(params, true)}`);
 }
 
-export function listReportDays(
-  params: Pick<ReportListParams, 'oid' | 'mode' | 'notInTournament'> = {},
-): Promise<{ days: string[] }> {
+export function listReportDays(params: ReportDaysParams = {}): Promise<{ days: string[] }> {
   const q = new URLSearchParams(query(params, false));
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   q.set('tz', timezone);
   return request('GET', `/matches/days?${q.toString()}`);
+}
+
+export function listReportFacets(oid?: string): Promise<ReportFacets> {
+  return request('GET', `/matches/facets${oid ? `?oid=${encodeURIComponent(oid)}` : ''}`);
 }
 
 export function deleteMatch(matchId: string): Promise<void> {

@@ -4,7 +4,11 @@ Captured from an isolated demo instance with invented teams.
 
 ## Reports list with the Event column
 
-![Reports list with the All reports / Events tabs and an Event column](01-reports-tournament-column.png)
+The list filters by scoreboard, days (one day, a range, or several single
+days), event and team; each active filter is a removable chip. A **Type**
+filter appears when the scoreboard has matches of more than one type.
+
+![Reports list filtered by days, event and team, with the Event column](01-reports-tournament-column.png)
 
 ## Add a selection to an event
 
@@ -38,8 +42,10 @@ editable.
 ## Adding matches
 
 Finished matches from all scoreboards, with the phase to file them under.
+**Show** chooses between matches not in this event, matches in no event,
+and all matches (those already in are listed but cannot be ticked).
 
-![Add matches dialog: scoreboard and day filters, match list, File under](16-add-matches.png)
+![Add matches dialog: scoreboard, type, days, team and Show filters, match list, File under](16-add-matches.png)
 
 ## Managing an event: matches
 

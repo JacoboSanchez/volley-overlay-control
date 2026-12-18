@@ -66,6 +66,21 @@ archive by hand.
   clears the selection. If the event could not be re-read after a change,
   further changes are held back until it loads again, so a save can no
   longer overwrite phases with an outdated list.
+- **More filters on the report list and in Add matches.** The day picker
+  now selects one day, a range (click a second day, or Shift-click) or
+  several single days (Ctrl/⌘-click, or **Pick several days** on a phone).
+  The report list can also be filtered by **Event** (any, one of yours, or
+  not in an event) and by **Team** (either side, with suggestions from your
+  archived matches); each active filter shows as a removable chip, with
+  **Clear filters** beside them. The **Type** filter is shown only when the
+  matches span more than one type, lists only those types, and no longer
+  resets the chosen days. **Add matches** gets the same Days, Team and Type
+  filters, an Event column, and a **Show** choice (not in this event, not
+  in any event, all matches) in place of the hide tick box.
+  `GET /api/v1/matches` and `/matches/days` accept `tournament_id`,
+  `no_tournament` and `team`, `/matches` also a repeatable `ended_in`, and
+  the new `GET /api/v1/matches/facets` lists the match types and team
+  names in the caller's archive.
 - **Auto-add.** An event can follow scoreboards so every match that
   finishes on them joins it automatically, filed under the phase chosen in
   **File them under** (none by default; a phase set chosen on the Phases

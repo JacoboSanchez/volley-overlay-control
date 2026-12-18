@@ -6,6 +6,7 @@ human-facing ``oid`` (never the internal storage key) in responses.
 """
 
 import datetime
+import math
 import time
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -59,6 +60,57 @@ NotInTournament = Annotated[int | None, Query(
 )]
 
 
+TournamentId = Annotated[int | None, Query(
+    ge=1, le=tournaments_service.MAX_ID,
+    description="Only the matches in this tournament of the caller's",
+)]
+NoTournament = Annotated[bool, Query(
+    description="Only the matches that are in no tournament at all",
+)]
+# No ``max_length``: an over-long value is treated as "no filter" rather than
+# rejected, like the public event page's team filter.
+TeamFilter = Annotated[str | None, Query(
+    description="Case-insensitive part of either team's name",
+)]
+MAX_TEAM_FILTER = 200
+MAX_ENDED_RANGES = 62
+
+
+class MatchFacets(BaseModel):
+    modes: list[MatchMode]
+    teams: list[str]
+
+
+def _team_term(raw: str | None) -> str | None:
+    term = (raw or "").strip()
+    return term if term and len(term) <= MAX_TEAM_FILTER else None
+
+
+def _ended_ranges(raw: list[str] | None) -> list[tuple[float, float]] | None:
+    """Parse repeated ``ended_in=<from>,<to>`` values; 422 on a bad one."""
+    if not raw:
+        return None
+    if len(raw) > MAX_ENDED_RANGES:
+        raise HTTPException(
+            status_code=422, detail=f"At most {MAX_ENDED_RANGES} ended_in ranges.",
+        )
+    ranges: list[tuple[float, float]] = []
+    for value in raw:
+        parts = value.split(",")
+        try:
+            start, end = (float(part) for part in parts)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422, detail="ended_in must be '<from>,<to>' in Unix seconds.",
+            ) from exc
+        if not (math.isfinite(start) and math.isfinite(end)) or start >= end:
+            raise HTTPException(
+                status_code=422, detail="Each ended_in range needs from < to.",
+            )
+        ranges.append((start, end))
+    return ranges
+
+
 def _require_own_tournament(db: Session, user: User, tournament_id: int | None) -> None:
     """404 unless *tournament_id* (when given) is one of the caller's own."""
     if tournament_id is not None:
@@ -76,6 +128,14 @@ def list_matches(
     limit: int = Query(20, ge=1, le=100, description="Page size"),
     offset: int = Query(0, ge=0, description="Rows to skip (newest first)"),
     not_in_tournament: NotInTournament = None,
+    ended_in: list[str] | None = Query(
+        None,
+        description="Repeatable '<from>,<to>' Unix-seconds window (from inclusive, "
+        "to exclusive); a match in any of them is kept",
+    ),
+    tournament_id: TournamentId = None,
+    no_tournament: NoTournament = False,
+    team: TeamFilter = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
@@ -94,27 +154,30 @@ def list_matches(
     if ended_from is not None and ended_to is not None and ended_from >= ended_to:
         raise HTTPException(status_code=422, detail="ended_from must be less than ended_to.")
     _require_own_tournament(db, user, not_in_tournament)
+    _require_own_tournament(db, user, tournament_id)
+    filters: dict[str, Any] = {
+        "mode": mode,
+        "ended_from": ended_from,
+        "ended_to": ended_to,
+        "ended_in": _ended_ranges(ended_in),
+        "not_in_tournament": not_in_tournament,
+        "tournament_id": tournament_id,
+        "no_tournament": no_tournament,
+        "team": _team_term(team),
+    }
 
     skey = make_skey(user.id, oid) if oid else None
     raw = match_archive.list_matches(
         oid=skey,
         user_id=None if oid else user.id,
-        mode=mode,
-        ended_from=ended_from,
-        ended_to=ended_to,
-        not_in_tournament=not_in_tournament,
+        **filters,
         limit=limit,
         offset=offset,
         sort=sort,
         direction=direction,
     )
     total = match_archive.count_matches(
-        oid=skey,
-        user_id=None if oid else user.id,
-        mode=mode,
-        ended_from=ended_from,
-        ended_to=ended_to,
-        not_in_tournament=not_in_tournament,
+        oid=skey, user_id=None if oid else user.id, **filters,
     )
     summaries = [s for s in raw if _owns(s.get("oid"), user)]
     # Which tournaments each listed match belongs to, so the Reports page can
@@ -141,6 +204,9 @@ def list_match_days(
     mode: MatchMode | None = Query(None, description="Filter by match mode"),
     timezone: str = Query("UTC", alias="tz", min_length=1, max_length=64),
     not_in_tournament: NotInTournament = None,
+    tournament_id: TournamentId = None,
+    no_tournament: NoTournament = False,
+    team: TeamFilter = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, list[str]]:
@@ -154,18 +220,41 @@ def list_match_days(
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail="Unknown timezone.") from exc
     _require_own_tournament(db, user, not_in_tournament)
+    _require_own_tournament(db, user, tournament_id)
     skey = make_skey(user.id, oid) if oid else None
     times = match_archive.list_match_times(
         oid=skey,
         user_id=None if oid else user.id,
         mode=mode,
         not_in_tournament=not_in_tournament,
+        tournament_id=tournament_id,
+        no_tournament=no_tournament,
+        team=_team_term(team),
     )
     days = sorted({
         datetime.datetime.fromtimestamp(ts, zone).date().isoformat()
         for ts in times
     }, reverse=True)
     return {"days": days}
+
+
+@router.get(
+    "/matches/facets",
+    response_model=MatchFacets,
+    summary="Match modes and team names present in the caller's archive",
+)
+def match_facets(
+    oid: str | None = Query(None, description="Limit to a single overlay id"),
+    user: User = Depends(require_user),
+) -> MatchFacets:
+    """What the report filters can offer: only the modes that actually occur
+    (so a single-mode archive needs no mode filter) and the team names to
+    suggest. Not narrowed by the other filters, so the choices stay put."""
+    facets = match_archive.list_facets(
+        oid=make_skey(user.id, oid) if oid else None,
+        user_id=None if oid else user.id,
+    )
+    return MatchFacets.model_validate(facets)
 
 
 @router.post(

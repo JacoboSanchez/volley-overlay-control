@@ -1708,6 +1708,35 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "MatchFacets": {
+        "properties": {
+          "modes": {
+            "items": {
+              "enum": [
+                "indoor",
+                "beach",
+                "table_tennis"
+              ],
+              "type": "string"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "modes",
+          "teams"
+        ],
+        "title": "MatchFacets",
+        "type": "object"
+      },
       "MatchPointInfo": {
         "description": "Per-team flags signalling that the next point would close out the\ncurrent set or the entire match.\n\nMatch point implies set point. The renderer is expected to show only\nthe more specific label (match point) when both apply. All flags\ncollapse to ``False`` once ``match_finished`` is true.",
         "properties": {
@@ -11284,6 +11313,77 @@
             }
           },
           {
+            "description": "Repeatable '<from>,<to>' Unix-seconds window (from inclusive, to exclusive); a match in any of them is kept",
+            "in": "query",
+            "name": "ended_in",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeatable '<from>,<to>' Unix-seconds window (from inclusive, to exclusive); a match in any of them is kept",
+              "title": "Ended In"
+            }
+          },
+          {
+            "description": "Only the matches in this tournament of the caller's",
+            "in": "query",
+            "name": "tournament_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the matches in this tournament of the caller's",
+              "title": "Tournament Id"
+            }
+          },
+          {
+            "description": "Only the matches that are in no tournament at all",
+            "in": "query",
+            "name": "no_tournament",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the matches that are in no tournament at all",
+              "title": "No Tournament",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Case-insensitive part of either team's name",
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive part of either team's name",
+              "title": "Team"
+            }
+          },
+          {
             "in": "cookie",
             "name": "vsession",
             "required": false,
@@ -11468,6 +11568,56 @@
             }
           },
           {
+            "description": "Only the matches in this tournament of the caller's",
+            "in": "query",
+            "name": "tournament_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the matches in this tournament of the caller's",
+              "title": "Tournament Id"
+            }
+          },
+          {
+            "description": "Only the matches that are in no tournament at all",
+            "in": "query",
+            "name": "no_tournament",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the matches that are in no tournament at all",
+              "title": "No Tournament",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Case-insensitive part of either team's name",
+            "in": "query",
+            "name": "team",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive part of either team's name",
+              "title": "Team"
+            }
+          },
+          {
             "in": "cookie",
             "name": "vsession",
             "required": false,
@@ -11514,6 +11664,74 @@
           }
         },
         "summary": "List local calendar days containing matches",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/matches/facets": {
+      "get": {
+        "description": "What the report filters can offer: only the modes that actually occur\n(so a single-mode archive needs no mode filter) and the team names to\nsuggest. Not narrowed by the other filters, so the choices stay put.",
+        "operationId": "match_facets_api_v1_matches_facets_get",
+        "parameters": [
+          {
+            "description": "Limit to a single overlay id",
+            "in": "query",
+            "name": "oid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Limit to a single overlay id",
+              "title": "Oid"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchFacets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Match modes and team names present in the caller's archive",
         "tags": [
           "Scoreboard API v1"
         ]

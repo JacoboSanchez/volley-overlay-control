@@ -27,8 +27,8 @@ import logging
 import re
 from typing import Any
 
+from sqlalchemy import ColumnElement, false, func, nullslast, or_, select
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import func, nullslast, select
 from sqlalchemy.orm import Session, load_only
 from sqlalchemy.sql import Select
 
@@ -243,13 +243,65 @@ def _scope_predicates[S: Select[Any]](
     return stmt
 
 
+MATCH_MODES = ("indoor", "beach", "table_tennis")
+MAX_FACET_TEAMS = 500
+
+
+def _team_name_expr(team: int) -> ColumnElement[str | None]:
+    """SQL for team *team*'s stored name: the first non-blank of the
+    customization keys :func:`summarize` reads, in the same order."""
+    from app.match_report.render import team_name_keys
+    return func.coalesce(*[
+        func.nullif(func.trim(MatchReport.customization[key].as_string()), "")
+        for key in team_name_keys(team)
+    ])
+
+
+def _stored_team_names(db: Session, oid: str | None, user_id: int | None) -> set[str]:
+    """Every distinct stored team name in scope, exactly as SQL yields it."""
+    names: set[str] = set()
+    for team in (1, 2):
+        expr = _team_name_expr(team)
+        stmt = _scope_predicates(select(expr).distinct(), oid, user_id)
+        if stmt is None:
+            return set()
+        for value in db.execute(stmt.where(expr.is_not(None))).scalars().all():
+            # ``summarize`` shows a team still called "Team N" as unnamed.
+            if isinstance(value, str) and value.strip() and value.strip() != f"Team {team}":
+                names.add(value)
+    return names
+
+
+def _team_predicate(
+    db: Session, oid: str | None, user_id: int | None, team: str | None,
+) -> ColumnElement[bool] | None:
+    """Predicate for "either team's name contains *team*", or ``None``.
+
+    The match is case-insensitive for any script, which neither database's
+    ``lower()``/``LIKE`` guarantees (SQLite folds ASCII only). So the names in
+    scope are folded in Python and the query then selects the matching ones
+    by equality on the very expression they were read from.
+    """
+    term = (team or "").strip().casefold()
+    if not term:
+        return None
+    wanted = [n for n in _stored_team_names(db, oid, user_id) if term in n.casefold()]
+    if not wanted:
+        return false()
+    return or_(_team_name_expr(1).in_(wanted), _team_name_expr(2).in_(wanted))
+
+
 def _summary_filters[S: Select[Any]](
     stmt: S,
     *,
     mode: str | None = None,
     ended_from: float | None = None,
     ended_to: float | None = None,
+    ended_in: list[tuple[float, float]] | None = None,
     not_in_tournament: int | None = None,
+    tournament_id: int | None = None,
+    no_tournament: bool = False,
+    team: ColumnElement[bool] | None = None,
 ) -> S:
     """Apply filters shared by summary, count, and calendar-time queries.
 
@@ -276,6 +328,26 @@ def _summary_filters[S: Select[Any]](
                 TournamentMatch.tournament_id == not_in_tournament,
             )
         ))
+    if ended_in:
+        # Several ``[from, to)`` windows (the days picked on the calendar),
+        # any of which may hold the match.
+        stmt = stmt.where(or_(*[
+            (MatchReport.ended_at >= start) & (MatchReport.ended_at < end)
+            for start, end in ended_in
+        ]))
+    if tournament_id is not None:
+        # As above: ownership of the tournament is the caller's check.
+        stmt = stmt.where(MatchReport.id.in_(
+            select(TournamentMatch.match_report_id).where(
+                TournamentMatch.tournament_id == tournament_id,
+            )
+        ))
+    if no_tournament:
+        stmt = stmt.where(MatchReport.id.not_in(
+            select(TournamentMatch.match_report_id)
+        ))
+    if team is not None:
+        stmt = stmt.where(team)
     return stmt
 
 
@@ -288,7 +360,11 @@ def list_matches(
     mode: str | None = None,
     ended_from: float | None = None,
     ended_to: float | None = None,
+    ended_in: list[tuple[float, float]] | None = None,
     not_in_tournament: int | None = None,
+    tournament_id: int | None = None,
+    no_tournament: bool = False,
+    team: str | None = None,
     sort: str = "ended",
     direction: str = "desc",
 ) -> list[dict]:
@@ -315,7 +391,11 @@ def list_matches(
             mode=mode,
             ended_from=ended_from,
             ended_to=ended_to,
+            ended_in=ended_in,
             not_in_tournament=not_in_tournament,
+            tournament_id=tournament_id,
+            no_tournament=no_tournament,
+            team=_team_predicate(db, oid, user_id, team),
         )
         order_col = MatchReport.duration_s if sort == "duration" else MatchReport.ended_at
         # Preserve the previous UI's treatment of missing values as zero while
@@ -339,7 +419,11 @@ def count_matches(
     mode: str | None = None,
     ended_from: float | None = None,
     ended_to: float | None = None,
+    ended_in: list[tuple[float, float]] | None = None,
     not_in_tournament: int | None = None,
+    tournament_id: int | None = None,
+    no_tournament: bool = False,
+    team: str | None = None,
 ) -> int:
     """Total matches in the same scope ``list_matches`` would use."""
     with session_scope() as db:
@@ -353,7 +437,11 @@ def count_matches(
             mode=mode,
             ended_from=ended_from,
             ended_to=ended_to,
+            ended_in=ended_in,
             not_in_tournament=not_in_tournament,
+            tournament_id=tournament_id,
+            no_tournament=no_tournament,
+            team=_team_predicate(db, oid, user_id, team),
         )
         return int(db.execute(stmt).scalar_one())
 
@@ -364,6 +452,9 @@ def list_match_times(
     user_id: int | None = None,
     mode: str | None = None,
     not_in_tournament: int | None = None,
+    tournament_id: int | None = None,
+    no_tournament: bool = False,
+    team: str | None = None,
 ) -> list[float]:
     """Return only non-null end timestamps for calendar highlighting.
 
@@ -375,11 +466,31 @@ def list_match_times(
         if stmt is None:
             return []
         stmt = _summary_filters(
-            stmt, mode=mode, not_in_tournament=not_in_tournament,
+            stmt,
+            mode=mode,
+            not_in_tournament=not_in_tournament,
+            tournament_id=tournament_id,
+            no_tournament=no_tournament,
+            team=_team_predicate(db, oid, user_id, team),
         ).where(MatchReport.ended_at.is_not(None))
         return [
             float(ts) for ts in db.execute(stmt).scalars().all() if ts is not None
         ]
+
+
+def list_facets(oid: str | None = None, *, user_id: int | None = None) -> dict[str, list[str]]:
+    """What the caller's archive can be filtered by: the match modes it
+    holds (in :data:`MATCH_MODES` order) and its team names, sorted without
+    regard to case and capped at :data:`MAX_FACET_TEAMS`."""
+    with session_scope() as db:
+        mode = MatchReport.final_state["config"]["mode"].as_string()
+        stmt = _scope_predicates(select(mode).distinct(), oid, user_id)
+        if stmt is None:
+            return {"modes": [], "teams": []}
+        present = set(db.execute(stmt).scalars().all())
+        names = {n.strip() for n in _stored_team_names(db, oid, user_id)}
+        teams = sorted(names, key=lambda n: (n.casefold(), n))[:MAX_FACET_TEAMS]
+        return {"modes": [m for m in MATCH_MODES if m in present], "teams": teams}
 
 
 def _latest_match_stmt(oid: str) -> Select[Any] | None:
