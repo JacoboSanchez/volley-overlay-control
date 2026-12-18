@@ -326,9 +326,16 @@ def test_team_names_follow_a_changed_customization(auth_client, db_session):
     assert _ids(auth_client, "&team=before") == []
 
 
+BULK = 8500
+
+
 def test_a_broad_team_term_over_many_names(auth_client, db_session):
     """One letter that occurs in thousands of distinct names: the filter is a
-    column test, so there is no list of names to outgrow a statement."""
+    column test, so there is no list of names to outgrow a statement.
+
+    The size is the point. Binding every matching name once per side needs
+    ``4 * BULK`` parameters here, past SQLite's limit of 32766 — which is how
+    this request used to answer 500."""
     uid = auth_client.test_user_id
     with session_scope() as db:
         db.add_all([
@@ -338,12 +345,12 @@ def test_a_broad_team_term_over_many_names(auth_client, db_session):
                 customization={"Team 1 Name": f"Club {i:05d}", "Team 2 Name": f"Rival {i:05d}"},
                 audit_log=[],
             )
-            for i in range(2500)
+            for i in range(BULK)
         ])
     res = auth_client.get("/api/v1/matches?team=c&limit=5")
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["count"] == 2500 and len(body["matches"]) == 5
+    assert body["count"] == BULK and len(body["matches"]) == 5
     assert auth_client.get("/api/v1/matches?team=club%2001234").json()["count"] == 1
     assert len(_days(auth_client, "&team=l")) == 1
     facets = auth_client.get("/api/v1/matches/facets").json()
