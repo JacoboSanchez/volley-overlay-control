@@ -529,13 +529,46 @@ class TestMatchReport:
         # Permalink anchor on the toolbar; lets the JS grab it without
         # parsing window.location.
         assert f'data-permalink="/match/{archived_match}/report"' in response.text
-        # Print button carries the include-log prompt as a
-        # ``data-include-prompt`` attribute so the JS can confirm()
-        # without re-fetching translations.
-        assert "data-include-prompt=" in response.text
+        # The include-the-timeline question is a dialog of the page's own,
+        # answered Yes or No (both print); its close button prints nothing.
+        # The browser's confirm() could only offer OK / Cancel.
+        page = response.text
+        assert 'data-action="print" aria-haspopup="dialog"' in page
+        dialog = page[page.index('<dialog class="print-ask"'):page.index("</dialog>")]
+        assert "Include the action timeline in the printout?" in dialog
+        assert '<button type="submit" value="no">No</button>' in dialog
+        assert 'value="yes" autofocus>Yes</button>' in dialog
+        assert 'value="close" aria-label="Close"' in dialog
+        assert "Cancel" not in dialog
+        assert "window.confirm(includePrompt)" not in page
         # Timeline section gets an id so the JS can toggle ``print-hidden``.
         assert 'id="report-timeline-section"' in response.text
         assert ".print-hidden" in response.text
+
+    def test_print_question_speaks_the_report_language(self, client, archived_match):
+        page = client.get(f"/match/{archived_match}/report?lang=es").text
+        dialog = page[page.index('<dialog class="print-ask"'):page.index("</dialog>")]
+        assert "¿Incluir la cronología de acciones en la impresión?" in dialog
+        assert ">Sí</button>" in dialog and ">No</button>" in dialog
+        assert 'aria-label="Cerrar"' in dialog
+
+    def test_links_are_relative_until_the_public_url_is_known(
+        self, client, archived_match, monkeypatch,
+    ):
+        # Without OVERLAY_PUBLIC_URL the page resolves the path against the
+        # address it was opened on; the script does that for both links.
+        monkeypatch.delenv("OVERLAY_PUBLIC_URL", raising=False)
+        page = client.get(f"/match/{archived_match}/report").text
+        assert f'data-permalink="/match/{archived_match}/report"' in page
+        assert "new URL(href, window.location.href)" in page
+        assert "footerLink.textContent = absolute(" in page
+
+    def test_links_carry_the_public_url(self, client, archived_match, monkeypatch):
+        monkeypatch.setenv("OVERLAY_PUBLIC_URL", "https://scores.example.com/")
+        page = client.get(f"/match/{archived_match}/report").text
+        url = f"https://scores.example.com/match/{archived_match}/report"
+        assert f'data-permalink="{url}"' in page
+        assert f'<a href="{url}" class="footer-permalink">{url}</a>' in page
 
     def _seed_minimal_chart_audit(self, oid: str) -> None:
         """Two-point audit log so the chart layer has something to plot."""

@@ -227,8 +227,11 @@ class TestFilters:
             assert 'aria-label="2026-12-01"' in page, query
             assert 'aria-label="2026-11-29"' not in page, query
             assert "November 2026" in page and '<span class="cal-cell">29</span>' in page
-        # The header keeps the whole event's date range.
-        assert "2026-11-29 – 2026-12-01" in anon.get(f"/event/{token}?team=owls").text
+        # The header's dates describe the matches on screen, as its counts do.
+        assert "2026-11-29 – 2026-12-01" in everything
+        owls = anon.get(f"/event/{token}?team=owls").text
+        header = owls[owls.index('<div class="stats">'):owls.index("</header>")]
+        assert "<span>2026-12-01</span>" in header and "2026-11-29" not in header
 
     def test_the_chosen_day_stays_a_link_to_clear_it(self, client, anon, db_session):
         t, _first, _second = self._two_days(client, db_session)

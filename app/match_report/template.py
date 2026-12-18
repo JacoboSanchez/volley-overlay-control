@@ -114,6 +114,25 @@ REPORT_TEMPLATE = """<!doctype html>
   .toolbar button:hover,
   .toolbar .toolbar-link:hover {{ background: var(--surface2); }}
   .toolbar button:disabled {{ opacity: 0.6; cursor: default; }}
+  .print-ask {{
+    max-width: min(92vw, 380px); padding: 20px; border: 1px solid var(--border);
+    border-radius: 14px; background: var(--surface); color: var(--fg);
+  }}
+  .print-ask::backdrop {{ background: rgba(0, 0, 0, 0.45); }}
+  .print-ask form {{ margin: 0; }}
+  .print-ask-head {{ display: flex; gap: 12px; align-items: flex-start; }}
+  .print-ask-q {{ flex: 1 1 auto; margin: 0; font-size: 16px; line-height: 1.4; }}
+  .print-ask-actions {{ display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }}
+  .print-ask button {{
+    cursor: pointer; font: inherit; font-size: 14px; min-height: 40px; padding: 0 18px;
+    border: 1px solid var(--border); background: var(--btn-bg); color: var(--fg); border-radius: 10px;
+  }}
+  .print-ask button:hover {{ background: var(--surface2); }}
+  .print-ask .print-ask-yes {{ background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 600; }}
+  .print-ask .print-ask-close {{
+    min-width: 40px; padding: 0; border-color: transparent; background: transparent;
+    color: var(--muted); font-size: 22px; line-height: 1;
+  }}
   .toolbar .phase-chip {{
     display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px;
     border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 13px;
@@ -406,7 +425,7 @@ REPORT_TEMPLATE = """<!doctype html>
   }}
   @media print {{
     body {{ padding: 0; max-width: none; background: #fff; }}
-    .toolbar, .more-block {{ display: none; }}
+    .toolbar, .more-block, .print-ask {{ display: none; }}
     .timeline {{ max-height: none; overflow: visible; }}
     .hero, .card, .highlights {{ break-inside: avoid; }}
     .chart-scroll {{ overflow: visible; }}
@@ -429,10 +448,10 @@ REPORT_TEMPLATE = """<!doctype html>
     <button type="button" data-action="copy"
             data-default-label="{btn_copy}"
             data-ok-label="{btn_copy_ok}">{btn_copy}</button>
-    <button type="button" data-action="print"
-            data-include-prompt="{btn_print_include_prompt}">{btn_print}</button>
+    <button type="button" data-action="print"{print_button_attrs}>{btn_print}</button>
     <a class="toolbar-link" href="{csv_href}" download>{btn_csv}</a>
   </div>
+  {print_dialog}
   <h1 class="sr-only">{match_label}</h1>
 </header>
 
@@ -492,34 +511,57 @@ REPORT_TEMPLATE = """<!doctype html>
     tokenUrl = null;
   }});
 
+  // A link is only useful whole: without ``OVERLAY_PUBLIC_URL`` the server
+  // hands out a path, so resolve it against the address this page was
+  // opened on — for the copy button and for the footer that gets printed.
+  const absolute = (href) => new URL(href, window.location.href).href;
+  const footerLink = document.querySelector('.footer-permalink');
+  if (footerLink) {{
+    footerLink.textContent = absolute(footerLink.getAttribute('href'));
+  }}
+
   const toolbar = document.querySelector('.toolbar');
   if (!toolbar) return;
-  const permalink = toolbar.getAttribute('data-permalink') || window.location.href;
-  const printBtn = toolbar.querySelector('button[data-action="print"]');
-  const includePrompt = printBtn ? printBtn.getAttribute('data-include-prompt') : '';
+  const permalink = absolute(toolbar.getAttribute('data-permalink') || window.location.href);
   const timelineSection = document.getElementById('report-timeline-section');
+  const ask = document.getElementById('print-ask');
+
+  // Prints, leaving the timeline out of the paper copy when asked to:
+  // the class only takes effect at print time and is removed afterwards.
+  const printReport = (include) => {{
+    if (!include && timelineSection) {{
+      timelineSection.classList.add('print-hidden');
+    }}
+    try {{
+      window.print();
+    }} finally {{
+      if (!include && timelineSection) {{
+        timelineSection.classList.remove('print-hidden');
+      }}
+    }}
+  }};
+  if (ask) {{
+    // Yes / No print; the close button and Escape leave without printing.
+    ask.addEventListener('close', () => {{
+      const answer = ask.returnValue;
+      if (answer === 'yes' || answer === 'no') printReport(answer === 'yes');
+    }});
+  }}
   toolbar.addEventListener('click', async (event) => {{
     const target = event.target.closest('button[data-action]');
     if (!target) return;
     const action = target.getAttribute('data-action');
     if (action === 'print') {{
-      // ``confirm`` returns true when the operator wants the timeline
-      // included; declining hides the section just for the duration
-      // of the print dialog and restores it afterwards. Falsy
-      // ``timelineSection`` (no timeline emitted at all) skips the
-      // toggle so we never strip a missing element.
-      const include = includePrompt
-        ? window.confirm(includePrompt)
-        : true;
-      if (!include && timelineSection) {{
-        timelineSection.classList.add('print-hidden');
-      }}
-      try {{
-        window.print();
-      }} finally {{
-        if (!include && timelineSection) {{
-          timelineSection.classList.remove('print-hidden');
-        }}
+      // No timeline on the page, nothing to ask.
+      if (!ask) {{
+        printReport(true);
+      }} else if (typeof ask.showModal === 'function') {{
+        ask.returnValue = '';
+        ask.showModal();
+      }} else {{
+        // A browser without <dialog>: the plain question still decides.
+        const question = ask.querySelector('.print-ask-q');
+        printReport(window.confirm(question ? question.textContent : ''));
       }}
       return;
     }}

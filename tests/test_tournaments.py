@@ -285,6 +285,21 @@ class TestShareAccess:
         # The copy-link button still hands the next reader a working link.
         assert f'data-permalink="/match/{m}/report?t={token}"' in page
 
+    def test_shared_report_link_carries_the_public_url(self, client, anon, monkeypatch):
+        monkeypatch.setenv("OVERLAY_PUBLIC_URL", "https://scores.example.com")
+        m = _archive(client.test_user_id)
+        token = _create(client, match_ids=[m])["share_token"]
+        page = anon.get(f"/match/{m}/report?t={token}").text
+        base = f"https://scores.example.com/match/{m}/report"
+        assert f'data-permalink="{base}?t={token}"' in page
+        assert f'<a href="{base}" class="footer-permalink">' in page
+
+    def test_report_without_a_timeline_asks_nothing_before_printing(self, client):
+        m = _archive(client.test_user_id)
+        page = client.get(f"/match/{m}/report").text
+        assert 'id="report-timeline-section"' not in page
+        assert '<dialog class="print-ask"' not in page and "aria-haspopup" not in page
+
     def test_owner_report_without_token_has_no_back_link(self, client):
         m = _archive(client.test_user_id)
         _create(client, match_ids=[m])
@@ -385,6 +400,44 @@ class TestPublicPage:
         assert won.index("Wolves") < won.index('<div class="line">') < won.index("Hawks")
         # No winner card without a phase that decides the winner.
         assert "Champion" not in page and "Leader" not in page
+
+    def test_header_counts_follow_the_filters(self, client, anon):
+        uid = client.test_user_id
+        m1 = _played(uid, ("Wolves", "Hawks"), [(25, 20), (25, 20)])
+        m2 = _played(uid, ("Herons", "Owls"), [(25, 20), (18, 25), (15, 9)])
+        m3 = _played(uid, ("Owls", "Wolves"), [(25, 20), (25, 20)])
+        t = _create(client, match_ids=[m1, m2, m3])
+        token = t["share_token"]
+
+        def stats(query=""):
+            page = anon.get(f"/event/{token}{query}").text
+            return page[page.index('<div class="stats">'):page.index("</header>")]
+
+        # No filter: the whole event, as before.
+        whole = stats()
+        assert "<b>4</b> teams" in whole and "<b>3</b> matches" in whole
+        assert "<b>7</b> sets played" in whole and " of " not in whole
+        # A team: only its matches, and out of how many.
+        wolves = stats("?team=wolves")
+        assert "<b>3</b> teams" in wolves and "<b>2</b> of 3 matches" in wolves
+        assert "<b>4</b> sets played" in wolves
+        # A phase: the same.
+        res = client.patch(
+            f"/api/v1/tournaments/{t['id']}", json={"phases": [{"name": "Final"}]},
+        )
+        final = res.json()["phases"][0]["id"]
+        client.post(
+            f"/api/v1/tournaments/{t['id']}/matches/phase",
+            json={"match_ids": [m2], "phase_id": final},
+        )
+        in_final = stats(f"?phase={final}")
+        assert "<b>2</b> teams" in in_final and "<b>1</b> of 3 matches" in in_final
+        assert "<b>3</b> sets played" in in_final
+        # Nothing left: zeros, still out of the event's total.
+        none = stats(f"?phase={final}&team=hawks")
+        assert "<b>0</b> teams" in none and "<b>0</b> of 3 matches" in none
+        # Another language, another grammar for "of N".
+        assert "<b>2</b> von 3 Spielen" in stats("?team=wolves&lang=de")
 
     def test_team_filter(self, client, anon):
         uid = client.test_user_id

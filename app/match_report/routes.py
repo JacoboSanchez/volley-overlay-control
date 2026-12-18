@@ -39,6 +39,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
 from app.api import match_archive
+from app.api.overlay_links_service import configured_public_url
 from app.match_report.access import check_read_access
 from app.match_report.cards import _render_highlights
 from app.match_report.color_utils import (
@@ -269,7 +270,12 @@ def match_report(
     # stays the bare report URL: printing one report must not hand out the
     # token that opens the whole tournament. Only the interactive copy-link
     # button (``permalink``) carries it.
-    footer_permalink = f"/match/{match_id}/report"
+    #
+    # Both are absolute when ``OVERLAY_PUBLIC_URL`` names the public address,
+    # so a pasted or printed link opens. Without it they stay relative and the
+    # page's script resolves them against the address it was opened on, which
+    # is right for its reader even behind a proxy that hides the host.
+    footer_permalink = f"{configured_public_url()}/match/{match_id}/report"
     permalink = footer_permalink
     tournament_back = ""
     more_matches = ""
@@ -413,9 +419,8 @@ def match_report(
         generated_at_display=_fmt_ts_html(time.time()),
         btn_print=html.escape(_t(locale, "print")),
         # No timeline, no "include it in the printout?" question.
-        btn_print_include_prompt=html.escape(
-            _t(locale, "printIncludeLogPrompt"), quote=True,
-        ) if timeline_section else "",
+        print_button_attrs=' aria-haspopup="dialog"' if timeline_section else "",
+        print_dialog=_print_dialog(locale) if timeline_section else "",
         btn_copy=html.escape(_t(locale, "copyLink")),
         btn_copy_ok=html.escape(_t(locale, "copyLinkOk")),
         btn_csv=html.escape(_t(locale, "downloadCsv")),
@@ -429,6 +434,30 @@ def match_report(
     # the same headers the event page itself sends.
     return HTMLResponse(
         content=rendered, headers=SHARE_HEADERS if tournament is not None else None,
+    )
+
+
+def _print_dialog(locale: str) -> str:
+    """The "include the timeline?" question asked before printing.
+
+    Its own dialog, not ``window.confirm``: the browser's box can only say
+    OK / Cancel, and "Cancel" reads as "don't print". Yes and No both print;
+    the close button and Escape leave without printing.
+    """
+    esc = html.escape
+    return (
+        '<dialog class="print-ask" id="print-ask" aria-labelledby="print-ask-q">'
+        '<form method="dialog">'
+        '<div class="print-ask-head">'
+        f'<p class="print-ask-q" id="print-ask-q">{esc(_t(locale, "printIncludeLogPrompt"))}</p>'
+        '<button type="submit" class="print-ask-close" value="close" '
+        f'aria-label="{esc(_t(locale, "close"), quote=True)}">\u00d7</button>'
+        "</div>"
+        '<div class="print-ask-actions">'
+        f'<button type="submit" value="no">{esc(_t(locale, "printNo"))}</button>'
+        f'<button type="submit" class="print-ask-yes" value="yes" autofocus>'
+        f'{esc(_t(locale, "printYes"))}</button>'
+        "</div></form></dialog>"
     )
 
 

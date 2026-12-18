@@ -73,6 +73,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lost": "Lost", "lostAbbr": "L", "sets": "Sets", "points": "Points",
         "ratio": "Ratio", "record": "{w} won · {l} lost", "filters": "Filters",
         "noFilterMatches": "No matches for these filters.", "clearFilters": "Clear filters",
+        "ofTotalMatches": "of {total} matches", "ofOneMatch": "of 1 match",
     },
     "es": {
         "champion": "Campeón", "leader": "Líder", "allTeams": "Todos los equipos",
@@ -82,7 +83,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lost": "Perdidos", "lostAbbr": "P", "sets": "Sets", "points": "Puntos",
         "ratio": "Ratio", "record": "{w} ganados · {l} perdidos", "filters": "Filtros",
         "noFilterMatches": "Ningún partido coincide con estos filtros.",
-        "clearFilters": "Quitar filtros",
+        "clearFilters": "Quitar filtros", "ofTotalMatches": "de {total} partidos", "ofOneMatch": "de 1 partido",
     },
     "pt": {
         "champion": "Campeão", "leader": "Líder", "allTeams": "Todas as equipas",
@@ -92,7 +93,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lost": "Derrotas", "lostAbbr": "D", "sets": "Sets", "points": "Pontos",
         "ratio": "Rácio", "record": "{w} vitórias · {l} derrotas", "filters": "Filtros",
         "noFilterMatches": "Nenhum jogo corresponde a estes filtros.",
-        "clearFilters": "Limpar filtros",
+        "clearFilters": "Limpar filtros", "ofTotalMatches": "de {total} jogos", "ofOneMatch": "de 1 jogo",
     },
     "it": {
         "champion": "Campione", "leader": "Capolista", "allTeams": "Tutte le squadre",
@@ -102,7 +103,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lost": "Perse", "lostAbbr": "P", "sets": "Set", "points": "Punti",
         "ratio": "Quoziente", "record": "{w} vinte · {l} perse", "filters": "Filtri",
         "noFilterMatches": "Nessuna partita corrisponde a questi filtri.",
-        "clearFilters": "Rimuovi filtri",
+        "clearFilters": "Rimuovi filtri", "ofTotalMatches": "su {total} partite", "ofOneMatch": "su 1 partita",
     },
     "fr": {
         "champion": "Champion", "leader": "Leader", "allTeams": "Toutes les équipes",
@@ -112,7 +113,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lost": "Perdus", "lostAbbr": "P", "sets": "Sets", "points": "Points",
         "ratio": "Ratio", "record": "{w} gagnés · {l} perdus", "filters": "Filtres",
         "noFilterMatches": "Aucun match ne correspond à ces filtres.",
-        "clearFilters": "Effacer les filtres",
+        "clearFilters": "Effacer les filtres", "ofTotalMatches": "sur {total} matchs", "ofOneMatch": "sur 1 match",
     },
     "de": {
         "champion": "Sieger", "leader": "Tabellenführer", "allTeams": "Alle Teams",
@@ -122,6 +123,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "lost": "Niederlagen", "lostAbbr": "N", "sets": "Sätze", "points": "Punkte",
         "ratio": "Quotient", "record": "{w} Siege · {l} Niederlagen", "filters": "Filter",
         "noFilterMatches": "Keine Spiele für diese Filter.", "clearFilters": "Filter zurücksetzen",
+        "ofTotalMatches": "von {total} Spielen", "ofOneMatch": "von 1 Spiel",
     },
 }
 
@@ -639,17 +641,31 @@ def _team_names(matches: list[_Match]) -> dict[str, str]:
     return names
 
 
-def _header(locale: str, name: str, matches: list[_Match], days: list[str],
-            team_count: int) -> str:
+def _header(locale: str, name: str, shown: list[_Match], total: int, *,
+            filtered: bool) -> str:
+    """Title and the event in numbers: its days, teams, matches and sets.
+
+    The numbers describe the matches on screen, so a filter changes them
+    too; while one is on, the match count says out of how many ("3 of 9
+    matches") so the smaller numbers never pass for the whole event.
+    """
     esc = html.escape
+    days = sorted({d for m in shown if (d := _day_key(m.ended_at))})
     stats = []
     if days:
         stats.append(esc(days[0] if days[0] == days[-1] else f"{days[0]} – {days[-1]}"))
-    for key, n in (
-        ("teams", team_count), ("matches", len(matches)),
-        ("sets", sum(len(m.set_scores) for m in matches)),
-    ):
-        stats.append(f"<b>{n}</b> {esc(_noun(locale, key, n))}")
+    team_count = len(_team_names(shown))
+    stats.append(f"<b>{team_count}</b> {esc(_noun(locale, 'teams', team_count))}")
+    if filtered:
+        stats.append(
+            f"<b>{len(shown)}</b> "
+            + esc(_t(locale, "ofOneMatch") if total == 1
+                  else _t(locale, "ofTotalMatches", total=total))
+        )
+    else:
+        stats.append(f"<b>{total}</b> {esc(_noun(locale, 'matches', total))}")
+    sets = sum(len(m.set_scores) for m in shown)
+    stats.append(f"<b>{sets}</b> {esc(_noun(locale, 'sets', sets))}")
     return (
         f"<header><h1>{esc(name)}</h1>"
         f'<div class="stats">{"".join(f"<span>{s}</span>" for s in stats)}</div></header>'
@@ -843,7 +859,7 @@ def _render(token: str, locale: str, name: str, phases: list[_Phase],
         '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">\n'
         f"<title>{esc(name)}</title>\n<style>\n{_CSS}</style></head>\n"
-        f"<body><main>{_header(locale, name, matches, days, len(team_names))}"
+        f"<body><main>{_header(locale, name, visible, len(matches), filtered=filtered)}"
         f"{_winner_card(token, locale, phases, matches)}"
         + _filters(
             token, locale, phases, days, filter_days, team_names,

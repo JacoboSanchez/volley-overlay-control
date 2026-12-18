@@ -53,7 +53,9 @@ archive by hand.
   already chosen, a day without matches in the link is ignored, and filters
   that leave nothing show a **Clear filters** link. Match times are shown in
   the visitor's own time zone, as on the match report. The team filter is
-  applied with a **Filter** button rather than on selection.
+  applied with a **Filter** button rather than on selection. With a filter
+  on, the header's dates, teams and sets describe only the matches listed,
+  and the match count says out of how many (“6 of 9 matches”).
 - **Event links stay private.** A report opened from an event sends
   `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, like the event
   page, and printing it no longer prints the share token in the page
@@ -129,6 +131,17 @@ archive by hand.
   `0010_tournament_auto_add_phase` (one phase column) and
   `0011_match_report_team_names` (four team-name columns on archived
   matches, filled for existing ones) run automatically on startup.
+- **Printing a report asks Yes or No.** The “Include the action timeline in
+  the printout?” question is now the report's own dialog with **Yes** and
+  **No** (both print) and a close button that prints nothing, instead of
+  the browser's OK / Cancel box, where “Cancel” read as “don't print”.
+
+### Fixed
+
+- **Copy link on a match report copies a link that opens.** It copied only
+  the path (`/match/<id>/report`). The link and the permalink printed in
+  the footer now start with `OVERLAY_PUBLIC_URL` when it is set, and
+  otherwise with the address the report was opened on.
 
 ## [7.7.5] - 2026-12-17
 
