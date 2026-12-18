@@ -145,6 +145,19 @@
   padding: 0;
 }
 
+/* For a screen reader only (a status line the page shows otherwise). */
+.acc-sr-only {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
 .acc-layout {
   display: grid;
   grid-template-columns: 220px 1fr;
@@ -324,15 +337,14 @@
   color: #e6e9ef;
 }
 
-/* Reports filter row: keep the match-type select, the day-filter button and
-   the count on one centred line. The select uses an inline label (rather than
-   the stacked ``.acc-field``) so it's the same height as the day button. */
+/* The line above a report list: its count and the bulk actions. */
 .acc-reports-filters {
   margin: 12px 0;
   align-items: center;
   gap: 12px;
 }
 
+/* A control with its label beside it (the phase pickers of an event). */
 .acc-filter-inline {
   display: inline-flex;
   align-items: center;
@@ -342,6 +354,7 @@
   color: #98a2b3;
 }
 
+/* A filter-bar control: as wide as its content, not the whole row. */
 .acc-filter-select {
   width: auto;
   padding: 8px 10px;
@@ -384,17 +397,21 @@
 .acc-filter-team {
   width: 180px;
 }
-.acc-fclear {
-  padding: 8px 4px;
-}
 .acc-fchips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin: 8px 0 0;
 }
-.acc-fchips:focus {
+/* Focus lands on the group when a chip is removed: show it to a keyboard,
+   not after a click. */
+.acc-fchips:focus:not(:focus-visible) {
   outline: none;
+}
+.acc-fchips:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid #4f8cff;
+  outline-offset: 2px;
 }
 .acc-fchips:empty {
   margin: 0;
@@ -410,6 +427,12 @@
   padding: 2px 4px 2px 10px;
 }
 .acc-fchip button {
+  /* At least 24 × 24: the smallest target that is easy to hit. */
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-height: 24px;
+  min-width: 24px;
   background: none;
   border: 0;
   border-radius: 50%;
@@ -567,6 +590,14 @@
   font-size: 0.72rem;
   background: #20262f;
   color: #c2c8d2;
+}
+/* A scoreboard's "id — description" in a match table: never wraps. */
+.acc-board-pill {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 /* Shared empty / "nothing here yet" callout used across the account pages so
@@ -1533,17 +1564,16 @@
   display: inline-flex;
   gap: 4px;
 }
-.acc-cal-link {
-  background: none;
-  border: 0;
+/* A ``.acc-link`` with a button's hit area: the calendar's footer actions
+   and "Clear filters". */
+.acc-link-btn {
   border-radius: 6px;
   color: #7fb0ff;
-  cursor: pointer;
   font: inherit;
   font-size: 0.85rem;
   padding: 6px 8px;
 }
-.acc-cal-link[aria-disabled='true'] {
+.acc-link-btn[aria-disabled='true'] {
   color: #5a616e;
   cursor: default;
 }

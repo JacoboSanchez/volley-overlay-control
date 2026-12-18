@@ -282,8 +282,11 @@ def _add_matches(
             for rid in fresh
         ])
         .on_conflict_do_nothing(index_elements=["tournament_id", "match_report_id"])
+        # Count the rows that landed from RETURNING: ``rowcount`` of a
+        # multi-row insert is not reported by every driver (psycopg gives -1).
+        .returning(TournamentMatch.id)
     )
-    return int(getattr(result, "rowcount", 0) or 0)
+    return len(result.all())
 
 
 def remove_matches(

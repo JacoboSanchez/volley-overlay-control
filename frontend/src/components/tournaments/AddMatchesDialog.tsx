@@ -1,32 +1,30 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { OverlayPayload } from '../../api/overlays';
-import { listReportDays, listReports } from '../../api/reports';
+import { listReports } from '../../api/reports';
 import type { MatchSummary } from '../../api/reports';
 import { addTournamentMatches } from '../../api/tournaments';
 import type { TournamentDetail } from '../../api/tournaments';
 import { useAsyncRunner } from '../../hooks/useAsyncAction';
 import { useSelection } from '../../hooks/useSelection';
 import { useI18n } from '../../i18n';
-import { overlayLabel } from '../../utils/overlayLabel';
-import { MATCH_PAGE_SIZE as PAGE_SIZE } from '../../utils/paging';
+import { MATCH_PAGE_SIZE as PAGE_SIZE, pageCountFor } from '../../utils/paging';
 import Dialog from '../Dialog';
 import MatchCalendar from '../MatchCalendar';
 import {
-  dayChips,
   FilterChips,
   FilterField,
-  modeLabel,
+  ResultStatus,
+  ScoreboardFilter,
   TeamFilter,
   TypeFilter,
+  useMatchDays,
   useMatchFacets,
+  useMatchFilters,
 } from '../MatchFilters';
-import type { FilterChip } from '../MatchFilters';
 import Pager from '../Pager';
 import RetryError from '../RetryError';
 import MatchTable from './MatchTable';
 import PhaseSelect from './PhaseSelect';
-
-const NO_DAYS: string[] = [];
 
 /** Which matches the picker lists, by where they already are. */
 type Show = 'this' | 'any' | 'all';
@@ -58,27 +56,30 @@ export default function AddMatchesDialog({ open, ...picker }: PickerProps & { op
 }
 
 function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [oid, setOid] = useState('');
-  const [selectedDays, setSelectedDays] = useState<string[]>([]);
-  const [mode, setMode] = useState('');
-  const [team, setTeam] = useState('');
   const [show, setShow] = useState<Show>('this');
   const facets = useMatchFacets(oid || undefined);
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<MatchSummary[] | null>(null);
   const [total, setTotal] = useState(0);
-  // The days with a match, and the filters they were read for.
-  const [days, setDays] = useState<{ key: string; days: string[] }>({ key: '', days: [] });
   const [phaseId, setPhaseId] = useState<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const adding = useAsyncRunner();
   const sel = useSelection<string>();
+  const { clear: clearSelection } = sel;
   const tournamentId = tournament.id;
 
-  // A type none of the listed scoreboard's matches have is no filter.
-  const activeMode = facets.modes.includes(mode) ? mode : '';
+  /** A filter change shows a different list: start it from its first page
+   *  with nothing ticked, so "Add N" only ever counts rows that were seen
+   *  under the filters now on screen. (Paging keeps the selection.) */
+  const resetList = useCallback(() => {
+    setPage(0);
+    clearSelection();
+  }, [clearSelection]);
+  const filters = useMatchFilters({ facets, onRefilter: resetList });
+  const selectedDays = filters.values.days;
   const where = useMemo(
     () =>
       show === 'this'
@@ -88,7 +89,12 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
           : {},
     [show, tournamentId],
   );
-  const daysKey = [oid, activeMode, team, show].join('|');
+  // What both the list and its calendar are asked for.
+  const scope = useMemo(
+    () => ({ ...(oid ? { oid } : {}), ...filters.params, ...where }),
+    [oid, filters.params, where],
+  );
+  const days = useMatchDays(scope);
 
   // A filter change starts a new request while the previous one can still
   // be in flight: the cleanup flag keeps a late answer from overwriting it.
@@ -97,13 +103,10 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
     setRows(null);
     setLoadFailed(false);
     listReports({
-      ...(oid ? { oid } : {}),
-      ...(activeMode ? { mode: activeMode } : {}),
-      ...(team ? { team } : {}),
+      ...scope,
       days: selectedDays,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
-      ...where,
     })
       .then((res) => {
         if (stale) return;
@@ -119,58 +122,11 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
     return () => {
       stale = true;
     };
-  }, [oid, activeMode, team, selectedDays, page, where, attempt]);
+  }, [scope, selectedDays, page, attempt]);
 
-  useEffect(() => {
-    let stale = false;
-    const key = daysKey;
-    listReportDays({
-      ...(oid ? { oid } : {}),
-      ...(activeMode ? { mode: activeMode } : {}),
-      ...(team ? { team } : {}),
-      ...where,
-    })
-      .then((res) => {
-        if (!stale) setDays({ key, days: res.days });
-      })
-      .catch(() => {
-        if (!stale) setDays({ key, days: [] });
-      });
-    return () => {
-      stale = true;
-    };
-  }, [oid, activeMode, team, where, daysKey]);
-
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = pageCountFor(total);
   const isMember = (m: MatchSummary) => m.tournaments?.some((x) => x.id === tournamentId) ?? false;
-  const filtered = Boolean(oid || selectedDays.length || activeMode || team || show !== 'this');
-
-  /** A filter change shows a different list: start it from its first page
-   *  with nothing ticked, so "Add N" only ever counts rows that were seen
-   *  under the filters now on screen. (Paging keeps the selection.) */
-  function refilter(change: () => void) {
-    change();
-    setPage(0);
-    sel.clear();
-  }
-
-  const chips: FilterChip[] = dayChips(selectedDays, lang, (next) =>
-    refilter(() => setSelectedDays(next)),
-  );
-  if (activeMode) {
-    chips.push({
-      key: 'type',
-      label: t('acc.reports.chipType', { value: modeLabel(activeMode, t) }),
-      onRemove: () => refilter(() => setMode('')),
-    });
-  }
-  if (team) {
-    chips.push({
-      key: 'team',
-      label: t('acc.reports.chipTeam', { value: team }),
-      onRemove: () => refilter(() => setTeam('')),
-    });
-  }
+  const filtered = Boolean(oid || filters.active || show !== 'this');
 
   function submit() {
     if (adding.pending || sel.size === 0) return;
@@ -195,49 +151,42 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
         <p className="acc-muted">{t('acc.tournaments.pickerHint')}</p>
       </div>
       <div className="acc-fbar">
-        <FilterField label={t('acc.reports.scoreboard')} htmlFor="picker-scoreboard">
-          <select
-            id="picker-scoreboard"
-            className="acc-input acc-filter-select"
-            value={oid}
-            onChange={(e) => refilter(() => setOid(e.target.value))}
-            data-testid="picker-scoreboard"
-          >
-            <option value="">{t('acc.reports.allScoreboards')}</option>
-            {overlays.map((o) => (
-              <option key={o.oid} value={o.oid}>
-                {overlayLabel(o)}
-              </option>
-            ))}
-          </select>
-        </FilterField>
+        <ScoreboardFilter
+          id="picker-scoreboard"
+          testId="picker-scoreboard"
+          overlays={overlays}
+          value={oid}
+          onChange={(next) => {
+            setOid(next);
+            resetList();
+          }}
+        />
         <TypeFilter
           modes={facets.modes}
-          value={activeMode}
-          onChange={(next) => refilter(() => setMode(next))}
+          value={filters.values.mode}
+          onChange={filters.set.mode}
           testId="picker-mode"
         />
         <FilterField label={t('acc.reports.days')}>
           <MatchCalendar
             // Remounted per set of filters, and empty until their days arrive:
             // the calendar opens on the newest month of its first days only.
-            key={daysKey}
-            matchDays={days.key === daysKey ? days.days : NO_DAYS}
+            key={days.scope}
+            matchDays={days.days}
             selected={selectedDays}
-            onSelect={(next) => refilter(() => setSelectedDays(next))}
+            onSelect={filters.set.days}
           />
         </FilterField>
-        <TeamFilter
-          teams={facets.teams}
-          value={team}
-          onChange={(next) => refilter(() => setTeam(next))}
-        />
+        <TeamFilter teams={facets.teams} value={filters.values.team} onChange={filters.set.team} />
         <FilterField label={t('acc.tournaments.pickerShow')} htmlFor="picker-show">
           <select
             id="picker-show"
             className="acc-input acc-filter-select"
             value={show}
-            onChange={(e) => refilter(() => setShow(e.target.value as Show))}
+            onChange={(e) => {
+              setShow(e.target.value as Show);
+              resetList();
+            }}
             data-testid="picker-show"
           >
             {SHOWS.map((key) => (
@@ -248,7 +197,8 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
           </select>
         </FilterField>
       </div>
-      <FilterChips chips={chips} />
+      <FilterChips chips={filters.chips} />
+      <ResultStatus shown={rows === null ? null : rows.length} total={total} />
       {adding.error && <div className="acc-error">{adding.error}</div>}
       {loadFailed && (
         <RetryError
@@ -268,6 +218,7 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
         ) : (
           <MatchTable
             matches={rows}
+            overlays={overlays}
             sel={sel}
             selectAllLabel={(all) => t(all ? 'acc.reports.deselectPage' : 'acc.reports.selectPage')}
             isLocked={isMember}

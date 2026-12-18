@@ -11175,65 +11175,6 @@
             }
           },
           {
-            "description": "Filter by match mode",
-            "in": "query",
-            "name": "mode",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "indoor",
-                    "beach",
-                    "table_tennis"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Filter by match mode",
-              "title": "Mode"
-            }
-          },
-          {
-            "description": "Inclusive Unix-seconds end time",
-            "in": "query",
-            "name": "ended_from",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Inclusive Unix-seconds end time",
-              "title": "Ended From"
-            }
-          },
-          {
-            "description": "Exclusive Unix-seconds end time",
-            "in": "query",
-            "name": "ended_to",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Exclusive Unix-seconds end time",
-              "title": "Ended To"
-            }
-          },
-          {
             "description": "Summary column to sort",
             "in": "query",
             "name": "sort",
@@ -11293,23 +11234,39 @@
             }
           },
           {
-            "description": "Leave out the matches already in this tournament of the caller's",
+            "description": "Inclusive Unix-seconds end time",
             "in": "query",
-            "name": "not_in_tournament",
+            "name": "ended_from",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "maximum": 2147483647,
-                  "minimum": 1,
-                  "type": "integer"
+                  "type": "number"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Leave out the matches already in this tournament of the caller's",
-              "title": "Not In Tournament"
+              "description": "Inclusive Unix-seconds end time",
+              "title": "Ended From"
+            }
+          },
+          {
+            "description": "Exclusive Unix-seconds end time",
+            "in": "query",
+            "name": "ended_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exclusive Unix-seconds end time",
+              "title": "Ended To"
             }
           },
           {
@@ -11331,6 +11288,49 @@
               ],
               "description": "Repeatable '<from>,<to>' Unix-seconds window (from inclusive, to exclusive); a match in any of them is kept",
               "title": "Ended In"
+            }
+          },
+          {
+            "description": "Filter by match mode",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "indoor",
+                    "beach",
+                    "table_tennis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by match mode",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Leave out the matches already in this tournament of the caller's",
+            "in": "query",
+            "name": "not_in_tournament",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Leave out the matches already in this tournament of the caller's",
+              "title": "Not In Tournament"
             }
           },
           {
@@ -11513,6 +11513,18 @@
             }
           },
           {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Tz",
+              "type": "string"
+            }
+          },
+          {
             "description": "Filter by match mode",
             "in": "query",
             "name": "mode",
@@ -11533,18 +11545,6 @@
               ],
               "description": "Filter by match mode",
               "title": "Mode"
-            }
-          },
-          {
-            "in": "query",
-            "name": "tz",
-            "required": false,
-            "schema": {
-              "default": "UTC",
-              "maxLength": 64,
-              "minLength": 1,
-              "title": "Tz",
-              "type": "string"
             }
           },
           {

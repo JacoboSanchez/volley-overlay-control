@@ -26,6 +26,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from app.api import match_archive
+from app.api.match_rules import VALID_MODES
 from app.env_vars_manager import EnvVarsManager
 from app.match_report.i18n import pick_locale
 from app.overlay_key import make_skey
@@ -105,7 +106,6 @@ _STRINGS: dict[str, dict[str, str]] = {
     },
 }
 
-_VALID_MODES = ("indoor", "beach", "table_tennis")
 
 # Localized month names and Monday-first short weekday names for the
 # server-rendered calendar (no ``babel`` dependency available).
@@ -325,7 +325,7 @@ def _filter_links(token: str, locale: str, active_mode: str,
                   sort: str, direction: str, day: str) -> str:
     """Match-type filter row: All types · Indoor · Beach · Table tennis."""
     items = [("", _t(locale, "allTypes"))] + [
-        (m, _t(locale, m)) for m in _VALID_MODES
+        (m, _t(locale, m)) for m in VALID_MODES
     ]
     out = []
     for value, label in items:
@@ -507,7 +507,7 @@ def match_history(
     locale = pick_locale(lang, accept_language)
     sort = "duration" if sort == "duration" else "ended"
     direction = "asc" if dir == "asc" else "desc"
-    active_mode = mode if mode in _VALID_MODES else ""
+    active_mode = mode if mode in VALID_MODES else ""
     active_day = _valid_day(day)
 
     # Days that actually have matches (for the current type filter) — the
@@ -516,8 +516,7 @@ def match_history(
         {
             d
             for ts in match_archive.list_match_times(
-                oid=skey,
-                mode=active_mode or None,
+                oid=skey, filters=match_archive.MatchFilter(mode=active_mode or None),
             )
             if (d := _day_key(ts))
         },
@@ -527,12 +526,10 @@ def match_history(
     ended_to: float | None = None
     if active_day:
         ended_from, ended_to = _day_bounds(active_day)
-    total = match_archive.count_matches(
-        oid=skey,
-        mode=active_mode or None,
-        ended_from=ended_from,
-        ended_to=ended_to,
+    filters = match_archive.MatchFilter(
+        mode=active_mode or None, ended_from=ended_from, ended_to=ended_to,
     )
+    total = match_archive.count_matches(oid=skey, filters=filters)
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(page, pages)
     rows = match_archive.list_matches(
@@ -541,9 +538,7 @@ def match_history(
         offset=(page - 1) * PAGE_SIZE,
         sort=sort,
         direction=direction,
-        mode=active_mode or None,
-        ended_from=ended_from,
-        ended_to=ended_to,
+        filters=filters,
     )
 
     active_cal = cal if _CAL_RE.match(cal or "") else ""

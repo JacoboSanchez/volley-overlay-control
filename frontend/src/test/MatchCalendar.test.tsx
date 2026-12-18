@@ -1,12 +1,9 @@
 import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
-import { renderWithI18n } from './helpers';
+import { calendarDay as day, renderWithI18n } from './helpers';
 import MatchCalendar from '../components/MatchCalendar';
-import { dayKey, dayRuns, daysBetween, runBounds } from '../utils/days';
 
-// A fixed local day: 2026-03-15 12:00 local → unix seconds.
-const MAR_15 = Math.floor(new Date(2026, 2, 15, 12, 0, 0).getTime() / 1000);
 const DAYS = ['2026-03-15', '2026-03-20'];
 
 /** The calendar as a page holds it: the selection lives outside. */
@@ -31,40 +28,11 @@ function Held({
 }
 
 const trigger = () => screen.getByRole('button', { name: /^Days:/ });
-const day = (n: number) => screen.getByRole('button', { name: String(n) });
 const pressed = () =>
   screen
     .getAllByRole('button', { pressed: true })
     .map((b) => b.textContent)
     .join(',');
-
-describe('day helpers', () => {
-  it('derives a local day key from a unix timestamp', () => {
-    expect(dayKey(MAR_15)).toBe('2026-03-15');
-  });
-
-  it('lists the days between two days, in either order, across a month end', () => {
-    expect(daysBetween('2026-03-30', '2026-04-01')).toEqual([
-      '2026-03-30',
-      '2026-03-31',
-      '2026-04-01',
-    ]);
-    expect(daysBetween('2026-04-01', '2026-03-31')).toEqual(['2026-03-31', '2026-04-01']);
-  });
-
-  it('groups selected days into runs of consecutive days', () => {
-    expect(dayRuns(['2026-03-14', '2026-03-12', '2026-03-13', '2026-03-19'])).toEqual([
-      ['2026-03-12', '2026-03-14'],
-      ['2026-03-19', '2026-03-19'],
-    ]);
-  });
-
-  it('bounds a run by local midnights: first day in, day after the last out', () => {
-    const [from, to] = runBounds(['2026-03-12', '2026-03-14']);
-    expect(from).toBe(new Date(2026, 2, 12).getTime() / 1000);
-    expect(to).toBe(new Date(2026, 2, 15).getTime() / 1000);
-  });
-});
 
 describe('MatchCalendar', () => {
   it('opens to the most recent match month and marks the days with matches', () => {
@@ -181,16 +149,75 @@ describe('MatchCalendar', () => {
     expect(trigger()).toHaveFocus();
   });
 
-  it('does not range from a day that was removed from outside', () => {
+  it('ranges from the only chosen day when the selection came from outside', () => {
     const onSelect = vi.fn();
     const { rerender } = renderWithI18n(
       <MatchCalendar matchDays={DAYS} selected={[]} onSelect={onSelect} />,
     );
     fireEvent.click(trigger());
     fireEvent.click(day(12)); // anchors on the 12th…
-    // …but the page shows another single day (the chip was replaced).
+    // …but the page shows another single day (the chip was replaced): the
+    // hint still promises a range, and it starts from the day on screen.
     rerender(<MatchCalendar matchDays={DAYS} selected={['2026-03-20']} onSelect={onSelect} />);
+    expect(screen.getByText(/Click another day for a range/)).toBeInTheDocument();
+    fireEvent.click(day(18));
+    expect(onSelect).toHaveBeenLastCalledWith(['2026-03-18', '2026-03-19', '2026-03-20']);
+  });
+
+  it('does not range from a day that is no longer chosen', () => {
+    const onSelect = vi.fn();
+    const { rerender } = renderWithI18n(
+      <MatchCalendar matchDays={DAYS} selected={[]} onSelect={onSelect} />,
+    );
+    fireEvent.click(trigger());
+    fireEvent.click(day(12));
+    rerender(<MatchCalendar matchDays={DAYS} selected={[]} onSelect={onSelect} />);
     fireEvent.click(day(15));
     expect(onSelect).toHaveBeenLastCalledWith(['2026-03-15']);
+  });
+
+  it('keeps the first day of a range as the anchor a Shift-click extends from', () => {
+    const onSelect = vi.fn();
+    renderWithI18n(<Held onSelect={onSelect} />);
+    fireEvent.click(trigger());
+    fireEvent.click(day(12));
+    fireEvent.click(day(14));
+    fireEvent.click(day(16), { shiftKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith([
+      '2026-03-12',
+      '2026-03-13',
+      '2026-03-14',
+      '2026-03-15',
+      '2026-03-16',
+    ]);
+    expect(pressed()).toBe('12,13,14,15,16');
+  });
+
+  it('names each day by its whole date, and says which ones have matches', () => {
+    renderWithI18n(<MatchCalendar matchDays={DAYS} selected={[]} onSelect={vi.fn()} />);
+    fireEvent.click(trigger());
+    expect(day(15)).toHaveAccessibleName('Sunday, March 15, 2026, has matches');
+    expect(day(10)).toHaveAccessibleName('Tuesday, March 10, 2026');
+    // Pressed or not is the button's state, not part of its name.
+    expect(screen.getByRole('button', { name: /March 20, 2026, has matches/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('says how to pick days in each way of picking', () => {
+    renderWithI18n(<Held />);
+    fireEvent.click(trigger());
+    expect(screen.getByText('Click a day to start.')).toBeInTheDocument();
+    fireEvent.click(day(12));
+    expect(
+      screen.getByText('Click another day for a range, or Ctrl/⌘-click to add single days.'),
+    ).toBeInTheDocument();
+    // With the box ticked a click never makes a range, so the hint does not
+    // promise one.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pick several days' }));
+    expect(screen.getByText('Click days to add or remove them.')).toBeInTheDocument();
+    fireEvent.click(day(20));
+    expect(screen.getByText('2 days selected.')).toBeInTheDocument();
   });
 });

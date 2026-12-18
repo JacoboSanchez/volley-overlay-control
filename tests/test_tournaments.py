@@ -12,6 +12,7 @@ from app.db.models.report import MatchReport
 from app.db.models.tournament import TournamentAutoAdd, TournamentMatch
 from app.overlay_key import make_skey
 from tests.conftest import login_client, make_user
+from tests.helpers.matches import archive_match
 
 pytestmark = pytest.mark.usefixtures("clean_sessions")
 
@@ -30,12 +31,7 @@ def anon():
 
 
 def _archive(user_id, oid="court1", sets=(3, 1), names=("Wolves", "Hawks")):
-    return match_archive.archive_match(
-        oid=make_skey(user_id, oid),
-        final_state={"team_1": {"sets": sets[0]}, "team_2": {"sets": sets[1]}},
-        customization={"Team 1 Name": names[0], "Team 2 Name": names[1]},
-        winning_team=1,
-    )
+    return archive_match(user_id, oid, sets=sets, names=names)
 
 
 def _played(user_id, names, scores, oid="court1"):

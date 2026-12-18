@@ -19,18 +19,11 @@ from app.overlay_executor import get_overlay_executor
 from app.overlay_key import make_skey
 from app.overlay_lifecycle import overlay_lifecycle_gate
 from tests.conftest import login_client
+from tests.helpers.matches import archive_match
 
 
 def _archive(user_id: int, oid: str) -> str:
-    match_id = match_archive.archive_match(
-        oid=make_skey(user_id, oid),
-        final_state={"team_1": {"sets": 3}, "team_2": {"sets": 0}},
-        customization={"Team 1 Name": "Home", "Team 2 Name": "Away"},
-        winning_team=1,
-        sets_limit=5,
-    )
-    assert match_id is not None
-    return match_id
+    return archive_match(user_id, oid, sets=(3, 0), names=("Home", "Away"), sets_limit=5)
 
 
 def test_owner_delete_cascades_overlay_and_matches(db_session):

@@ -1,8 +1,14 @@
+import type { OverlayPayload } from '../../api/overlays';
 import type { MatchSummary } from '../../api/reports';
 import type { Selection } from '../../hooks/useSelection';
 import { useI18n } from '../../i18n';
 import { matchLabel } from '../../utils/matchLabel';
-import MatchTeams, { MatchDuration, MatchEnded } from '../MatchTeams';
+import MatchTeams, {
+  MatchDuration,
+  MatchEnded,
+  MatchEventsCell,
+  MatchScoreboard,
+} from '../MatchTeams';
 import SelectAllCheckbox from '../SelectAllCheckbox';
 
 /** A selectable list of matches from any of the account's scoreboards: when,
@@ -10,6 +16,7 @@ import SelectAllCheckbox from '../SelectAllCheckbox';
  *  match picker, so both stack the same way on a phone. */
 export default function MatchTable({
   matches,
+  overlays,
   sel,
   selectAllLabel,
   ariaLabel,
@@ -19,6 +26,8 @@ export default function MatchTable({
   eventColumn = false,
 }: {
   matches: readonly MatchSummary[];
+  /** The account's scoreboards, to name the one each match was played on. */
+  overlays: readonly OverlayPayload[];
   sel: Selection<string>;
   /** Names the header checkbox; *all* says whether it would deselect. */
   selectAllLabel: (all: boolean) => string;
@@ -83,7 +92,7 @@ export default function MatchTable({
                 <MatchEnded m={m} />
               </td>
               <td data-label={t('acc.reports.scoreboard')}>
-                <span className="acc-pill">{m.oid}</span>
+                <MatchScoreboard m={m} overlays={overlays} />
               </td>
               <td data-label={t('acc.reports.colMatch')}>
                 <MatchTeams m={m} />
@@ -94,18 +103,7 @@ export default function MatchTable({
               <td data-label={t('acc.reports.colDuration')}>
                 <MatchDuration m={m} />
               </td>
-              {eventColumn && (
-                <td
-                  className={`acc-trn-evcol${m.tournaments?.length ? '' : ' acc-td-empty'}`}
-                  data-label={m.tournaments?.length ? t('acc.tournaments.col') : undefined}
-                >
-                  {m.tournaments?.map((x) => (
-                    <span key={x.id} className="acc-pill is-on acc-tpill">
-                      {x.name}
-                    </span>
-                  ))}
-                </td>
-              )}
+              {eventColumn && <MatchEventsCell m={m} className="acc-trn-evcol" />}
               {reportLinks && (
                 <td>
                   <div className="acc-row acc-row-end">

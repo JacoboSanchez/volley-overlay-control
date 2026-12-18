@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import type { OverlayPayload } from '../../api/overlays';
 import type { MatchSummary } from '../../api/reports';
 import { removeTournamentMatches, setTournamentMatchPhase } from '../../api/tournaments';
 import type { TournamentPhase } from '../../api/tournaments';
@@ -25,8 +26,10 @@ export default function MatchesTab({
   busy,
   run,
   reload,
+  overlays,
   onAdd,
 }: TournamentTabProps & {
+  overlays: readonly OverlayPayload[];
   /** Open the match picker — the one way into adding matches. */
   onAdd: () => void;
 }) {
@@ -126,6 +129,7 @@ export default function MatchesTab({
           key={section.phase?.id ?? 'none'}
           section={section}
           titled={hasPhases}
+          overlays={overlays}
           sel={sel}
         />
       ))}
@@ -167,9 +171,11 @@ export default function MatchesTab({
 function MatchSection({
   section,
   titled,
+  overlays,
   sel,
 }: {
   section: Section;
+  overlays: readonly OverlayPayload[];
   /** False for a tournament without phases: one untitled list. */
   titled: boolean;
   sel: Selection<string>;
@@ -205,6 +211,7 @@ function MatchSection({
       ) : (
         <MatchTable
           matches={matches}
+          overlays={overlays}
           sel={sel}
           selectAllLabel={selectAllLabel}
           ariaLabel={titled ? name : undefined}

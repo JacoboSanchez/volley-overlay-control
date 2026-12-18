@@ -1,16 +1,18 @@
 /** Local calendar days as ``YYYY-MM-DD`` keys — the unit the match filters
  *  select by. Everything here works in the viewer's own time zone. */
 
-function ymd(d: Date): string {
+/** The ``YYYY-MM-DD`` key of a date's local calendar day. */
+export function ymd(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Noon keeps day arithmetic clear of daylight-saving midnights. */
-function at(day: string): Date {
+export function at(day: string): Date {
   return new Date(`${day}T12:00:00`);
 }
 
-/** Local day key for a match's ``ended_at`` (unix seconds). */
+/** Local day key for a match's ``ended_at`` (unix seconds). The lists are
+ *  filtered by the server, so today only the tests read days off timestamps. */
 export function dayKey(ts: number): string {
   return ymd(new Date(ts * 1000));
 }
@@ -49,11 +51,13 @@ export function runBounds([first, last]: readonly [string, string]): [number, nu
   return [start.getTime() / 1000, end.getTime() / 1000];
 }
 
-/** "12 Dec 2026" for one day, "12 Dec – 14 Dec" for a longer run. */
+/** "12 Dec 2026" for one day, "12 Dec – 14 Dec" for a longer run — with the
+ *  years spelled out when the run crosses into another one. */
 export function formatRun([first, last]: readonly [string, string], lang: string): string {
-  if (first === last) {
-    return at(first).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
-  }
+  const long = (day: string) =>
+    at(day).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
+  if (first === last) return long(first);
+  if (first.slice(0, 4) !== last.slice(0, 4)) return `${long(first)} – ${long(last)}`;
   const short = (day: string) =>
     at(day).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
   return `${short(first)} – ${short(last)}`;

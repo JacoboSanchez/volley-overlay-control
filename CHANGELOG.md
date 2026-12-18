@@ -83,7 +83,15 @@ archive by hand.
   `GET /api/v1/matches` and `/matches/days` accept `tournament_id`,
   `no_tournament` and `team`, `/matches` also a repeatable `ended_in`, and
   the new `GET /api/v1/matches/facets` lists the match types and team
-  names in the caller's archive.
+  names in the caller's archive. Team search ignores case and accents'
+  encoding, and stays fast on large archives: each archived match now
+  stores its two team names in their own columns. A `team` term over 200
+  characters matches nothing, and `tournament_id` together with
+  `no_tournament=true` is rejected (`422`).
+  Calendar days are announced with their full date and whether they have
+  matches; the Scoreboard column and pills show the scoreboard's name as
+  the filter does; a filter chosen for an event that is later deleted is
+  dropped.
 - **Auto-add.** An event can follow scoreboards so every match that
   finishes on them joins it automatically, filed under the phase chosen in
   **File them under** (none by default; a phase set chosen on the Phases
@@ -118,8 +126,9 @@ archive by hand.
   dark colour scheme and share one look.
 - Database migrations `0008_tournaments` (four tables),
   `0009_tournament_phase_kinds` (two phase columns) and
-  `0010_tournament_auto_add_phase` (one phase column) run automatically on
-  startup.
+  `0010_tournament_auto_add_phase` (one phase column) and
+  `0011_match_report_team_names` (four team-name columns on archived
+  matches, filled for existing ones) run automatically on startup.
 
 ## [7.7.5] - 2026-12-17
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, screen, fireEvent, waitFor } from '@testing-library/react';
-import { renderWithI18n } from './helpers';
+import { calendarDay, findCalendarDay, renderWithI18n } from './helpers';
 import ReportsPage from '../pages/ReportsPage';
 
 vi.mock('../api/http', () => ({
@@ -48,6 +48,20 @@ const match = (id: string, ended: number, dur: number) =>
 
 let reportRows: reportsApi.MatchSummary[] = [];
 
+/** What the list, and the calendar's days, were last asked for. */
+const lastList = () => vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
+const lastDays = () => vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0];
+
+const renderedRows = (rows: number) =>
+  waitFor(() => expect(screen.getAllByText(/min/).length).toBe(rows));
+
+/** Render the page and wait for its first list: *rows* matches on screen. */
+async function renderLoaded(rows = 2) {
+  const view = renderWithI18n(<ReportsPage />);
+  await renderedRows(rows);
+  return view;
+}
+
 describe('ReportsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -81,15 +95,13 @@ describe('ReportsPage', () => {
   });
 
   it('sorts by date descending by default (newest first)', async () => {
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     const durations = screen.getAllByText(/min/).map((el) => el.textContent);
     expect(durations).toEqual(['10 min', '20 min']);
   });
 
   it('toggles to sort by duration when the Duration header is clicked', async () => {
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     fireEvent.click(screen.getByRole('button', { name: /Duration/ }));
     await waitFor(() => {
       const durations = screen.getAllByText(/min/).map((el) => el.textContent);
@@ -106,8 +118,7 @@ describe('ReportsPage', () => {
       overlay('o2'),
       overlay('o3'),
     ]);
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
 
     // From here on every request hangs until the test answers it.
     const pending: Array<(rows: reportsApi.MatchSummary[]) => void> = [];
@@ -148,8 +159,7 @@ describe('ReportsPage', () => {
 
   it('deletes a single report after confirmation', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     // First row is the newest match (m1) under the default sort.
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete report' })[0]!);
     await waitFor(() => expect(reportsApi.deleteMatches).toHaveBeenCalledWith(['m1']));
@@ -158,8 +168,7 @@ describe('ReportsPage', () => {
 
   it('bulk-deletes the selected reports', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     fireEvent.click(screen.getAllByLabelText(/^Select match/)[0]!); // selects m1
     fireEvent.click(screen.getByRole('button', { name: /Delete selected \(1\)/ }));
     await waitFor(() => expect(reportsApi.deleteMatches).toHaveBeenCalledWith(['m1']));
@@ -172,8 +181,7 @@ describe('ReportsPage', () => {
     vi.mocked(reportsApi.deleteMatches).mockRejectedValueOnce(
       new Error('a later chunk failed after earlier chunks committed'),
     );
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
 
     fireEvent.click(screen.getAllByLabelText(/^Select match/)[0]!);
     fireEvent.click(screen.getByRole('button', { name: /Delete selected \(1\)/ }));
@@ -194,8 +202,7 @@ describe('ReportsPage', () => {
       modes: ['beach', 'table_tennis'],
       teams: [],
     });
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     const type = await screen.findByTestId('reports-mode-filter');
     // Only the types the scoreboard's matches have are offered.
     expect([...type.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
@@ -212,31 +219,19 @@ describe('ReportsPage', () => {
     await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
   });
 
-  it('has no type filter while the matches are all of one type', async () => {
-    vi.mocked(reportsApi.listReportFacets).mockResolvedValue({ modes: ['indoor'], teams: [] });
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
-    await waitFor(() => expect(reportsApi.listReportFacets).toHaveBeenCalledWith('o1'));
-    expect(screen.queryByTestId('reports-mode-filter')).toBeNull();
-    expect(screen.queryByLabelText('Type')).toBeNull();
-  });
-
   it('keeps the chosen days when the type changes, and sends both', async () => {
     vi.mocked(reportsApi.listReportFacets).mockResolvedValue({
       modes: ['indoor', 'beach'],
       teams: [],
     });
     vi.mocked(reportsApi.listReportDays).mockResolvedValue({ days: ['2026-03-12'] });
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     fireEvent.click(screen.getByRole('button', { name: /^Days:/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '12' }));
-    fireEvent.click(screen.getByRole('button', { name: '14' }));
-    fireEvent.click(screen.getByRole('button', { name: '20' }), { ctrlKey: true });
+    fireEvent.click(await findCalendarDay(12));
+    fireEvent.click(calendarDay(14));
+    fireEvent.click(calendarDay(20), { ctrlKey: true });
     const days = ['2026-03-12', '2026-03-13', '2026-03-14', '2026-03-20'];
-    await waitFor(() =>
-      expect(vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0]).toMatchObject({ days }),
-    );
+    await waitFor(() => expect(lastList()).toMatchObject({ days }));
     // One chip per run of consecutive days.
     expect(screen.getAllByRole('button', { name: /^Remove filter:/ })).toHaveLength(2);
 
@@ -244,13 +239,13 @@ describe('ReportsPage', () => {
       target: { value: 'beach' },
     });
     await waitFor(() =>
-      expect(vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0]).toMatchObject({
+      expect(lastList()).toMatchObject({
         days,
         mode: 'beach',
       }),
     );
     // The calendar dots follow the type; the days themselves are not a filter of theirs.
-    expect(vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0]).toEqual({
+    expect(lastDays()).toEqual({
       oid: 'o1',
       mode: 'beach',
     });
@@ -266,21 +261,18 @@ describe('ReportsPage', () => {
         modes: [],
         teams: ['Harbor Herons', 'Ridge Aces'],
       });
-      renderWithI18n(<ReportsPage />);
-      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
-      const last = () => vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
-      const lastDays = () => vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0];
+      await renderLoaded();
 
       const event = screen.getByLabelText('Event');
       await waitFor(() => expect(event.querySelectorAll('option')).toHaveLength(3));
       fireEvent.change(event, { target: { value: '7' } });
-      await waitFor(() => expect(last()).toMatchObject({ tournamentId: 7 }));
+      await waitFor(() => expect(lastList()).toMatchObject({ tournamentId: 7 }));
       expect(lastDays()).toMatchObject({ tournamentId: 7 });
       expect(screen.getByRole('button', { name: 'Remove filter: Event: Spring Cup' })).toBeTruthy();
 
       fireEvent.change(event, { target: { value: 'none' } });
-      await waitFor(() => expect(last()).toMatchObject({ noTournament: true }));
-      expect(last()).not.toHaveProperty('tournamentId');
+      await waitFor(() => expect(lastList()).toMatchObject({ noTournament: true }));
+      expect(lastList()).not.toHaveProperty('tournamentId');
 
       // Typing a team asks once the typing pauses, not per keystroke.
       const team = screen.getByLabelText('Team');
@@ -291,7 +283,7 @@ describe('ReportsPage', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(400);
       });
-      await waitFor(() => expect(last()).toMatchObject({ team: 'Ridge', noTournament: true }));
+      await waitFor(() => expect(lastList()).toMatchObject({ team: 'Ridge', noTournament: true }));
       expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBe(before + 1);
       expect(lastDays()).toMatchObject({ team: 'Ridge', noTournament: true });
       // The box keeps what was typed, trailing space included.
@@ -301,8 +293,8 @@ describe('ReportsPage', () => {
       // "Clear filters" drops them all and stays focusable.
       const clear = screen.getByRole('button', { name: 'Clear filters' });
       fireEvent.click(clear);
-      await waitFor(() => expect(last()).not.toHaveProperty('team'));
-      expect(last()).not.toHaveProperty('noTournament');
+      await waitFor(() => expect(lastList()).not.toHaveProperty('team'));
+      expect(lastList()).not.toHaveProperty('noTournament');
       expect(team).toHaveValue('');
       expect(clear).toHaveAttribute('aria-disabled', 'true');
       expect(screen.queryByRole('button', { name: /^Remove filter:/ })).toBeNull();
@@ -311,32 +303,163 @@ describe('ReportsPage', () => {
     }
   });
 
-  it('turns the event filter into a search box past fifteen events', async () => {
-    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue(
-      Array.from(
-        { length: 16 },
-        (_, i) => ({ id: i + 1, name: `Cup ${i + 1}` }) as tournamentsApi.Tournament,
-      ),
+  it('drops an event filter once the events are known not to hold it — even when none are left', async () => {
+    const cup = { id: 7, name: 'Spring Cup' } as tournamentsApi.Tournament;
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([cup]);
+    reportRows = Array.from({ length: 25 }, (_, i) => match(`m${i}`, 1000 + i, 600));
+    await renderLoaded(20);
+    const event = screen.getByLabelText('Event');
+    await waitFor(() => expect(event.querySelectorAll('option')).toHaveLength(3));
+    fireEvent.change(event, { target: { value: '7' } });
+    await waitFor(() => expect(lastList()).toMatchObject({ tournamentId: 7 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(lastList()).toMatchObject({ tournamentId: 7, offset: 20 }));
+    fireEvent.click(screen.getAllByLabelText(/^Select match/)[0]!);
+    expect(screen.getByRole('button', { name: /Delete selected \(1\)/ })).toBeInTheDocument();
+
+    // The event is deleted in the Events tab — it was the only one.
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+    await screen.findByText(/No events yet/);
+    fireEvent.click(screen.getByRole('tab', { name: 'All reports' }));
+
+    // The list is no longer filtered by it, from its first page, with
+    // nothing left ticked from the list that was filtered.
+    await waitFor(() => expect(lastList()).not.toHaveProperty('tournamentId'));
+    expect(lastList()).toMatchObject({ offset: 0 });
+    expect(lastDays()).not.toHaveProperty('tournamentId');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Remove filter:/ })).toBeNull(),
     );
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
-    const last = () => vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
-    const event = await screen.findByRole('combobox', { name: 'Event' });
-    await waitFor(() => expect(event.tagName).toBe('INPUT'));
-    const box = screen.getByLabelText('Event');
-    const before = vi.mocked(reportsApi.listReports).mock.calls.length;
-    // Half a name is not a choice yet.
-    fireEvent.change(box, { target: { value: 'Cup 1' } });
-    await waitFor(() => expect(last()).toMatchObject({ tournamentId: 1 }));
-    fireEvent.change(box, { target: { value: 'Cup 12' } });
-    await waitFor(() => expect(last()).toMatchObject({ tournamentId: 12 }));
-    fireEvent.change(box, { target: { value: 'Cup 12x' } });
-    expect(last()).toMatchObject({ tournamentId: 12 });
-    fireEvent.change(box, { target: { value: 'not in an event' } });
-    await waitFor(() => expect(last()).toMatchObject({ noTournament: true }));
-    fireEvent.change(box, { target: { value: '' } });
-    await waitFor(() => expect(last()).not.toHaveProperty('noTournament'));
-    expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(before);
+    expect(screen.queryByRole('button', { name: /Delete selected/ })).toBeNull();
+  });
+
+  it('keeps an event filter while the events could not be read', async () => {
+    const cup = { id: 7, name: 'Spring Cup' } as tournamentsApi.Tournament;
+    vi.mocked(tournamentsApi.listTournaments).mockResolvedValue([cup]);
+    await renderLoaded();
+    const event = screen.getByLabelText('Event');
+    await waitFor(() => expect(event.querySelectorAll('option')).toHaveLength(3));
+    fireEvent.change(event, { target: { value: '7' } });
+    await waitFor(() => expect(lastList()).toMatchObject({ tournamentId: 7 }));
+
+    vi.mocked(tournamentsApi.listTournaments).mockRejectedValue(new Error('offline'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'All reports' }));
+    await renderedRows(2);
+    expect(lastList()).toMatchObject({ tournamentId: 7 });
+  });
+
+  it('keeps the type across a scoreboard switch, and drops it only where there is no such match', async () => {
+    vi.mocked(overlaysApi.getOverlays).mockResolvedValue([
+      overlay('o1'),
+      overlay('o2'),
+      overlay('o3'),
+    ]);
+    // o3 is the one scoreboard without a beach match.
+    let answerO3: ((facets: reportsApi.ReportFacets) => void) | undefined;
+    vi.mocked(reportsApi.listReportFacets).mockImplementation((oid) =>
+      oid === 'o3'
+        ? new Promise((resolve) => {
+            answerO3 = resolve;
+          })
+        : Promise.resolve({ modes: ['indoor', 'beach'], teams: [] }),
+    );
+    reportRows = [
+      { ...match('m1', 2000, 600), mode: 'beach' },
+      { ...match('m2', 1000, 1200), mode: 'beach' },
+    ];
+    await renderLoaded();
+    fireEvent.change(await screen.findByTestId('reports-mode-filter'), {
+      target: { value: 'beach' },
+    });
+    await waitFor(() => expect(lastList()).toMatchObject({ mode: 'beach' }));
+
+    // Another scoreboard with beach matches: the type is never let go of,
+    // not even while its facets are on their way.
+    fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: 'o2' } });
+    await waitFor(() => expect(lastList()).toMatchObject({ oid: 'o2', mode: 'beach' }));
+    await waitFor(() => expect(reportsApi.listReportFacets).toHaveBeenLastCalledWith('o2'));
+    await screen.findByTestId('reports-mode-filter');
+    expect(
+      vi.mocked(reportsApi.listReports).mock.calls.filter(([p]) => p?.oid === 'o2' && !p.mode),
+    ).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Remove filter: Type: Beach' })).toBeInTheDocument();
+
+    // One without: still filtered while its facets load…
+    fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: 'o3' } });
+    await waitFor(() => expect(lastList()).toMatchObject({ oid: 'o3', mode: 'beach' }));
+    await waitFor(() => expect(answerO3).toBeDefined());
+    fireEvent.click(screen.getAllByLabelText(/^Select match/)[0]!);
+    // …and not once they say so: the list starts over with nothing ticked.
+    await act(async () => {
+      answerO3?.({ modes: ['indoor'], teams: [] });
+    });
+    await waitFor(() => expect(lastList()).not.toHaveProperty('mode'));
+    expect(lastList()).toMatchObject({ oid: 'o3', offset: 0 });
+    expect(lastDays()).toEqual({ oid: 'o3' });
+    expect(screen.queryByRole('button', { name: /^Remove filter:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete selected/ })).toBeNull();
+  });
+
+  it('opens the calendar on the month of the filters now on screen, never the ones before', async () => {
+    vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
+    let answerO2: ((res: { days: string[] }) => void) | undefined;
+    vi.mocked(reportsApi.listReportDays).mockImplementation((params = {}) =>
+      params.oid === 'o2'
+        ? new Promise((resolve) => {
+            answerO2 = resolve;
+          })
+        : Promise.resolve({ days: ['2026-12-13'] }),
+    );
+    await renderLoaded();
+    const calendar = () => screen.getByRole('button', { name: /^Days:/ });
+    fireEvent.click(calendar());
+    expect(await screen.findByText(/December 2026/i)).toBeInTheDocument();
+    await waitFor(() => expect(calendarDay(13)).toHaveClass('has-match'));
+    fireEvent.click(calendar());
+
+    fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: 'o2' } });
+    await waitFor(() => expect(answerO2).toBeDefined());
+    // Its days are still on their way: the other scoreboard's are not shown.
+    fireEvent.click(calendar());
+    expect(document.querySelectorAll('.acc-cal-cell.has-match')).toHaveLength(0);
+    await act(async () => {
+      answerO2?.({ days: ['2026-10-03'] });
+    });
+    expect(await screen.findByText(/October 2026/i)).toBeInTheDocument();
+    expect(calendarDay(3)).toHaveClass('has-match');
+  });
+
+  it('keeps the pager, and the focus on it, while the next page loads', async () => {
+    reportRows = Array.from({ length: 45 }, (_, i) => match(`m${i}`, 1000 + i, 600));
+    await renderLoaded(20);
+    let answer: (() => void) | undefined;
+    const real = vi.mocked(reportsApi.listReports).getMockImplementation()!;
+    vi.mocked(reportsApi.listReports).mockImplementation(
+      (params) =>
+        new Promise((resolve) => {
+          answer = () => resolve(real(params));
+        }),
+    );
+    const next = screen.getByRole('button', { name: 'Next' });
+    next.focus();
+    fireEvent.click(next);
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(next).toBeInTheDocument();
+    expect(next).toHaveFocus();
+    await act(async () => {
+      answer?.();
+    });
+    await renderedRows(20);
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+    expect(next).toHaveFocus();
+  });
+
+  it('tells a screen reader how many matches the filters left', async () => {
+    await renderLoaded();
+    expect(screen.getByRole('status')).toHaveTextContent('Showing 2 of 2 matches');
   });
 
   it('shows no filters for a scoreboard without any match', async () => {
@@ -351,16 +474,14 @@ describe('ReportsPage', () => {
   it('paginates when there are more than one page of matches', async () => {
     const many = Array.from({ length: 25 }, (_, i) => match(`m${i}`, 1000 + i, 600));
     reportRows = many;
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(20)); // PAGE_SIZE
+    await renderLoaded(20);
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(5)); // remainder
   });
 
   it('select-all-on-page picks every report on the current page', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     fireEvent.click(screen.getByLabelText('Select all on this page'));
     fireEvent.click(screen.getByRole('button', { name: /Delete selected \(2\)/ }));
     await waitFor(() => expect(reportsApi.deleteMatches).toHaveBeenCalledTimes(1));
@@ -370,8 +491,7 @@ describe('ReportsPage', () => {
 
   it('refreshes the calendar days after a deletion', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     const before = vi.mocked(reportsApi.listReportDays).mock.calls.length;
 
     fireEvent.click(screen.getByLabelText('Select all on this page'));
@@ -396,8 +516,7 @@ describe('ReportsPage', () => {
         }),
     );
 
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+    await renderLoaded();
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete report' })[0]!);
     await waitFor(() => expect(reportsApi.deleteMatches).toHaveBeenCalledTimes(1));
 
@@ -432,8 +551,7 @@ describe('ReportsPage', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const many = Array.from({ length: 25 }, (_, i) => match(`m${i}`, 1000 + i, 600));
     reportRows = many;
-    renderWithI18n(<ReportsPage />);
-    await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(20)); // PAGE_SIZE
+    await renderLoaded(20);
     fireEvent.click(screen.getByLabelText('Select all on this page'));
     // Only the 20 rows on this page are selected, not all 25.
     fireEvent.click(screen.getByRole('button', { name: /Delete selected \(20\)/ }));
@@ -576,33 +694,42 @@ describe('ReportsPage', () => {
   });
 
   describe('All scoreboards', () => {
-    const lastList = () => vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
-
     it('is the default with several scoreboards: no oid is sent and a Scoreboard column shows', async () => {
       vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
-      renderWithI18n(<ReportsPage />);
-      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+      await renderLoaded();
 
       const select = screen.getByLabelText('Scoreboard') as HTMLSelectElement;
       expect(select.selectedOptions[0]?.textContent).toBe('All scoreboards');
       expect(lastList()?.oid).toBeUndefined();
-      expect(vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0]?.oid).toBeUndefined();
+      expect(lastDays()?.oid).toBeUndefined();
       expect(vi.mocked(reportsApi.listReportFacets).mock.calls.at(-1)?.[0]).toBeUndefined();
       expect(screen.getByRole('columnheader', { name: 'Scoreboard' })).toBeInTheDocument();
+      // Named as the dropdown names them: the id, and the description if any.
       expect(screen.getAllByText('o1', { selector: '.acc-pill' })).toHaveLength(2);
+    });
+
+    it('names each scoreboard in the column as the dropdown does', async () => {
+      vi.mocked(overlaysApi.getOverlays).mockResolvedValue([
+        { oid: 'o1', description: 'Centre court' } as unknown as overlaysApi.OverlayPayload,
+        overlay('o2'),
+      ]);
+      reportRows = [match('m1', 2000, 600), { ...match('m2', 1000, 1200), oid: 'gone' }];
+      await renderLoaded();
+      expect(screen.getByText('o1 — Centre court', { selector: '.acc-pill' })).toBeInTheDocument();
+      // A match of a scoreboard that no longer exists keeps its bare id.
+      expect(screen.getByText('gone', { selector: '.acc-pill' })).toBeInTheDocument();
     });
 
     it('sends the oid and drops the column once one scoreboard is picked', async () => {
       vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
-      renderWithI18n(<ReportsPage />);
-      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+      await renderLoaded();
 
       fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: 'o2' } });
       await waitFor(() => expect(lastList()?.oid).toBe('o2'));
       await waitFor(() =>
         expect(screen.queryByRole('columnheader', { name: 'Scoreboard' })).not.toBeInTheDocument(),
       );
-      expect(vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0]?.oid).toBe('o2');
+      expect(lastDays()?.oid).toBe('o2');
       expect(vi.mocked(reportsApi.listReportFacets).mock.calls.at(-1)?.[0]).toBe('o2');
 
       // And back to every scoreboard.
@@ -627,8 +754,7 @@ describe('ReportsPage', () => {
     });
 
     it('is not offered with a single scoreboard', async () => {
-      renderWithI18n(<ReportsPage />);
-      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+      await renderLoaded();
       expect(screen.queryByRole('option', { name: 'All scoreboards' })).not.toBeInTheDocument();
       expect(lastList()?.oid).toBe('o1');
       expect(screen.queryByRole('columnheader', { name: 'Scoreboard' })).not.toBeInTheDocument();
@@ -636,8 +762,7 @@ describe('ReportsPage', () => {
 
     it('keeps the scoreboard when the filters are cleared', async () => {
       vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
-      renderWithI18n(<ReportsPage />);
-      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+      await renderLoaded();
       fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: 'o2' } });
       fireEvent.change(screen.getByLabelText('Event'), { target: { value: 'none' } });
       await waitFor(() => expect(lastList()?.noTournament).toBe(true));

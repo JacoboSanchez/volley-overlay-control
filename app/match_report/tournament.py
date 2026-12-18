@@ -52,6 +52,7 @@ from app.match_report.render import (
     _team_name,
 )
 from app.match_report.stats import _safe_int
+from app.team_names import MAX_TEAM_FILTER
 
 tournament_router = APIRouter()
 
@@ -60,7 +61,6 @@ tournament_router = APIRouter()
 SHARE_HEADERS = {"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
 
 _MAX_SETS = 9
-_MAX_TEAM_FILTER = 200
 
 # Strings specific to this page (the shared ones — "All phases", "All days",
 # "{n} min", ... — come from the history page's table).
@@ -869,7 +869,7 @@ def tournament_page(
 ) -> HTMLResponse:
     locale = pick_locale(lang, accept_language)
     # An over-long team is no team anyone could have picked: no filter, not an error.
-    team = team.strip().casefold() if len(team) <= _MAX_TEAM_FILTER else ""
+    team = team.strip().casefold() if len(team) <= MAX_TEAM_FILTER else ""
     with session_scope() as db:
         tournament = tournaments_service.get_by_share_token(db, share_token)
         if tournament is None:

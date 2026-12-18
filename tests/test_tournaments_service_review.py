@@ -13,14 +13,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import tournaments_service
-from app.api import match_archive
 from app.bootstrap import create_app
 from app.db import Base
 from app.db.models.report import MatchReport
 from app.db.models.tournament import Tournament, TournamentMatch
 from app.db.models.user import User
-from app.overlay_key import make_skey
 from tests.conftest import login_client
+from tests.helpers.matches import archive_match
 
 pytestmark = pytest.mark.usefixtures("clean_sessions")
 
@@ -35,12 +34,7 @@ def client(db_session):
 
 
 def _archive(user_id, oid="court1"):
-    return match_archive.archive_match(
-        oid=make_skey(user_id, oid),
-        final_state={"team_1": {"sets": 3}, "team_2": {"sets": 1}},
-        customization={"Team 1 Name": "Wolves", "Team 2 Name": "Hawks"},
-        winning_team=1,
-    )
+    return archive_match(user_id, oid)
 
 
 def _create(client, name="Winter Cup", **extra):

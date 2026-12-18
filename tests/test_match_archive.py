@@ -168,16 +168,10 @@ class TestMatchArchive:
             by_id[beach].ended_at = 2000
             by_id[beach].duration_s = 50
 
-        filtered = match_archive.list_matches(
-            oid=skey,
-            mode="beach",
-            ended_from=1500,
-            ended_to=2500,
-        )
+        window = match_archive.MatchFilter(mode="beach", ended_from=1500, ended_to=2500)
+        filtered = match_archive.list_matches(oid=skey, filters=window)
         assert [row["match_id"] for row in filtered] == [beach]
-        assert match_archive.count_matches(
-            oid=skey, mode="beach", ended_from=1500, ended_to=2500,
-        ) == 1
+        assert match_archive.count_matches(oid=skey, filters=window) == 1
         by_duration = match_archive.list_matches(
             oid=skey, sort="duration", direction="asc",
         )

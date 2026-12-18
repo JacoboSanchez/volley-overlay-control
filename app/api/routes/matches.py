@@ -5,10 +5,11 @@ scope every listing/lookup to the authenticated user and present the
 human-facing ``oid`` (never the internal storage key) in responses.
 """
 
+import dataclasses
 import datetime
 import math
 import time
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app import tournaments_service
 from app.api import match_archive
+from app.api.match_rules import MatchMode
 from app.auth.dependencies import require_user
 from app.db.engine import get_db
 from app.db.models.user import User
@@ -25,7 +27,6 @@ from app.overlay_key import make_skey
 
 router = APIRouter()
 
-MatchMode = Literal["indoor", "beach", "table_tennis"]
 MatchSort = Literal["ended", "duration"]
 SortDirection = Literal["asc", "desc"]
 
@@ -54,25 +55,6 @@ def _require_owned(match_id: str, user: User) -> None:
         raise HTTPException(status_code=404, detail="Match not found.")
 
 
-NotInTournament = Annotated[int | None, Query(
-    ge=1, le=tournaments_service.MAX_ID,
-    description="Leave out the matches already in this tournament of the caller's",
-)]
-
-
-TournamentId = Annotated[int | None, Query(
-    ge=1, le=tournaments_service.MAX_ID,
-    description="Only the matches in this tournament of the caller's",
-)]
-NoTournament = Annotated[bool, Query(
-    description="Only the matches that are in no tournament at all",
-)]
-# No ``max_length``: an over-long value is treated as "no filter" rather than
-# rejected, like the public event page's team filter.
-TeamFilter = Annotated[str | None, Query(
-    description="Case-insensitive part of either team's name",
-)]
-MAX_TEAM_FILTER = 200
 MAX_ENDED_RANGES = 62
 
 
@@ -81,15 +63,10 @@ class MatchFacets(BaseModel):
     teams: list[str]
 
 
-def _team_term(raw: str | None) -> str | None:
-    term = (raw or "").strip()
-    return term if term and len(term) <= MAX_TEAM_FILTER else None
-
-
-def _ended_ranges(raw: list[str] | None) -> list[tuple[float, float]] | None:
+def _ended_ranges(raw: list[str] | None) -> tuple[tuple[float, float], ...]:
     """Parse repeated ``ended_in=<from>,<to>`` values; 422 on a bad one."""
     if not raw:
-        return None
+        return ()
     if len(raw) > MAX_ENDED_RANGES:
         raise HTTPException(
             status_code=422, detail=f"At most {MAX_ENDED_RANGES} ended_in ranges.",
@@ -108,34 +85,86 @@ def _ended_ranges(raw: list[str] | None) -> list[tuple[float, float]] | None:
                 status_code=422, detail="Each ended_in range needs from < to.",
             )
         ranges.append((start, end))
-    return ranges
+    return tuple(ranges)
 
 
-def _require_own_tournament(db: Session, user: User, tournament_id: int | None) -> None:
-    """404 unless *tournament_id* (when given) is one of the caller's own."""
-    if tournament_id is not None:
-        tournaments_service.get_tournament(db, user.id, tournament_id)
+def _scope(user: User, oid: str | None) -> dict[str, Any]:
+    """Archive scope arguments: one overlay of the caller's, or all of them.
+
+    A provided ``oid`` becomes the caller's own storage key (the archive fails
+    *closed* on a malformed one); without it the ``user_id`` predicate goes
+    into SQL. Either way only rows of this user can come back.
+    """
+    return {"oid": make_skey(user.id, oid) if oid else None, "user_id": None if oid else user.id}
 
 
-@router.get("/matches", summary="List the caller's archived matches")
-def list_matches(
-    oid: str | None = Query(None, description="Filter to a single overlay id"),
+def match_filter(
     mode: MatchMode | None = Query(None, description="Filter by match mode"),
+    not_in_tournament: int | None = Query(
+        None, ge=1, le=tournaments_service.MAX_ID,
+        description="Leave out the matches already in this tournament of the caller's",
+    ),
+    tournament_id: int | None = Query(
+        None, ge=1, le=tournaments_service.MAX_ID,
+        description="Only the matches in this tournament of the caller's",
+    ),
+    no_tournament: bool = Query(
+        False, description="Only the matches that are in no tournament at all",
+    ),
+    # No ``max_length``: a term longer than any team name matches nothing
+    # (the archive decides), it is not a malformed request.
+    team: str | None = Query(None, description="Case-insensitive part of either team's name"),
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> match_archive.MatchFilter:
+    """The filters ``/matches`` and ``/matches/days`` share, validated.
+
+    A tournament named here must be one of the caller's own (404 otherwise),
+    so the membership filters can only narrow the caller's listing.
+    """
+    if no_tournament and tournament_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="no_tournament and tournament_id cannot be combined.",
+        )
+    for tid in (not_in_tournament, tournament_id):
+        if tid is not None:
+            tournaments_service.get_tournament(db, user.id, tid)
+    return match_archive.MatchFilter(
+        mode=mode,
+        not_in_tournament=not_in_tournament,
+        tournament_id=tournament_id,
+        no_tournament=no_tournament,
+        team=team,
+    )
+
+
+def listing_filter(
     ended_from: float | None = Query(None, description="Inclusive Unix-seconds end time"),
     ended_to: float | None = Query(None, description="Exclusive Unix-seconds end time"),
-    sort: MatchSort = Query("ended", description="Summary column to sort"),
-    direction: SortDirection = Query("desc", description="Sort direction"),
-    limit: int = Query(20, ge=1, le=100, description="Page size"),
-    offset: int = Query(0, ge=0, description="Rows to skip (newest first)"),
-    not_in_tournament: NotInTournament = None,
     ended_in: list[str] | None = Query(
         None,
         description="Repeatable '<from>,<to>' Unix-seconds window (from inclusive, "
         "to exclusive); a match in any of them is kept",
     ),
-    tournament_id: TournamentId = None,
-    no_tournament: NoTournament = False,
-    team: TeamFilter = None,
+    base: match_archive.MatchFilter = Depends(match_filter),
+) -> match_archive.MatchFilter:
+    """:func:`match_filter` plus the end-time bounds only the list takes."""
+    if ended_from is not None and ended_to is not None and ended_from >= ended_to:
+        raise HTTPException(status_code=422, detail="ended_from must be less than ended_to.")
+    return dataclasses.replace(
+        base, ended_from=ended_from, ended_to=ended_to, ended_in=_ended_ranges(ended_in),
+    )
+
+
+@router.get("/matches", summary="List the caller's archived matches")
+def list_matches(
+    oid: str | None = Query(None, description="Filter to a single overlay id"),
+    sort: MatchSort = Query("ended", description="Summary column to sort"),
+    direction: SortDirection = Query("desc", description="Sort direction"),
+    limit: int = Query(20, ge=1, le=100, description="Page size"),
+    offset: int = Query(0, ge=0, description="Rows to skip (newest first)"),
+    filters: match_archive.MatchFilter = Depends(listing_filter),
     user: User = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, Any]:
@@ -144,41 +173,13 @@ def list_matches(
     ``count`` is the total in scope (not the page length), so a client can
     page with ``offset``/``limit`` until it has everything.
     """
-    # The ``_owns`` filter below is the real authorization gate, applied
-    # unconditionally to every branch. Note the two ``list_matches`` shapes:
-    # a provided ``oid`` is scoped to this user's skey and fails *closed* on a
-    # malformed key (returns ``[]``); the no-``oid`` branch pushes the
-    # ``user_id`` predicate into SQL (defense-in-depth then narrows it).
-    # Either way the caller only ever sees rows whose skey starts with
-    # ``"<their id>:"``.
-    if ended_from is not None and ended_to is not None and ended_from >= ended_to:
-        raise HTTPException(status_code=422, detail="ended_from must be less than ended_to.")
-    _require_own_tournament(db, user, not_in_tournament)
-    _require_own_tournament(db, user, tournament_id)
-    filters: dict[str, Any] = {
-        "mode": mode,
-        "ended_from": ended_from,
-        "ended_to": ended_to,
-        "ended_in": _ended_ranges(ended_in),
-        "not_in_tournament": not_in_tournament,
-        "tournament_id": tournament_id,
-        "no_tournament": no_tournament,
-        "team": _team_term(team),
-    }
-
-    skey = make_skey(user.id, oid) if oid else None
+    scope = _scope(user, oid)
     raw = match_archive.list_matches(
-        oid=skey,
-        user_id=None if oid else user.id,
-        **filters,
-        limit=limit,
-        offset=offset,
-        sort=sort,
-        direction=direction,
+        **scope, filters=filters, limit=limit, offset=offset, sort=sort, direction=direction,
     )
-    total = match_archive.count_matches(
-        oid=skey, user_id=None if oid else user.id, **filters,
-    )
+    total = match_archive.count_matches(**scope, filters=filters)
+    # The scope above already limits SQL to this user; ``_owns`` re-checks
+    # every row unconditionally (defense in depth).
     summaries = [s for s in raw if _owns(s.get("oid"), user)]
     # Which tournaments each listed match belongs to, so the Reports page can
     # show membership without one request per row.
@@ -201,14 +202,9 @@ def list_matches(
 @router.get("/matches/days", summary="List local calendar days containing matches")
 def list_match_days(
     oid: str | None = Query(None, description="Filter to a single overlay id"),
-    mode: MatchMode | None = Query(None, description="Filter by match mode"),
     timezone: str = Query("UTC", alias="tz", min_length=1, max_length=64),
-    not_in_tournament: NotInTournament = None,
-    tournament_id: TournamentId = None,
-    no_tournament: NoTournament = False,
-    team: TeamFilter = None,
+    filters: match_archive.MatchFilter = Depends(match_filter),
     user: User = Depends(require_user),
-    db: Session = Depends(get_db, scope="function"),
 ) -> dict[str, list[str]]:
     """Return distinct local ``YYYY-MM-DD`` keys without loading report JSON.
 
@@ -219,18 +215,7 @@ def list_match_days(
         zone = ZoneInfo(timezone)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail="Unknown timezone.") from exc
-    _require_own_tournament(db, user, not_in_tournament)
-    _require_own_tournament(db, user, tournament_id)
-    skey = make_skey(user.id, oid) if oid else None
-    times = match_archive.list_match_times(
-        oid=skey,
-        user_id=None if oid else user.id,
-        mode=mode,
-        not_in_tournament=not_in_tournament,
-        tournament_id=tournament_id,
-        no_tournament=no_tournament,
-        team=_team_term(team),
-    )
+    times = match_archive.list_match_times(**_scope(user, oid), filters=filters)
     days = sorted({
         datetime.datetime.fromtimestamp(ts, zone).date().isoformat()
         for ts in times
@@ -250,11 +235,7 @@ def match_facets(
     """What the report filters can offer: only the modes that actually occur
     (so a single-mode archive needs no mode filter) and the team names to
     suggest. Not narrowed by the other filters, so the choices stay put."""
-    facets = match_archive.list_facets(
-        oid=make_skey(user.id, oid) if oid else None,
-        user_id=None if oid else user.id,
-    )
-    return MatchFacets.model_validate(facets)
+    return MatchFacets.model_validate(match_archive.list_facets(**_scope(user, oid)))
 
 
 @router.post(

@@ -6537,12 +6537,6 @@ export interface operations {
             query?: {
                 /** @description Filter to a single overlay id */
                 oid?: string | null;
-                /** @description Filter by match mode */
-                mode?: ("indoor" | "beach" | "table_tennis") | null;
-                /** @description Inclusive Unix-seconds end time */
-                ended_from?: number | null;
-                /** @description Exclusive Unix-seconds end time */
-                ended_to?: number | null;
                 /** @description Summary column to sort */
                 sort?: "ended" | "duration";
                 /** @description Sort direction */
@@ -6551,10 +6545,16 @@ export interface operations {
                 limit?: number;
                 /** @description Rows to skip (newest first) */
                 offset?: number;
-                /** @description Leave out the matches already in this tournament of the caller's */
-                not_in_tournament?: number | null;
+                /** @description Inclusive Unix-seconds end time */
+                ended_from?: number | null;
+                /** @description Exclusive Unix-seconds end time */
+                ended_to?: number | null;
                 /** @description Repeatable '<from>,<to>' Unix-seconds window (from inclusive, to exclusive); a match in any of them is kept */
                 ended_in?: string[] | null;
+                /** @description Filter by match mode */
+                mode?: ("indoor" | "beach" | "table_tennis") | null;
+                /** @description Leave out the matches already in this tournament of the caller's */
+                not_in_tournament?: number | null;
                 /** @description Only the matches in this tournament of the caller's */
                 tournament_id?: number | null;
                 /** @description Only the matches that are in no tournament at all */
@@ -6632,9 +6632,9 @@ export interface operations {
             query?: {
                 /** @description Filter to a single overlay id */
                 oid?: string | null;
+                tz?: string;
                 /** @description Filter by match mode */
                 mode?: ("indoor" | "beach" | "table_tennis") | null;
-                tz?: string;
                 /** @description Leave out the matches already in this tournament of the caller's */
                 not_in_tournament?: number | null;
                 /** @description Only the matches in this tournament of the caller's */

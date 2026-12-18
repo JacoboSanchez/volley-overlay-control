@@ -204,7 +204,7 @@ export default function TournamentView({
       />
       <TabPanel idPrefix="tournament-tab" panelId="tournament-tabpanel" value={tab}>
         {tab === 'matches' ? (
-          <MatchesTab {...tabProps} onAdd={() => setPicker(true)} />
+          <MatchesTab {...tabProps} overlays={overlays} onAdd={() => setPicker(true)} />
         ) : tab === 'phases' ? (
           <PhasesTab {...tabProps} />
         ) : (
