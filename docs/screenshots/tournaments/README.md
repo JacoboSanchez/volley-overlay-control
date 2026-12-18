@@ -4,9 +4,9 @@ Captured from an isolated demo instance with invented teams.
 
 ## Reports list with the Event column
 
-The list filters by scoreboard, days (one day, a range, or several single
+The list covers all scoreboards or one, and filters by days (one day, a range, or several single
 days), event and team; each active filter is a removable chip. A **Type**
-filter appears when the scoreboard has matches of more than one type.
+filter appears when the listed matches are of more than one type.
 
 ![Reports list filtered by days, event and team, with the Event column](01-reports-tournament-column.png)
 

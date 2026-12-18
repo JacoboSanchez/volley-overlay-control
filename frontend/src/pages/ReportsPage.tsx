@@ -39,12 +39,23 @@ type SortDir = 'asc' | 'desc';
 type Tab = 'reports' | 'tournaments';
 const TABS: readonly Tab[] = ['reports', 'tournaments'];
 
+/** Which scoreboards the list covers: every one of the account's, or one.
+ *  ``null`` (the state's start) means the overlays have not loaded yet. */
+type Board = { all: true } | { all: false; oid: string };
+const ALL_BOARDS: Board = { all: true };
+/** ``<option>`` value of "All scoreboards" — no overlay id is empty. */
+const ALL_VALUE = '';
+
 export default function ReportsPage() {
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const confirm = useConfirm();
   const [overlays, setOverlays] = useState<OverlayPayload[]>([]);
-  const [oid, setOid] = useState('');
+  const [board, setBoard] = useState<Board | null>(null);
+  const allBoards = board?.all === true;
+  // The ``oid`` the requests carry: none while every scoreboard is listed.
+  const oid = board && !board.all ? board.oid : undefined;
+  const boardKey = board === null ? 'pending' : board.all ? 'all' : `one:${board.oid}`;
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const [matchDays, setMatchDays] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
@@ -58,7 +69,7 @@ export default function ReportsPage() {
   // which is also how the page starts, until its first list arrives.
   const [knownEmpty, setKnownEmpty] = useState(true);
   const [facetsVersion, setFacetsVersion] = useState(0);
-  const facets = useMatchFacets(oid, Boolean(oid), facetsVersion);
+  const facets = useMatchFacets(oid, board !== null, facetsVersion);
   const sel = useSelection<string>();
   // Stable across selection changes, unlike `sel` itself — safe as an effect dep.
   const { clear: clearSelection } = sel;
@@ -81,7 +92,7 @@ export default function ReportsPage() {
   // Delete handlers can outlive the render that created them. Keep the
   // currently displayed query scopes in refs so a completed deletion never
   // invokes an old ``load`` closure after the operator changed controls.
-  const filterScope = [oid, modeFilter, eventFilter, team].join('\u0000');
+  const filterScope = [boardKey, modeFilter, eventFilter, team].join('\u0000');
   const listScope = [filterScope, days.join(','), sortKey, sortDir, page].join('\u0000');
   const daysScope = filterScope;
   const filtersActive = Boolean(modeFilter || days.length || eventFilter || team);
@@ -98,10 +109,11 @@ export default function ReportsPage() {
         if (ovs[0]) {
           // Honour a ``?oid=`` deep link (e.g. the board's "All reports"
           // share link) when it matches one of the user's overlays;
-          // otherwise default to the first.
+          // otherwise list every scoreboard — or the only one there is.
           const wanted = new URLSearchParams(window.location.search).get('oid');
           const match = wanted && ovs.find((o) => o.oid === wanted);
-          setOid(match ? match.oid : ovs[0].oid);
+          if (match) setBoard({ all: false, oid: match.oid });
+          else setBoard(ovs.length > 1 ? ALL_BOARDS : { all: false, oid: ovs[0].oid });
         }
       } catch {
         setError(t('acc.reports.errorOverlays'));
@@ -145,7 +157,7 @@ export default function ReportsPage() {
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
-    if (!oid) {
+    if (boardKey === 'pending') {
       setMatches([]);
       setTotal(0);
       return;
@@ -154,7 +166,7 @@ export default function ReportsPage() {
     setError('');
     try {
       const res = await listReports({
-        oid,
+        ...(oid ? { oid } : {}),
         ...(modeFilter ? { mode: modeFilter } : {}),
         days,
         ...eventParams(eventFilter),
@@ -176,7 +188,19 @@ export default function ReportsPage() {
       // clear it while its replacement is still running.
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [days, eventFilter, filtersActive, modeFilter, oid, page, sortDir, sortKey, t, team]);
+  }, [
+    boardKey,
+    days,
+    eventFilter,
+    filtersActive,
+    modeFilter,
+    oid,
+    page,
+    sortDir,
+    sortKey,
+    t,
+    team,
+  ]);
 
   useEffect(() => {
     void load();
@@ -189,12 +213,12 @@ export default function ReportsPage() {
   const daysSeq = useRef(0);
   const loadDays = useCallback(() => {
     const seq = ++daysSeq.current;
-    if (!oid) {
+    if (boardKey === 'pending') {
       setMatchDays([]);
       return Promise.resolve();
     }
     return listReportDays({
-      oid,
+      ...(oid ? { oid } : {}),
       ...(modeFilter ? { mode: modeFilter } : {}),
       ...eventParams(eventFilter),
       ...(team ? { team } : {}),
@@ -206,7 +230,7 @@ export default function ReportsPage() {
       .catch(() => {
         if (seq === daysSeq.current) setMatchDays([]);
       });
-  }, [eventFilter, modeFilter, oid, team]);
+  }, [boardKey, eventFilter, modeFilter, oid, team]);
 
   useEffect(() => {
     void loadDays();
@@ -430,9 +454,17 @@ export default function ReportsPage() {
                 <select
                   id="reports-scoreboard"
                   className="acc-input acc-filter-select"
-                  value={oid}
-                  onChange={(e) => refilter(() => setOid(e.target.value))}
+                  value={oid ?? ALL_VALUE}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    refilter(() =>
+                      setBoard(next === ALL_VALUE ? ALL_BOARDS : { all: false, oid: next }),
+                    );
+                  }}
                 >
+                  {overlays.length > 1 && (
+                    <option value={ALL_VALUE}>{t('acc.reports.allScoreboards')}</option>
+                  )}
                   {overlays.map((o) => (
                     <option key={o.oid} value={o.oid}>
                       {overlayLabel(o)}
@@ -543,6 +575,7 @@ export default function ReportsPage() {
                             {sortArrow('ended')}
                           </button>
                         </th>
+                        {allBoards && <th scope="col">{t('acc.reports.scoreboard')}</th>}
                         <th scope="col">{t('acc.reports.colMatch')}</th>
                         <th scope="col">{t('acc.tournaments.col')}</th>
                         <th scope="col">
@@ -572,6 +605,11 @@ export default function ReportsPage() {
                           <td data-label={t('acc.reports.colEnded')}>
                             <MatchEnded m={m} />
                           </td>
+                          {allBoards && (
+                            <td data-label={t('acc.reports.scoreboard')}>
+                              <span className="acc-pill">{m.oid}</span>
+                            </td>
+                          )}
                           <td data-label={t('acc.reports.colMatch')}>
                             <MatchTeams m={m} />
                           </td>
@@ -629,7 +667,7 @@ export default function ReportsPage() {
       <AddToTournamentDialog
         open={addOpen}
         matchIds={sel.ids}
-        oid={oid}
+        oid={oid ?? ''}
         onClose={() => setAddOpen(false)}
         onAdded={onAddedToTournament}
         onPartial={() => void load()}

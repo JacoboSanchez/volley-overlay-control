@@ -69,11 +69,14 @@ archive by hand.
 - **More filters on the report list and in Add matches.** The day picker
   now selects one day, a range (click a second day, or Shift-click) or
   several single days (Ctrl/⌘-click, or **Pick several days** on a phone).
+  With two or more scoreboards the report list opens on **All
+  scoreboards** (with a Scoreboard column) instead of the first one; a link
+  that names a scoreboard still opens on it.
   The report list can also be filtered by **Event** (any, one of yours, or
   not in an event) and by **Team** (either side, with suggestions from your
   archived matches); each active filter shows as a removable chip, with
   **Clear filters** beside them. The **Type** filter is shown only when the
-  matches span more than one type, lists only those types, and no longer
+  matches of the chosen scoreboards span more than one type, lists only those types, and no longer
   resets the chosen days. **Add matches** gets the same Days, Team and Type
   filters, an Event column, and a **Show** choice (not in this event, not
   in any event, all matches) in place of the hide tick box.

@@ -416,13 +416,14 @@ describe('ReportsPage', () => {
     );
 
     // The o2 effects already refreshed the active table/calendar. The old
-    // deletion callback must not start newer o1 requests and win the sequence
-    // guards merely because it completed later.
+    // deletion callback must not start newer requests for the scope it began
+    // in (all scoreboards: no ``oid``) and win the sequence guards merely
+    // because it completed later.
     expect(
-      vi.mocked(reportsApi.listReports).mock.calls.filter(([params]) => params?.oid === 'o1'),
+      vi.mocked(reportsApi.listReports).mock.calls.filter(([params]) => !params?.oid),
     ).toHaveLength(1);
     expect(
-      vi.mocked(reportsApi.listReportDays).mock.calls.filter(([params]) => params?.oid === 'o1'),
+      vi.mocked(reportsApi.listReportDays).mock.calls.filter(([params]) => !params?.oid),
     ).toHaveLength(1);
     confirmSpy.mockRestore();
   });
@@ -572,5 +573,77 @@ describe('ReportsPage', () => {
     const pill = await screen.findByText('Autumn League');
     expect(pill.closest('td')).not.toHaveClass('acc-td-empty');
     expect(document.querySelectorAll('td.acc-td-empty')).toHaveLength(1);
+  });
+
+  describe('All scoreboards', () => {
+    const lastList = () => vi.mocked(reportsApi.listReports).mock.calls.at(-1)?.[0];
+
+    it('is the default with several scoreboards: no oid is sent and a Scoreboard column shows', async () => {
+      vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
+      renderWithI18n(<ReportsPage />);
+      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+
+      const select = screen.getByLabelText('Scoreboard') as HTMLSelectElement;
+      expect(select.selectedOptions[0]?.textContent).toBe('All scoreboards');
+      expect(lastList()?.oid).toBeUndefined();
+      expect(vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0]?.oid).toBeUndefined();
+      expect(vi.mocked(reportsApi.listReportFacets).mock.calls.at(-1)?.[0]).toBeUndefined();
+      expect(screen.getByRole('columnheader', { name: 'Scoreboard' })).toBeInTheDocument();
+      expect(screen.getAllByText('o1', { selector: '.acc-pill' })).toHaveLength(2);
+    });
+
+    it('sends the oid and drops the column once one scoreboard is picked', async () => {
+      vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
+      renderWithI18n(<ReportsPage />);
+      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+
+      fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: 'o2' } });
+      await waitFor(() => expect(lastList()?.oid).toBe('o2'));
+      await waitFor(() =>
+        expect(screen.queryByRole('columnheader', { name: 'Scoreboard' })).not.toBeInTheDocument(),
+      );
+      expect(vi.mocked(reportsApi.listReportDays).mock.calls.at(-1)?.[0]?.oid).toBe('o2');
+      expect(vi.mocked(reportsApi.listReportFacets).mock.calls.at(-1)?.[0]).toBe('o2');
+
+      // And back to every scoreboard.
+      fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: '' } });
+      await waitFor(() => expect(lastList()?.oid).toBeUndefined());
+      expect(await screen.findByRole('columnheader', { name: 'Scoreboard' })).toBeInTheDocument();
+    });
+
+    it('lets a ?oid= deep link choose the scoreboard instead', async () => {
+      vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
+      window.history.replaceState(null, '', '/reports?oid=o2');
+      try {
+        renderWithI18n(<ReportsPage />);
+        await waitFor(() => expect(lastList()?.oid).toBe('o2'));
+        expect((screen.getByLabelText('Scoreboard') as HTMLSelectElement).value).toBe('o2');
+        expect(
+          vi.mocked(reportsApi.listReports).mock.calls.every(([params]) => params?.oid === 'o2'),
+        ).toBe(true);
+      } finally {
+        window.history.replaceState(null, '', '/');
+      }
+    });
+
+    it('is not offered with a single scoreboard', async () => {
+      renderWithI18n(<ReportsPage />);
+      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+      expect(screen.queryByRole('option', { name: 'All scoreboards' })).not.toBeInTheDocument();
+      expect(lastList()?.oid).toBe('o1');
+      expect(screen.queryByRole('columnheader', { name: 'Scoreboard' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the scoreboard when the filters are cleared', async () => {
+      vi.mocked(overlaysApi.getOverlays).mockResolvedValue([overlay('o1'), overlay('o2')]);
+      renderWithI18n(<ReportsPage />);
+      await waitFor(() => expect(screen.getAllByText(/min/).length).toBe(2));
+      fireEvent.change(screen.getByLabelText('Scoreboard'), { target: { value: 'o2' } });
+      fireEvent.change(screen.getByLabelText('Event'), { target: { value: 'none' } });
+      await waitFor(() => expect(lastList()?.noTournament).toBe(true));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+      await waitFor(() => expect(lastList()?.noTournament).toBeUndefined());
+      expect(lastList()?.oid).toBe('o2');
+    });
   });
 });

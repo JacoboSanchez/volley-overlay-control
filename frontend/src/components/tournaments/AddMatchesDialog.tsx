@@ -203,7 +203,7 @@ function Picker({ tournament, overlays, onClose, onAdded }: PickerProps) {
             onChange={(e) => refilter(() => setOid(e.target.value))}
             data-testid="picker-scoreboard"
           >
-            <option value="">{t('acc.tournaments.pickerAllScoreboards')}</option>
+            <option value="">{t('acc.reports.allScoreboards')}</option>
             {overlays.map((o) => (
               <option key={o.oid} value={o.oid}>
                 {overlayLabel(o)}
