@@ -680,7 +680,7 @@ class TestPhases:
         picked = anon.get(f"/event/{token}?day=2026-12-01&lang=es").text
         assert _card(second) in picked and _card(first) not in picked
         # The chosen day is shown on the button, and choosing it again clears it.
-        assert "2026-12-01</summary>" in picked
+        assert '<span data-day="2026-12-01">2026-12-01</span></summary>' in picked
         assert 'class="cal-cell has sel" aria-current="true" aria-label="2026-12-01"' in picked
         assert 'class="cal-all"' in picked
 

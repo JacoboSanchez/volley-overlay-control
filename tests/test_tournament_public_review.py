@@ -150,7 +150,7 @@ class TestTimes:
             page = anon.get(f"/event/{token}").text
             # Server-local, labelled — and the same day the header files it under.
             assert '<span data-utc-ts="1772407800">2026-03-02 08:30 JST</span>' in page
-            assert "<span>2026-03-02</span>" in page
+            assert '<span data-day="2026-03-02">2026-03-02</span>' in page
         finally:
             monkeypatch.delenv("TZ")
             time.tzset()
@@ -228,14 +228,24 @@ class TestFilters:
             assert 'aria-label="2026-11-29"' not in page, query
             assert "November 2026" in page and '<span class="cal-cell">29</span>' in page
         # The header's dates describe the matches on screen, as its counts do.
-        assert "2026-11-29 – 2026-12-01" in everything
+        # Each day is marked for the page script, which writes it in the
+        # reader's date format (as the match times); the ISO text is the
+        # fallback without JavaScript.
+        assert (
+            '<span data-day="2026-11-29">2026-11-29</span> – '
+            '<span data-day="2026-12-01">2026-12-01</span>'
+        ) in everything
+        assert "toLocaleDateString(undefined" in everything
         owls = anon.get(f"/event/{token}?team=owls").text
         header = owls[owls.index('<div class="stats">'):owls.index("</header>")]
-        assert "<span>2026-12-01</span>" in header and "2026-11-29" not in header
+        assert '<span><span data-day="2026-12-01">2026-12-01</span></span>' in header
+        assert "2026-11-29" not in header
 
     def test_the_chosen_day_stays_a_link_to_clear_it(self, client, anon, db_session):
         t, _first, _second = self._two_days(client, db_session)
         page = anon.get(f"/event/{t['share_token']}?day=2026-11-29&team=owls").text
+        # The filter's button names the day in the reader's date format too.
+        assert '</span> <span data-day="2026-11-29">2026-11-29</span></summary>' in page
         assert 'class="cal-cell has sel" aria-current="true" aria-label="2026-11-29"' in page
 
     def test_team_filter_has_its_own_button_and_no_inline_handler(self, client, anon, db_session):

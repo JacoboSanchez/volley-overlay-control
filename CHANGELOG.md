@@ -55,7 +55,9 @@ archive by hand.
   the visitor's own time zone, as on the match report. The team filter is
   applied with a **Filter** button rather than on selection. With a filter
   on, the header's dates, teams and sets describe only the matches listed,
-  and the match count says out of how many (“6 of 9 matches”).
+  and the match count says out of how many (“6 of 9 matches”). The header's
+  dates and the chosen day are written in the visitor's own date format,
+  like the match times (12/13/2026 in US English, 13/12/2026 in Spanish).
 - **Event links stay private.** A report opened from an event sends
   `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, like the event
   page, and printing it no longer prints the share token in the page

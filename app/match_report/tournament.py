@@ -641,6 +641,13 @@ def _team_names(matches: list[_Match]) -> dict[str, str]:
     return names
 
 
+def _day_html(day: str) -> str:
+    """A ``YYYY-MM-DD`` day as HTML: the page script writes it in the
+    reader's own date format, as it does the match times; without
+    JavaScript the ISO date stands."""
+    return f'<span data-day="{html.escape(day, quote=True)}">{html.escape(day)}</span>'
+
+
 def _header(locale: str, name: str, shown: list[_Match], total: int, *,
             filtered: bool) -> str:
     """Title and the event in numbers: its days, teams, matches and sets.
@@ -653,7 +660,10 @@ def _header(locale: str, name: str, shown: list[_Match], total: int, *,
     days = sorted({d for m in shown if (d := _day_key(m.ended_at))})
     stats = []
     if days:
-        stats.append(esc(days[0] if days[0] == days[-1] else f"{days[0]} – {days[-1]}"))
+        stats.append(
+            _day_html(days[0]) if days[0] == days[-1]
+            else f"{_day_html(days[0])} – {_day_html(days[-1])}"
+        )
     team_count = len(_team_names(shown))
     stats.append(f"<b>{team_count}</b> {esc(_noun(locale, 'teams', team_count))}")
     if filtered:
@@ -694,10 +704,10 @@ def _day_picker(token: str, locale: str, days: list[str], have: set[str], *,
         f'<a class="cal-all" href="{esc(href(""), quote=True)}">{esc(_t(locale, "allDays"))}</a>'
         if active_day else ""
     )
-    label = active_day or _t(locale, "allDays")
+    label = _day_html(active_day) if active_day else esc(_t(locale, "allDays"))
     return (
         f'<details class="dayf"><summary{" class=\"active\"" if active_day else ""}>'
-        f'<span class="dim">{esc(_t(locale, "day"))}</span> {esc(label)}</summary>'
+        f'<span class="dim">{esc(_t(locale, "day"))}</span> {label}</summary>'
         f'<div class="cal card">{"".join(blocks)}{reset}</div></details>'
     )
 
@@ -823,6 +833,14 @@ def _sections(token: str, locale: str, phases: list[_Phase], matches: list[_Matc
 # times stand and the button still opens and closes the calendar.
 _SCRIPT = (
     "<script>(function(){" + LOCAL_TIME_JS
+    # Days (the header's dates, the chosen day) in the same date format as
+    # the match times above. Built from the parts, not parsed: "2026-12-13"
+    # alone would be read as UTC midnight and could show the day before.
+    + "document.querySelectorAll('[data-day]').forEach(function(el){"
+    "var p=el.getAttribute('data-day').split('-').map(Number);"
+    "if(p.length!==3||p.some(isNaN))return;"
+    "el.textContent=new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,"
+    "{year:'numeric',month:'2-digit',day:'2-digit'});});"
     + "var d=document.querySelector('details.dayf');if(!d)return;"
     "document.addEventListener('click',function(e){if(d.open&&!d.contains(e.target))d.open=false;});"
     "document.addEventListener('keydown',function(e){if(e.key!=='Escape'||!d.open)return;"
