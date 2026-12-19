@@ -137,6 +137,9 @@ archive by hand.
   the printout?” question is now the report's own dialog with **Yes** and
   **No** (both print) and a close button that prints nothing, instead of
   the browser's OK / Cancel box, where “Cancel” read as “don't print”.
+- README: the report list filters, the report's Copy link and Print
+  question, and the event page header that follows its filters are
+  described under **Match History**.
 
 ### Fixed
 
