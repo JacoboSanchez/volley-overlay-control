@@ -87,7 +87,7 @@ async def get_audit_log(
         "version": version,
         # Present the human-facing oid, never the internal "<user_id>:<oid>"
         # storage key — returning the skey would leak the owner's user_id to
-        # any control-link operator (mirrors matches.py ``_present``).
+        # any control-link operator (mirrors ``match_archive.present_summary``).
         "oid": session.raw_oid,
         "count": len(records),
         "records": records,

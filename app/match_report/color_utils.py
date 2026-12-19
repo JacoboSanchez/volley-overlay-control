@@ -18,17 +18,17 @@ _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 # use ``[team-1]``.
 _CHART_FALLBACK = ("#0047AB", "#E21836")
 # The neutral surface the charts / highlights are drawn on — must track
-# ``--surface`` in ``app/match_report_template.py`` (the ``.chart-card``
+# ``--surface`` in ``app/match_report/template.py`` (the ``.card``
 # background). Team colours are accepted for the polyline layer only when
 # they clear a real contrast ratio against *this* colour; a bare luminance
 # cap used to wave through light greys (e.g. ``#d3d3d3``) that then melted
 # into the surface.
-_CHART_SURFACE = "#fafafa"
+_CHART_SURFACE = "#ffffff"
 # Dark-scheme counterparts: must track the dark ``--surface`` override in
 # the template's ``prefers-color-scheme: dark`` block. The fallback pair
 # is the light palette's cobalt/red lifted until it reads on the dark
 # surface (pinned by a contrast test).
-_CHART_SURFACE_DARK = "#1e1e1e"
+_CHART_SURFACE_DARK = "#151a23"
 _CHART_FALLBACK_DARK = ("#5b9bff", "#ff6b6b")
 # WCAG 1.4.11 (non-text contrast) minimum for graphical objects. A chart
 # polyline below this against the surface is treated as invisible, so we

@@ -14,6 +14,140 @@ archive by hand.
 
 ## [Unreleased]
 
+### Added
+
+- **Events: share a chosen set of match reports with one link.** The
+  account Reports page has a new **Events** tab. **New event**
+  asks for a name and the scoreboards to follow. Each event has a permanent public
+  page at `/event/<token>` that lists only its matches and opens their
+  reports without a login. It does not need `MATCH_REPORT_PUBLIC` and does
+  not reveal an overlay's output token. **Regenerate link** revokes the old
+  link; deleting an event keeps its reports.
+- **Managing an event.** An opened event has three tabs.
+  **Matches** lists its matches in the sections of the shared page; **Add
+  matches** picks finished matches from all your scoreboards at once
+  (filterable by scoreboard and, on a calendar of the days with matches, by day; hiding the ones already in) and files
+  them under a phase in the same step, and a selection bar moves matches to
+  another phase or takes them out. **Phases** orders the phases and chooses
+  the winner; while an event has no phases it offers common sets (Group
+  stage · Semi-finals · Final, Semi-finals · Final, Regular season) as a
+  one-click start. **Sharing and settings** holds the share link, automatic
+  adding, the name and deletion. Selecting matches in the report list and
+  choosing **Add to event…** still works, and can file them under a
+  phase too. A change the server rejects says why (a duplicate phase name,
+  the event limit, …) instead of a generic error.
+- **Event phases.** An event can define ordered phases (Group
+  stage, Semi-finals, Final, …). Each phase is either **Matches only** or a
+  **Group stage, with standings** (any number of them), which shows a
+  standings table on the shared page. **The event is won by** picks
+  at most one phase: its latest match names the **Champion**, or, when that
+  phase is a group stage, the top of its standings is the **Leader**.
+- **Shared event page.** Matches are grouped by phase, latest phase
+  first, as cards with the per-set scores. The header shows the dates and
+  the number of teams, matches and sets played; visitors can filter by
+  phase, day and team. The day filter is a calendar of the months played
+  in, where only days with matches can be chosen. The page is titled with
+  the event's name alone. Group stages get a standings table (played, won,
+  lost, sets, points, points ratio), where teams are matched by name.
+  The calendar offers the days that have a match under the phase and team
+  already chosen, a day without matches in the link is ignored, and filters
+  that leave nothing show a **Clear filters** link. Match times are shown in
+  the visitor's own time zone, as on the match report. The team filter is
+  applied with a **Filter** button rather than on selection. With a filter
+  on, the header's dates, teams and sets describe only the matches listed,
+  and the match count says out of how many (“6 of 9 matches”). The header's
+  dates and the chosen day are written in the visitor's own date format,
+  like the match times (12/13/2026 in US English, 13/12/2026 in Spanish).
+- **Event links stay private.** A report opened from an event sends
+  `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, like the event
+  page, and printing it no longer prints the share token in the page
+  address.
+- **Event editing, keyboard and screen readers.** Escape in the day calendar
+  closes the calendar, not the dialog around it; focus stays on a sensible
+  control after choosing a day, emptying an event or applying a phase set;
+  each match checkbox is named after its match; and on phones every match
+  table keeps its **Select all**. Changing a filter in **Add matches**
+  clears the selection. If the event could not be re-read after a change,
+  further changes are held back until it loads again, so a save can no
+  longer overwrite phases with an outdated list.
+- **More filters on the report list and in Add matches.** The day picker
+  now selects one day, a range (click a second day, or Shift-click) or
+  several single days (Ctrl/⌘-click, or **Pick several days** on a phone).
+  With two or more scoreboards the report list opens on **All
+  scoreboards** (with a Scoreboard column) instead of the first one; a link
+  that names a scoreboard still opens on it.
+  The report list can also be filtered by **Event** (any, one of yours, or
+  not in an event) and by **Team** (either side, with suggestions from your
+  archived matches); each active filter shows as a removable chip, with
+  **Clear filters** beside them. The **Type** filter is shown only when the
+  matches of the chosen scoreboards span more than one type, lists only those types, and no longer
+  resets the chosen days. **Add matches** gets the same Days, Team and Type
+  filters, an Event column, and a **Show** choice (not in this event, not
+  in any event, all matches) in place of the hide tick box.
+  `GET /api/v1/matches` and `/matches/days` accept `tournament_id`,
+  `no_tournament` and `team`, `/matches` also a repeatable `ended_in`, and
+  the new `GET /api/v1/matches/facets` lists the match types and team
+  names in the caller's archive. Team search ignores case and accents'
+  encoding, and stays fast on large archives: each archived match now
+  stores its two team names in their own columns. A `team` term over 200
+  characters matches nothing, and `tournament_id` together with
+  `no_tournament=true` is rejected (`422`).
+  Calendar days are announced with their full date and whether they have
+  matches; the Scoreboard column and pills show the scoreboard's name as
+  the filter does; a filter chosen for an event that is later deleted is
+  dropped.
+- **Auto-add.** An event can follow scoreboards so every match that
+  finishes on them joins it automatically, filed under the phase chosen in
+  **File them under** (none by default; a phase set chosen on the Phases
+  tab starts with its first phase). Move it on as the event advances.
+- New owner API under `/api/v1/tournaments` (the API and the database call
+  events *tournaments*); each phase carries `is_group`, `decides_winner`
+  and `auto_add_target` flags. `GET /api/v1/matches` summaries
+  now include the `tournaments` each match belongs to, and it and
+  `GET /api/v1/matches/days` accept `not_in_tournament=<id>` to leave out
+  the matches an event of the caller's already holds. Reports opened
+  from an event page link back to it, and their copy-link and CSV
+  download keep working for the recipient.
+
+### Changed
+
+- **Redesigned match report.** `/match/{id}/report` now opens with the
+  result at a glance (teams, sets, per-set scores, duration, total points)
+  and adds: who led the scoreboard (share of rallies each team was ahead),
+  a head-to-head table (total points, points on serve, reception
+  efficiency, best run, biggest lead, timeouts), one lead chart for the
+  whole match with set dividers and timeout marks, a card per set with a
+  rally-by-rally point strip, and — when points were tagged — how each team
+  won its points. It replaces the set-by-set table, the per-set score
+  charts and the serve/receive and point-type highlight cards; the
+  remaining highlights are now **Key moments**. A match archived without a
+  point-by-point log shows only the result and a reduced head-to-head, and
+  no empty sections. Reports opened from an event also show the match's
+  phase and links to other matches of that event. Signed links, CSV
+  export, the action timeline, printing on a light palette and the six
+  languages work as before.
+- The report and the shared event page follow the reader's light or
+  dark colour scheme and share one look.
+- Database migrations `0008_tournaments` (four tables),
+  `0009_tournament_phase_kinds` (two phase columns) and
+  `0010_tournament_auto_add_phase` (one phase column) and
+  `0011_match_report_team_names` (four team-name columns on archived
+  matches, filled for existing ones) run automatically on startup.
+- **Printing a report asks Yes or No.** The “Include the action timeline in
+  the printout?” question is now the report's own dialog with **Yes** and
+  **No** (both print) and a close button that prints nothing, instead of
+  the browser's OK / Cancel box, where “Cancel” read as “don't print”.
+- README: the report list filters, the report's Copy link and Print
+  question, and the event page header that follows its filters are
+  described under **Match History**.
+
+### Fixed
+
+- **Copy link on a match report copies a link that opens.** It copied only
+  the path (`/match/<id>/report`). The link and the permalink printed in
+  the footer now start with `OVERLAY_PUBLIC_URL` when it is set, and
+  otherwise with the address the report was opened on.
+
 ## [7.7.5] - 2026-12-17
 
 ### Dependencies

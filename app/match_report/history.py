@@ -18,6 +18,7 @@ from __future__ import annotations
 import calendar as _calmod
 import html
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from datetime import time as datetime_time
 
@@ -25,8 +26,9 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from app.api import match_archive
+from app.api.match_rules import VALID_MODES
 from app.env_vars_manager import EnvVarsManager
-from app.match_report.i18n import resolve_locale
+from app.match_report.i18n import pick_locale
 from app.overlay_key import make_skey
 
 match_history_router = APIRouter()
@@ -45,6 +47,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Table tennis",
         "day": "Day", "filter": "Filter", "allDays": "All days",
         "prevMonth": "Previous month", "nextMonth": "Next month", "team": "Team",
+        "allPhases": "All phases", "all": "All",
     },
     "es": {
         "title": "Historial de partidos — {label}", "date": "Fecha", "match": "Partido",
@@ -55,6 +58,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tenis de mesa",
         "day": "Día", "filter": "Filtrar", "allDays": "Todos los días",
         "prevMonth": "Mes anterior", "nextMonth": "Mes siguiente", "team": "Equipo",
+        "allPhases": "Todas las fases", "all": "Todas",
     },
     "pt": {
         "title": "Histórico de jogos — {label}", "date": "Data", "match": "Jogo",
@@ -65,6 +69,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tênis de mesa",
         "day": "Dia", "filter": "Filtrar", "allDays": "Todos os dias",
         "prevMonth": "Mês anterior", "nextMonth": "Mês seguinte", "team": "Equipa",
+        "allPhases": "Todas as fases", "all": "Todas",
     },
     "it": {
         "title": "Storico partite — {label}", "date": "Data", "match": "Partita",
@@ -75,6 +80,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Ping pong",
         "day": "Giorno", "filter": "Filtra", "allDays": "Tutti i giorni",
         "prevMonth": "Mese precedente", "nextMonth": "Mese successivo", "team": "Squadra",
+        "allPhases": "Tutte le fasi", "all": "Tutte",
     },
     "fr": {
         "title": "Historique des matchs — {label}", "date": "Date", "match": "Match",
@@ -85,6 +91,7 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tennis de table",
         "day": "Jour", "filter": "Filtrer", "allDays": "Tous les jours",
         "prevMonth": "Mois précédent", "nextMonth": "Mois suivant", "team": "Équipe",
+        "allPhases": "Toutes les phases", "all": "Toutes",
     },
     "de": {
         "title": "Spielverlauf — {label}", "date": "Datum", "match": "Spiel",
@@ -95,10 +102,10 @@ _STRINGS: dict[str, dict[str, str]] = {
         "table_tennis": "Tischtennis",
         "day": "Tag", "filter": "Filtern", "allDays": "Alle Tage",
         "prevMonth": "Voriger Monat", "nextMonth": "Nächster Monat", "team": "Team",
+        "allPhases": "Alle Phasen", "all": "Alle",
     },
 }
 
-_VALID_MODES = ("indoor", "beach", "table_tennis")
 
 # Localized month names and Monday-first short weekday names for the
 # server-rendered calendar (no ``babel`` dependency available).
@@ -124,6 +131,41 @@ _WEEKDAYS: dict[str, list[str]] = {
     "fr": ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
     "de": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
 }
+
+_PAGE_CSS = """\
+:root { color-scheme: dark; }
+body { background:#0f1115; color:#e7e9ee; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px; }
+h1 { font-size:1.3rem; margin:0 0 16px; }
+.filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.filters a { border:1px solid #2c333f; border-radius:999px; padding:4px 12px; color:#cfd4dd; text-decoration:none; font-size:0.85rem; }
+.filters a:hover { background:#20262f; }
+.filters a.active { background:#4f8cff; border-color:#4f8cff; color:#fff; }
+.cal { margin-bottom:18px; max-width:280px; }
+.cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.cal-month { font-weight:600; text-transform:capitalize; }
+.cal-nav { color:#cfd4dd; text-decoration:none; border:1px solid #2c333f; border-radius:8px; padding:0 10px; font-size:1.1rem; line-height:1.7; }
+.cal-nav:hover { background:#20262f; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+.cal-week span { text-align:center; color:#98a2b3; font-size:0.72rem; padding:2px 0; }
+.cal-cell { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px; font-size:0.82rem; color:#5b6472; text-decoration:none; }
+.cal-cell.blank { visibility:hidden; }
+.cal-cell.has { color:#e7e9ee; border:1px solid #2c5a3c; background:#142a1c; }
+.cal-cell.has:hover { background:#1c3a28; }
+.cal-cell.sel { background:#4f8cff; border-color:#4f8cff; color:#fff; }
+.cal .btn { margin-top:10px; }
+table { width:100%; border-collapse:collapse; }
+th,td { text-align:left; padding:9px 10px; border-bottom:1px solid #232833; font-size:0.92rem; }
+th { color:#98a2b3; }
+th a { color:#98a2b3; text-decoration:none; white-space:nowrap; }
+th a:hover { color:#e6e9ef; }
+.win { font-weight:700; color:#fff; }
+.btn { display:inline-block; border:1px solid #2c333f; border-radius:8px; padding:5px 10px; color:#cfd4dd; text-decoration:none; font-size:0.85rem; }
+.btn:hover { background:#20262f; }
+.btn.disabled { opacity:0.45; }
+.pager { display:flex; gap:12px; align-items:center; margin-top:16px; }
+.pager span { color:#98a2b3; font-size:0.85rem; }
+.empty { color:#98a2b3; }
+"""
 
 _CAL_RE = re.compile(r"^\d{4}-\d{2}$")
 
@@ -213,8 +255,8 @@ def _fmt_date(ended_at: object) -> str:
 
 
 def _day_key(ended_at: object) -> str | None:
-    """Server-local ``YYYY-MM-DD`` for *ended_at*, or ``None`` — matches the
-    date the day-filter input submits."""
+    """Server-local ``YYYY-MM-DD`` for *ended_at*, or ``None`` — the key the
+    day calendars link to and ``?day=`` filters by."""
     if not isinstance(ended_at, (int, float)):
         return None
     return datetime.fromtimestamp(ended_at).strftime("%Y-%m-%d")
@@ -283,7 +325,7 @@ def _filter_links(token: str, locale: str, active_mode: str,
                   sort: str, direction: str, day: str) -> str:
     """Match-type filter row: All types · Indoor · Beach · Table tennis."""
     items = [("", _t(locale, "allTypes"))] + [
-        (m, _t(locale, m)) for m in _VALID_MODES
+        (m, _t(locale, m)) for m in VALID_MODES
     ]
     out = []
     for value, label in items:
@@ -292,6 +334,41 @@ def _filter_links(token: str, locale: str, active_mode: str,
         cls = " class='active'" if value == active_mode else ""
         out.append(f"<a{cls} href='{html.escape(href)}'>{html.escape(label)}</a>")
     return "<div class='filters'>" + "".join(out) + "</div>"
+
+
+def _week_row(locale: str) -> str:
+    """The Monday-first weekday header of a month grid."""
+    weekdays = _WEEKDAYS.get(locale, _WEEKDAYS["en"])
+    return (
+        '<div class="cal-grid cal-week" aria-hidden="true">'
+        + "".join(f"<span>{html.escape(w)}</span>" for w in weekdays)
+        + "</div>"
+    )
+
+
+def _month_grid(year: int, month: int, have: set[str], selected: str,
+                href_for: Callable[[str], str]) -> str:
+    """One Monday-first month of day cells, shared by the public calendars.
+
+    Days in *have* are links to ``href_for(day)``; the *selected* day links to
+    ``href_for("")`` instead, so choosing it again clears the filter. Every
+    other day is a dimmed number. Each page styles the ``cal-cell`` classes.
+    """
+    cells = ['<span class="cal-cell blank"></span>'] * date(year, month, 1).weekday()
+    for n in range(1, _calmod.monthrange(year, month)[1] + 1):
+        key = f"{year:04d}-{month:02d}-{n:02d}"
+        if key == selected:
+            href = html.escape(href_for(""), quote=True)
+            cells.append(
+                f'<a class="cal-cell has sel" aria-current="true" aria-label="{key}" '
+                f'href="{href}">{n}</a>'
+            )
+        elif key in have:
+            href = html.escape(href_for(key), quote=True)
+            cells.append(f'<a class="cal-cell has" aria-label="{key}" href="{href}">{n}</a>')
+        else:
+            cells.append(f'<span class="cal-cell">{n}</span>')
+    return '<div class="cal-grid">' + "".join(cells) + "</div>"
 
 
 def _calendar(token: str, locale: str, available_days: list[str],
@@ -303,7 +380,6 @@ def _calendar(token: str, locale: str, available_days: list[str],
     have = set(available_days)
     year, month = _view_month(cal, selected_day, available_days)
     months = _MONTHS.get(locale, _MONTHS["en"])
-    weekdays = _WEEKDAYS.get(locale, _WEEKDAYS["en"])
     this_cal = f"{year:04d}-{month:02d}"
 
     py, pm = _month_shift(year, month, -1)
@@ -322,29 +398,17 @@ def _calendar(token: str, locale: str, available_days: list[str],
         + _nav(ny, nm, "›", "nextMonth")
         + "</div>"
     )
-    week = ("<div class='cal-grid cal-week'>"
-            + "".join(f"<span>{html.escape(w)}</span>" for w in weekdays)
-            + "</div>")
 
-    offset = date(year, month, 1).weekday()  # 0 = Monday
-    cells = ["<span class='cal-cell blank'></span>"] * offset
-    for d in range(1, _calmod.monthrange(year, month)[1] + 1):
-        key = f"{year:04d}-{month:02d}-{d:02d}"
-        if key in have:
-            sel = key == selected_day
-            href = _url(token, sort=sort, direction=direction, mode=mode,
-                        day=("" if sel else key), locale=locale, cal=this_cal)
-            cls = "cal-cell has" + (" sel" if sel else "")
-            cells.append(f"<a class='{cls}' href='{html.escape(href)}'>{d}</a>")
-        else:
-            cells.append(f"<span class='cal-cell'>{d}</span>")
-    grid = "<div class='cal-grid'>" + "".join(cells) + "</div>"
+    def _day_href(day: str) -> str:
+        return _url(token, sort=sort, direction=direction, mode=mode,
+                    day=day, locale=locale, cal=this_cal)
+
+    week = _week_row(locale)
+    grid = _month_grid(year, month, have, selected_day, _day_href)
 
     reset = ""
     if selected_day:
-        href = _url(token, sort=sort, direction=direction, mode=mode, day="",
-                    locale=locale, cal=this_cal)
-        reset = (f"<a class='btn' href='{html.escape(href)}'>"
+        reset = (f"<a class='btn' href='{html.escape(_day_href(''))}'>"
                  f"{html.escape(_t(locale, 'allDays'))}</a>")
 
     return "<div class='cal'>" + head + week + grid + reset + "</div>"
@@ -406,39 +470,7 @@ def _render(token: str, locale: str, label: str, rows: list[dict],
 <meta name="robots" content="noindex">
 <title>{html.escape(title)}</title>
 <style>
-:root {{ color-scheme: dark; }}
-body {{ background:#0f1115; color:#e7e9ee; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px; }}
-h1 {{ font-size:1.3rem; margin:0 0 16px; }}
-.filters {{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }}
-.filters a {{ border:1px solid #2c333f; border-radius:999px; padding:4px 12px; color:#cfd4dd; text-decoration:none; font-size:0.85rem; }}
-.filters a:hover {{ background:#20262f; }}
-.filters a.active {{ background:#4f8cff; border-color:#4f8cff; color:#fff; }}
-.cal {{ margin-bottom:18px; max-width:280px; }}
-.cal-head {{ display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }}
-.cal-month {{ font-weight:600; text-transform:capitalize; }}
-.cal-nav {{ color:#cfd4dd; text-decoration:none; border:1px solid #2c333f; border-radius:8px; padding:0 10px; font-size:1.1rem; line-height:1.7; }}
-.cal-nav:hover {{ background:#20262f; }}
-.cal-grid {{ display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }}
-.cal-week span {{ text-align:center; color:#98a2b3; font-size:0.72rem; padding:2px 0; }}
-.cal-cell {{ display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px; font-size:0.82rem; color:#5b6472; text-decoration:none; }}
-.cal-cell.blank {{ visibility:hidden; }}
-.cal-cell.has {{ color:#e7e9ee; border:1px solid #2c5a3c; background:#142a1c; }}
-.cal-cell.has:hover {{ background:#1c3a28; }}
-.cal-cell.sel {{ background:#4f8cff; border-color:#4f8cff; color:#fff; }}
-.cal .btn {{ margin-top:10px; }}
-table {{ width:100%; border-collapse:collapse; }}
-th,td {{ text-align:left; padding:9px 10px; border-bottom:1px solid #232833; font-size:0.92rem; }}
-th {{ color:#98a2b3; }}
-th a {{ color:#98a2b3; text-decoration:none; white-space:nowrap; }}
-th a:hover {{ color:#e6e9ef; }}
-.win {{ font-weight:700; color:#fff; }}
-.btn {{ display:inline-block; border:1px solid #2c333f; border-radius:8px; padding:5px 10px; color:#cfd4dd; text-decoration:none; font-size:0.85rem; }}
-.btn:hover {{ background:#20262f; }}
-.btn.disabled {{ opacity:0.45; }}
-.pager {{ display:flex; gap:12px; align-items:center; margin-top:16px; }}
-.pager span {{ color:#98a2b3; font-size:0.85rem; }}
-.empty {{ color:#98a2b3; }}
-</style></head>
+{_PAGE_CSS}</style></head>
 <body><h1>{html.escape(title)}</h1>{body}</body></html>"""
 
 
@@ -472,10 +504,10 @@ def match_history(
             headers={"WWW-Authenticate": "Cookie"},
         )
 
-    locale = resolve_locale(lang if lang else accept_language)
+    locale = pick_locale(lang, accept_language)
     sort = "duration" if sort == "duration" else "ended"
     direction = "asc" if dir == "asc" else "desc"
-    active_mode = mode if mode in _VALID_MODES else ""
+    active_mode = mode if mode in VALID_MODES else ""
     active_day = _valid_day(day)
 
     # Days that actually have matches (for the current type filter) — the
@@ -484,8 +516,7 @@ def match_history(
         {
             d
             for ts in match_archive.list_match_times(
-                oid=skey,
-                mode=active_mode or None,
+                oid=skey, filters=match_archive.MatchFilter(mode=active_mode or None),
             )
             if (d := _day_key(ts))
         },
@@ -495,12 +526,10 @@ def match_history(
     ended_to: float | None = None
     if active_day:
         ended_from, ended_to = _day_bounds(active_day)
-    total = match_archive.count_matches(
-        oid=skey,
-        mode=active_mode or None,
-        ended_from=ended_from,
-        ended_to=ended_to,
+    filters = match_archive.MatchFilter(
+        mode=active_mode or None, ended_from=ended_from, ended_to=ended_to,
     )
+    total = match_archive.count_matches(oid=skey, filters=filters)
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(page, pages)
     rows = match_archive.list_matches(
@@ -509,9 +538,7 @@ def match_history(
         offset=(page - 1) * PAGE_SIZE,
         sort=sort,
         direction=direction,
-        mode=active_mode or None,
-        ended_from=ended_from,
-        ended_to=ended_to,
+        filters=filters,
     )
 
     active_cal = cal if _CAL_RE.match(cal or "") else ""

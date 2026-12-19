@@ -1,53 +1,119 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getOverlays } from '../api/overlays';
 import type { OverlayPayload } from '../api/overlays';
-import { deleteMatches, listReportDays, listReports } from '../api/reports';
+import { deleteMatches, listReports } from '../api/reports';
 import type { MatchSummary } from '../api/reports';
+import { listTournaments } from '../api/tournaments';
+import type { Tournament } from '../api/tournaments';
+import AddToTournamentDialog from '../components/AddToTournamentDialog';
 import EmptyState from '../components/EmptyState';
 import MatchCalendar from '../components/MatchCalendar';
+import {
+  EventFilter,
+  FilterChips,
+  FilterField,
+  ResultStatus,
+  ScoreboardFilter,
+  TeamFilter,
+  TypeFilter,
+  useMatchDays,
+  useMatchFacets,
+  useMatchFilters,
+} from '../components/MatchFilters';
+import MatchTeams, {
+  MatchDuration,
+  MatchEnded,
+  MatchEventsCell,
+  MatchScoreboard,
+} from '../components/MatchTeams';
+import Pager from '../components/Pager';
+import SelectAllCheckbox from '../components/SelectAllCheckbox';
+import { matchLabel } from '../utils/matchLabel';
+import { MATCH_PAGE_SIZE, pageCountFor } from '../utils/paging';
+import TabList, { TabPanel } from '../components/TabList';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useSelection } from '../hooks/useSelection';
 import { useI18n } from '../i18n';
+import TournamentsPanel from './TournamentsPanel';
+import TournamentView from './TournamentView';
 
 type SortKey = 'ended' | 'duration';
 type SortDir = 'asc' | 'desc';
+type Tab = 'reports' | 'tournaments';
+const TABS: readonly Tab[] = ['reports', 'tournaments'];
 
-const PAGE_SIZE = 20;
-const MATCH_MODES = ['indoor', 'beach', 'table_tennis'] as const;
+/** Which scoreboards the list covers: every one of the account's, or one.
+ *  ``null`` (the state's start) means the overlays have not loaded yet. */
+type Board = { all: true } | { all: false; oid: string };
+const ALL_BOARDS: Board = { all: true };
 
 export default function ReportsPage() {
   const { t } = useI18n();
   const { toast } = useToast();
   const confirm = useConfirm();
   const [overlays, setOverlays] = useState<OverlayPayload[]>([]);
-  const [oid, setOid] = useState('');
+  const [board, setBoard] = useState<Board | null>(null);
+  const allBoards = board?.all === true;
+  // The ``oid`` the requests carry: none while every scoreboard is listed.
+  const oid = board && !board.all ? board.oid : undefined;
+  const boardKey = board === null ? 'pending' : board.all ? 'all' : `one:${board.oid}`;
   const [matches, setMatches] = useState<MatchSummary[]>([]);
-  const [matchDays, setMatchDays] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
-  const [day, setDay] = useState<string | null>(null);
-  const [modeFilter, setModeFilter] = useState<string>('');
+  // The caller's events, for the Event filter — and whether that list was
+  // read: only then does a missing event mean it no longer exists.
+  const [events, setEvents] = useState<Tournament[]>([]);
+  const [eventsLoaded, setEventsLoaded] = useState(false);
+  // A scoreboard with no match at all needs no filters, only saying so —
+  // which is also how the page starts, until its first list arrives.
+  const [knownEmpty, setKnownEmpty] = useState(true);
+  // Bumped by a deletion: it can remove the last match of a type, a team or
+  // a day.
+  const [archiveVersion, setArchiveVersion] = useState(0);
+  const facets = useMatchFacets(oid, board !== null, archiveVersion);
   const sel = useSelection<string>();
   // Stable across selection changes, unlike `sel` itself — safe as an effect dep.
   const { clear: clearSelection } = sel;
   const [sortKey, setSortKey] = useState<SortKey>('ended');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [page, setPage] = useState(0);
+  /** A filter change shows a different list: first page, nothing ticked. */
+  const resetList = useCallback(() => {
+    setPage(0);
+    clearSelection();
+  }, [clearSelection]);
+  const filters = useMatchFilters({ facets, events, eventsLoaded, onRefilter: resetList });
+  const { days, mode: modeFilter, event: eventFilter, team } = filters.values;
+  const filtersActive = filters.active;
   // In-flight guard: a fast double-tap must not fan out the delete twice.
   const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [overlaysLoaded, setOverlaysLoaded] = useState(false);
   const [error, setError] = useState('');
+  // ``?tab=events`` deep-links the Events tab (tournaments in the code).
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'events' ? 'tournaments' : 'reports',
+  );
+  const [addOpen, setAddOpen] = useState(false);
+  // The tournament being managed; its view takes over the whole page.
+  const [openTournament, setOpenTournament] = useState<number | null>(null);
 
   // Delete handlers can outlive the render that created them. Keep the
-  // currently displayed query scopes in refs so a completed deletion never
+  // currently displayed query scope in a ref so a completed deletion never
   // invokes an old ``load`` closure after the operator changed controls.
-  const listScope = [oid, modeFilter, day ?? '', sortKey, sortDir, page].join('\u0000');
-  const daysScope = [oid, modeFilter].join('\u0000');
+  const filterScope = [boardKey, filters.key].join('\u0000');
+  const listScope = [filterScope, days.join(','), sortKey, sortDir, page].join('\u0000');
   const listScopeRef = useRef(listScope);
-  const daysScopeRef = useRef(daysScope);
   listScopeRef.current = listScope;
-  daysScopeRef.current = daysScope;
+
+  // Calendar dots are a separate scalar-only query, re-read when the
+  // scoreboard, type, event or team changes (never on page/sort/day changes)
+  // and after a deletion, which can empty a day.
+  const daysParams = useMemo(
+    () => ({ ...(oid ? { oid } : {}), ...filters.params }),
+    [oid, filters.params],
+  );
+  const matchDays = useMatchDays(daysParams, board !== null, archiveVersion);
 
   useEffect(() => {
     void (async () => {
@@ -57,10 +123,11 @@ export default function ReportsPage() {
         if (ovs[0]) {
           // Honour a ``?oid=`` deep link (e.g. the board's "All reports"
           // share link) when it matches one of the user's overlays;
-          // otherwise default to the first.
+          // otherwise list every scoreboard — or the only one there is.
           const wanted = new URLSearchParams(window.location.search).get('oid');
           const match = wanted && ovs.find((o) => o.oid === wanted);
-          setOid(match ? match.oid : ovs[0].oid);
+          if (match) setBoard({ all: false, oid: match.oid });
+          else setBoard(ovs.length > 1 ? ALL_BOARDS : { all: false, oid: ovs[0].oid });
         }
       } catch {
         setError(t('acc.reports.errorOverlays'));
@@ -69,6 +136,19 @@ export default function ReportsPage() {
       }
     })();
   }, [t]);
+
+  const loadEvents = useCallback(async () => {
+    try {
+      setEvents(await listTournaments());
+      setEventsLoaded(true);
+    } catch {
+      // Without the list the Event filter only offers "any" and "none".
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
 
   // Overlay/mode/day/sort/page are server-side filters now, so changing one
   // starts a fresh request while the previous may still be in flight. Only
@@ -79,7 +159,7 @@ export default function ReportsPage() {
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
-    if (!oid) {
+    if (boardKey === 'pending') {
       setMatches([]);
       setTotal(0);
       return;
@@ -88,17 +168,18 @@ export default function ReportsPage() {
     setError('');
     try {
       const res = await listReports({
-        oid,
-        ...(modeFilter ? { mode: modeFilter } : {}),
-        day,
+        ...(oid ? { oid } : {}),
+        ...filters.params,
+        days,
         sort: sortKey,
         direction: sortDir,
-        limit: PAGE_SIZE,
-        offset: page * PAGE_SIZE,
+        limit: MATCH_PAGE_SIZE,
+        offset: page * MATCH_PAGE_SIZE,
       });
       if (seq !== loadSeq.current) return;
       setMatches(res.matches);
       setTotal(res.count);
+      setKnownEmpty(res.count === 0 && !filtersActive);
     } catch {
       if (seq !== loadSeq.current) return;
       setError(t('acc.reports.errorReports'));
@@ -107,38 +188,13 @@ export default function ReportsPage() {
       // clear it while its replacement is still running.
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [day, modeFilter, oid, page, sortDir, sortKey, t]);
+  }, [boardKey, days, filters.params, filtersActive, oid, page, sortDir, sortKey, t]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  // Calendar dots are a separate scalar-only query. Re-read them when the
-  // overlay or mode changes, never on page/sort/day changes — plus after a
-  // deletion, which can empty a day the calendar would otherwise keep
-  // offering until the operator switched overlay or mode.
-  const daysSeq = useRef(0);
-  const loadDays = useCallback(() => {
-    const seq = ++daysSeq.current;
-    if (!oid) {
-      setMatchDays([]);
-      return Promise.resolve();
-    }
-    return listReportDays({ oid, ...(modeFilter ? { mode: modeFilter } : {}) })
-      .then((res) => {
-        // Same ordering guard as ``load``.
-        if (seq === daysSeq.current) setMatchDays(res.days);
-      })
-      .catch(() => {
-        if (seq === daysSeq.current) setMatchDays([]);
-      });
-  }, [modeFilter, oid]);
-
-  useEffect(() => {
-    void loadDays();
-  }, [loadDays]);
-
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = pageCountFor(total);
   const safePage = Math.min(page, pageCount - 1);
 
   useEffect(() => {
@@ -163,7 +219,6 @@ export default function ReportsPage() {
   }
 
   const someSelected = sel.size > 0;
-  const filtersActive = Boolean(modeFilter || day);
 
   // The header checkbox selects/clears just the rows on the *current page*,
   // adding to (or removing from) any selection made on other pages — so a
@@ -174,17 +229,15 @@ export default function ReportsPage() {
 
   async function deleteIds(ids: string[]) {
     const startedListScope = listScope;
-    const startedDaysScope = daysScope;
 
     async function refreshStillActiveScopes() {
+      // The deleted matches may have been the last of their type, team or
+      // day: re-read the facets and the calendar of whatever is on screen.
+      setArchiveVersion((v) => v + 1);
       if (listScopeRef.current === startedListScope) {
         if (page !== 0) setPage(0);
         else await load();
       }
-      // ``load`` can remain in flight while the operator changes overlay or
-      // mode, so validate the calendar scope again immediately before using
-      // this render's ``loadDays`` closure.
-      if (daysScopeRef.current === startedDaysScope) await loadDays();
     }
 
     setDeleting(true);
@@ -233,242 +286,268 @@ export default function ReportsPage() {
     await deleteIds(ids);
   }
 
+  function selectTab(next: Tab) {
+    if (next === tab) return;
+    setTab(next);
+    // Tournaments can be renamed / deleted and matches removed in the
+    // Tournaments tab, so the Tournament column is re-read on the way back.
+    if (next === 'reports') {
+      void load();
+      void loadEvents();
+    }
+  }
+
+  // Leaving a tournament unmounts whatever had focus there: land on the tab
+  // the operator came back to instead of the top of the page.
+  const leftTournament = useRef(false);
+  useEffect(() => {
+    if (!leftTournament.current) return;
+    leftTournament.current = false;
+    document.getElementById(`reports-tab-${tab}`)?.focus();
+  });
+
+  function exitTournament(next: Tab) {
+    leftTournament.current = true;
+    setOpenTournament(null);
+    selectTab(next);
+  }
+
+  async function onAddedToTournament(name: string, added: number) {
+    setAddOpen(false);
+    sel.clear();
+    toast(t('acc.tournaments.toastAdded', { n: added, name }));
+    // Refresh the Tournament column for the rows just added, and the Event
+    // filter for an event the dialog may have created.
+    void loadEvents();
+    await load();
+  }
+
+  if (openTournament !== null) {
+    return <TournamentView id={openTournament} overlays={overlays} onExit={exitTournament} />;
+  }
+
   return (
     <div>
       <h2>{t('acc.reports.title')}</h2>
       <p className="acc-muted">{t('acc.reports.intro')}</p>
       {error && <div className="acc-error">{error}</div>}
 
-      {overlaysLoaded && !error && overlays.length === 0 ? (
-        <EmptyState action={{ to: '/overlays', label: t('acc.cta.createScoreboard') }}>
-          {t('acc.reports.emptyNoOverlays')}
-        </EmptyState>
-      ) : (
-        <>
-          <label className="acc-field" style={{ maxWidth: 320, marginTop: 12 }}>
-            <span>{t('acc.reports.scoreboard')}</span>
-            <select
-              className="acc-input"
-              value={oid}
-              onChange={(e) => {
-                setOid(e.target.value);
-                setDay(null);
-                setModeFilter('');
-                setPage(0);
-                clearSelection();
-              }}
-            >
-              {overlays.map((o) => (
-                <option key={o.oid} value={o.oid}>
-                  {o.description ? `${o.oid} — ${o.description}` : o.oid}
-                </option>
-              ))}
-            </select>
-          </label>
+      <TabList
+        tabs={TABS.map((key) => ({
+          key,
+          label: t(key === 'reports' ? 'acc.tournaments.tabAll' : 'acc.tournaments.tabTournaments'),
+        }))}
+        value={tab}
+        onChange={selectTab}
+        idPrefix="reports-tab"
+        panelId="reports-tabpanel"
+        ariaLabel={t('acc.reports.title')}
+      />
 
-          {loading ? (
-            <p className="acc-muted">{t('acc.common.loading')}</p>
-          ) : total === 0 && !filtersActive ? (
-            <EmptyState>{t('acc.reports.emptyNoMatches')}</EmptyState>
-          ) : (
-            <>
-              <div className="acc-row acc-reports-filters">
-                <label className="acc-filter-inline">
-                  <span>{t('acc.reports.matchType')}</span>
-                  <select
-                    className="acc-input acc-filter-select"
+      <TabPanel idPrefix="reports-tab" panelId="reports-tabpanel" value={tab}>
+        {tab === 'tournaments' ? (
+          <TournamentsPanel overlays={overlays} onOpen={setOpenTournament} />
+        ) : overlaysLoaded && !error && overlays.length === 0 ? (
+          <EmptyState action={{ to: '/overlays', label: t('acc.cta.createScoreboard') }}>
+            {t('acc.reports.emptyNoOverlays')}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="acc-fbar">
+              <ScoreboardFilter
+                id="reports-scoreboard"
+                overlays={overlays}
+                value={oid ?? ''}
+                allowAll={overlays.length > 1}
+                onChange={(next) => {
+                  setBoard(next ? { all: false, oid: next } : ALL_BOARDS);
+                  resetList();
+                }}
+              />
+              {/* Outside the loading switch below: a filter being typed into
+                  must not unmount while its own request is in flight. */}
+              {!knownEmpty && (
+                <>
+                  <TypeFilter
+                    modes={facets.modes}
                     value={modeFilter}
-                    onChange={(e) => {
-                      setModeFilter(e.target.value);
-                      setDay(null);
-                      setPage(0);
-                      clearSelection();
-                    }}
-                    data-testid="reports-mode-filter"
-                  >
-                    <option value="">{t('acc.reports.allTypes')}</option>
-                    {MATCH_MODES.map((m) => (
-                      <option key={m} value={m}>
-                        {t(`rules.mode.${m}`)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <MatchCalendar
-                  key={oid + modeFilter}
-                  matchDays={matchDays}
-                  selected={day}
-                  onSelect={(value) => {
-                    setDay(value);
-                    setPage(0);
-                    clearSelection();
-                  }}
-                />
-                <span className="acc-muted">
-                  {t('acc.reports.showing', { shown: matches.length, total })}
-                </span>
-                {someSelected && (
+                    onChange={filters.set.mode}
+                    testId="reports-mode-filter"
+                  />
+                  <FilterField label={t('acc.reports.days')}>
+                    <MatchCalendar
+                      // Remounted per set of filters, and empty until their
+                      // days arrive: it opens on the newest month of those.
+                      key={matchDays.scope}
+                      matchDays={matchDays.days}
+                      selected={days}
+                      onSelect={filters.set.days}
+                    />
+                  </FilterField>
+                  <EventFilter events={events} value={eventFilter} onChange={filters.set.event} />
+                  <TeamFilter teams={facets.teams} value={team} onChange={filters.set.team} />
+                  {/* Not ``disabled`` or conditional: it keeps focus when used. */}
                   <button
                     type="button"
-                    className="acc-btn danger"
-                    disabled={deleting}
-                    onClick={onDeleteSelected}
+                    className="acc-link acc-link-btn"
+                    aria-disabled={!filtersActive}
+                    onClick={filters.clear}
                   >
-                    {t('acc.reports.deleteSelected', {
-                      n: sel.size,
-                    })}
+                    {t('acc.common.clearFilters')}
                   </button>
-                )}
-              </div>
-              {matches.length === 0 ? (
-                <EmptyState>
-                  {day ? t('acc.reports.emptyNoMatchesDay') : t('acc.reports.emptyNoMatchesFilter')}
-                </EmptyState>
-              ) : (
-                <table className="acc-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" style={{ width: 32 }}>
-                        <input
-                          type="checkbox"
-                          aria-label={
-                            allPageSelected
-                              ? t('acc.reports.deselectPage')
-                              : t('acc.reports.selectPage')
-                          }
-                          title={
-                            allPageSelected
-                              ? t('acc.reports.deselectPage')
-                              : t('acc.reports.selectPage')
-                          }
-                          checked={allPageSelected}
-                          ref={(el) => {
-                            if (el) el.indeterminate = somePageSelected && !allPageSelected;
-                          }}
-                          onChange={() => sel.toggleAll(pageIds)}
-                        />
-                      </th>
-                      <th scope="col">
-                        <button
-                          type="button"
-                          className="acc-sort-th"
-                          onClick={() => toggleSort('ended')}
-                        >
-                          {t('acc.reports.colEnded')}
-                          {sortArrow('ended')}
-                        </button>
-                      </th>
-                      <th scope="col">{t('acc.reports.colMatch')}</th>
-                      <th scope="col">
-                        <button
-                          type="button"
-                          className="acc-sort-th"
-                          onClick={() => toggleSort('duration')}
-                        >
-                          {t('acc.reports.colDuration')}
-                          {sortArrow('duration')}
-                        </button>
-                      </th>
-                      <th scope="col"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {matches.map((m) => (
-                      <tr key={m.match_id}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={t('acc.reports.selectMatch')}
-                            checked={sel.has(m.match_id)}
-                            onChange={() => sel.toggle(m.match_id)}
-                          />
-                        </td>
-                        <td data-label={t('acc.reports.colEnded')}>
-                          {m.ended_at ? new Date(m.ended_at * 1000).toLocaleString() : '—'}
-                        </td>
-                        <td data-label={t('acc.reports.colMatch')}>
-                          <MatchTeams m={m} />
-                        </td>
-                        <td data-label={t('acc.reports.colDuration')}>
-                          {m.duration_s
-                            ? t('acc.reports.minutes', { n: Math.round(m.duration_s / 60) })
-                            : '—'}
-                        </td>
-                        <td>
-                          <div className="acc-row" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                            <a
-                              className="acc-btn ghost"
-                              href={`/match/${m.match_id}/report`}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {t('acc.reports.openReport')}
-                            </a>
-                            <button
-                              type="button"
-                              className="acc-btn danger ghost"
-                              aria-label={t('acc.reports.deleteOne')}
-                              title={t('acc.reports.deleteOne')}
-                              disabled={deleting}
-                              onClick={() => onDeleteOne(m)}
-                            >
-                              <span className="material-icons">delete</span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                </>
               )}
-              {pageCount > 1 && (
-                <div className="acc-row" style={{ alignItems: 'center', gap: 10, marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className="acc-btn ghost"
-                    disabled={safePage <= 0}
-                    onClick={() => setPage(safePage - 1)}
-                  >
-                    {t('acc.reports.prevPage')}
-                  </button>
-                  <span className="acc-muted">
-                    {t('acc.reports.pageOf', { page: safePage + 1, pages: pageCount })}
-                  </span>
-                  <button
-                    type="button"
-                    className="acc-btn ghost"
-                    disabled={safePage >= pageCount - 1}
-                    onClick={() => setPage(safePage + 1)}
-                  >
-                    {t('acc.reports.nextPage')}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
+            </div>
+            {!knownEmpty && <FilterChips chips={filters.chips} />}
+            <ResultStatus shown={loading ? null : matches.length} total={total} />
 
-/** "Team 1  3–1  Team 2", with the winner's name highlighted. Falls back to
- *  "Team 1" / "Team 2" when a match was archived without custom names. */
-function MatchTeams({ m }: { m: MatchSummary }) {
-  const { t } = useI18n();
-  const n1 = m.team_1_name || t('acc.reports.team', { n: 1 });
-  const n2 = m.team_2_name || t('acc.reports.team', { n: 2 });
-  const s1 = m.team_1_sets ?? 0;
-  const s2 = m.team_2_sets ?? 0;
-  return (
-    <span className="acc-match-teams">
-      <span className={`acc-match-name${m.winning_team === 1 ? ' is-winner' : ''}`}>{n1}</span>
-      <span className="acc-match-score">
-        {s1}
-        <span className="acc-match-dash">–</span>
-        {s2}
-      </span>
-      <span className={`acc-match-name${m.winning_team === 2 ? ' is-winner' : ''}`}>{n2}</span>
-    </span>
+            {loading ? (
+              <p className="acc-muted">{t('acc.common.loading')}</p>
+            ) : total === 0 && !filtersActive ? (
+              <EmptyState>{t('acc.reports.emptyNoMatches')}</EmptyState>
+            ) : (
+              <>
+                <div className="acc-row acc-reports-filters">
+                  <span className="acc-muted">
+                    {t('acc.reports.showing', { shown: matches.length, total })}
+                  </span>
+                  {someSelected && (
+                    <button
+                      type="button"
+                      className="acc-btn"
+                      disabled={deleting}
+                      onClick={() => setAddOpen(true)}
+                    >
+                      {t('acc.tournaments.addSelected')}
+                    </button>
+                  )}
+                  {someSelected && (
+                    <button
+                      type="button"
+                      className="acc-btn danger"
+                      disabled={deleting}
+                      onClick={onDeleteSelected}
+                    >
+                      {t('acc.reports.deleteSelected', {
+                        n: sel.size,
+                      })}
+                    </button>
+                  )}
+                </div>
+                {matches.length === 0 ? (
+                  <EmptyState>{t('acc.reports.emptyNoMatchesFilter')}</EmptyState>
+                ) : (
+                  <table className="acc-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="acc-col-check">
+                          <SelectAllCheckbox
+                            label={t(
+                              allPageSelected
+                                ? 'acc.reports.deselectPage'
+                                : 'acc.reports.selectPage',
+                            )}
+                            checked={allPageSelected}
+                            indeterminate={somePageSelected}
+                            onChange={() => sel.toggleAll(pageIds)}
+                          />
+                        </th>
+                        <th scope="col">
+                          <button
+                            type="button"
+                            className="acc-sort-th"
+                            onClick={() => toggleSort('ended')}
+                          >
+                            {t('acc.reports.colEnded')}
+                            {sortArrow('ended')}
+                          </button>
+                        </th>
+                        {allBoards && <th scope="col">{t('acc.reports.scoreboard')}</th>}
+                        <th scope="col">{t('acc.reports.colMatch')}</th>
+                        <th scope="col">{t('acc.tournaments.col')}</th>
+                        <th scope="col">
+                          <button
+                            type="button"
+                            className="acc-sort-th"
+                            onClick={() => toggleSort('duration')}
+                          >
+                            {t('acc.reports.colDuration')}
+                            {sortArrow('duration')}
+                          </button>
+                        </th>
+                        <th scope="col"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {matches.map((m) => (
+                        <tr key={m.match_id}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={t('acc.reports.selectMatch', { match: matchLabel(m, t) })}
+                              checked={sel.has(m.match_id)}
+                              onChange={() => sel.toggle(m.match_id)}
+                            />
+                          </td>
+                          <td data-label={t('acc.reports.colEnded')}>
+                            <MatchEnded m={m} />
+                          </td>
+                          {allBoards && (
+                            <td data-label={t('acc.reports.scoreboard')}>
+                              <MatchScoreboard m={m} overlays={overlays} />
+                            </td>
+                          )}
+                          <td data-label={t('acc.reports.colMatch')}>
+                            <MatchTeams m={m} />
+                          </td>
+                          <MatchEventsCell m={m} />
+                          <td data-label={t('acc.reports.colDuration')}>
+                            <MatchDuration m={m} />
+                          </td>
+                          <td>
+                            <div className="acc-row acc-row-end" style={{ gap: 6 }}>
+                              <a
+                                className="acc-btn ghost"
+                                href={`/match/${m.match_id}/report`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {t('acc.reports.openReport')}
+                              </a>
+                              <button
+                                type="button"
+                                className="acc-btn danger ghost"
+                                aria-label={t('acc.reports.deleteOne')}
+                                title={t('acc.reports.deleteOne')}
+                                disabled={deleting}
+                                onClick={() => onDeleteOne(m)}
+                              >
+                                <span className="material-icons">delete</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            )}
+            {/* Outside the loading switch: "Next" keeps the focus while the
+                page it asked for loads. */}
+            <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
+          </>
+        )}
+      </TabPanel>
+
+      <AddToTournamentDialog
+        open={addOpen}
+        matchIds={sel.ids}
+        oid={oid ?? ''}
+        onClose={() => setAddOpen(false)}
+        onAdded={onAddedToTournament}
+        onPartial={() => void load()}
+      />
+    </div>
   );
 }

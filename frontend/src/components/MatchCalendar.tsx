@@ -1,22 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-
-/** Local ``YYYY-MM-DD`` key for a Date — calendar cells are local days. */
-function ymd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** Local day key for a match's ``ended_at`` (unix seconds). */
-export function dayKey(ts: number): string {
-  return ymd(new Date(ts * 1000));
-}
+import { at, dayRuns, daysBetween, formatRun, ymd } from '../utils/days';
 
 export interface MatchCalendarProps {
   /** Local ``YYYY-MM-DD`` keys that contain at least one archived match. */
   matchDays: string[];
-  /** Selected day as ``YYYY-MM-DD``, or null for "all days". */
-  selected: string | null;
-  onSelect: (day: string | null) => void;
+  /** Selected days as ``YYYY-MM-DD`` keys; empty for "all days". */
+  selected: readonly string[];
+  onSelect: (days: string[]) => void;
 }
 
 function mostRecentMonth(matchDays: string[]) {
@@ -24,20 +15,62 @@ function mostRecentMonth(matchDays: string[]) {
     (latest, candidate) => (candidate > latest ? candidate : latest),
     '',
   );
-  const base = mostRecent ? new Date(`${mostRecent}T12:00:00`) : new Date();
+  const base = mostRecent ? at(mostRecent) : new Date();
   return { year: base.getFullYear(), month: base.getMonth() };
 }
 
 /**
- * Month calendar that marks the days with archived matches and filters the
- * reports list to a single day on click. Self-contained (no date library, no
- * browser-native picker) so it looks the same everywhere and can highlight
- * which days actually have matches.
+ * Month calendar that marks the days with archived matches and picks the
+ * days a match list is filtered to: a click picks one day, a click on a
+ * second day the range between them (Shift-click extends a selection from
+ * the day it started on), and
+ * Ctrl/⌘-click — or the "Pick several days" box, for touch — adds or removes
+ * single days. Self-contained (no date library, no browser-native picker) so
+ * it looks the same everywhere and can highlight which days have matches.
  */
 export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCalendarProps) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // The day a range would start from, and whether plain clicks toggle days.
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [several, setSeveral] = useState(false);
+  const chosen = useMemo(() => new Set(selected), [selected]);
+
+  function pick(key: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
+    // The day a range starts from: the one last picked here or, when the
+    // selection came from outside (a removed chip, a reopened page), the
+    // only day there is.
+    const only = chosen.size === 1 ? ([...chosen][0] ?? null) : null;
+    const from = anchor !== null && chosen.has(anchor) ? anchor : only;
+    if (e.ctrlKey || e.metaKey || several) {
+      const next = new Set(chosen);
+      if (!next.delete(key)) next.add(key);
+      setAnchor(next.has(key) ? key : null);
+      onSelect([...next].sort());
+    } else if (e.shiftKey && from !== null) {
+      onSelect([...new Set([...chosen, ...daysBetween(from, key)])].sort());
+    } else if (chosen.size === 1 && chosen.has(key)) {
+      setAnchor(null);
+      onSelect([]);
+    } else if (from !== null && chosen.size === 1) {
+      // The range keeps its first day as the anchor, so a Shift-click can
+      // still move its other end.
+      setAnchor(from);
+      onSelect(daysBetween(from, key));
+    } else {
+      setAnchor(key);
+      onSelect([key]);
+    }
+  }
+
+  /** Close the popover from inside it: its focused control unmounts, so
+   *  focus goes back to the trigger rather than to the top of the page. */
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
 
   const daysWithMatches = useMemo(() => {
     return new Set(matchDays);
@@ -97,19 +130,47 @@ export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCa
     });
   };
 
-  const triggerLabel = selected
-    ? new Date(`${selected}T00:00:00`).toLocaleDateString(lang, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
-    : t('acc.reports.filterByDay');
+  const runs = dayRuns(selected);
+  const triggerLabel =
+    runs.length === 0
+      ? t('acc.reports.allDays')
+      : runs.length === 1 && runs[0]
+        ? formatRun(runs[0], lang)
+        : t('acc.reports.nDays', { n: chosen.size });
+  const hint =
+    several && chosen.size < 2
+      ? t('acc.reports.calHintSeveral')
+      : chosen.size === 0
+        ? t('acc.reports.calHintStart')
+        : chosen.size === 1
+          ? t('acc.reports.calHintOne')
+          : t('acc.reports.calHintMany', { n: chosen.size });
+  const fullDate = (day: Date) =>
+    day.toLocaleDateString(lang, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
 
   return (
-    <div className="acc-cal" ref={wrap}>
+    // Escape closes the popover only — not a dialog the calendar sits in.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      className="acc-cal"
+      ref={wrap}
+      onKeyDown={(e) => {
+        if (!open || e.key !== 'Escape') return;
+        e.stopPropagation();
+        e.nativeEvent.stopImmediatePropagation();
+        close();
+      }}
+    >
       <button
+        ref={trigger}
         type="button"
-        className={`acc-btn ghost acc-cal-trigger${selected ? ' is-active' : ''}`}
+        className={`acc-btn ghost acc-cal-trigger${chosen.size ? ' is-active' : ''}`}
+        aria-label={`${t('acc.reports.days')}: ${triggerLabel}`}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -118,16 +179,6 @@ export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCa
         </span>
         <span>{triggerLabel}</span>
       </button>
-      {selected && (
-        <button
-          type="button"
-          className="acc-btn ghost acc-cal-clear"
-          onClick={() => onSelect(null)}
-        >
-          {t('acc.reports.allDays')}
-        </button>
-      )}
-
       {open && (
         <div className="acc-cal-pop" role="dialog" aria-label={t('acc.reports.filterByDay')}>
           <div className="acc-cal-head">
@@ -159,25 +210,59 @@ export default function MatchCalendar({ matchDays, selected, onSelect }: MatchCa
           <div className="acc-cal-grid">
             {cells.map((d, i) => {
               if (d == null) return <span key={`b${i}`} className="acc-cal-cell acc-cal-blank" />;
-              const key = `${view.year}-${String(view.month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+              const date = new Date(view.year, view.month, d);
+              const key = ymd(date);
               const has = daysWithMatches.has(key);
-              const sel = selected === key;
+              const sel = chosen.has(key);
               return (
                 <button
                   key={key}
                   type="button"
                   className={`acc-cal-cell${has ? ' has-match' : ''}${sel ? ' is-selected' : ''}`}
-                  disabled={!has}
+                  data-day={key}
+                  // The bare number says neither the month nor the dot.
+                  aria-label={
+                    has
+                      ? t('acc.reports.calDayHasMatches', { date: fullDate(date) })
+                      : fullDate(date)
+                  }
                   aria-pressed={sel}
-                  onClick={() => {
-                    onSelect(sel ? null : key);
-                    setOpen(false);
-                  }}
+                  onClick={(e) => pick(key, e)}
                 >
                   {d}
                 </button>
               );
             })}
+          </div>
+          <p className="acc-cal-hint" aria-live="polite">
+            {hint}
+          </p>
+          <div className="acc-cal-foot">
+            <label className="acc-cal-several">
+              <input
+                type="checkbox"
+                checked={several}
+                onChange={(e) => setSeveral(e.target.checked)}
+              />
+              <span>{t('acc.reports.pickSeveral')}</span>
+            </label>
+            <span className="acc-cal-foot-actions">
+              {/* Not ``disabled``: clearing must not drop keyboard focus. */}
+              <button
+                type="button"
+                className="acc-link acc-link-btn"
+                aria-disabled={chosen.size === 0}
+                onClick={() => {
+                  setAnchor(null);
+                  if (chosen.size) onSelect([]);
+                }}
+              >
+                {t('acc.reports.allDays')}
+              </button>
+              <button type="button" className="acc-link acc-link-btn" onClick={close}>
+                {t('acc.reports.calDone')}
+              </button>
+            </span>
           </div>
         </div>
       )}

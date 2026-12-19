@@ -1,5 +1,5 @@
 import { type ReactElement, type ReactNode } from 'react';
-import { render, type RenderOptions } from '@testing-library/react';
+import { render, waitFor, type RenderOptions } from '@testing-library/react';
 import { I18nProvider } from '../i18n';
 import { SettingsProvider } from '../hooks/useSettings';
 import type { GameState } from '../api/board';
@@ -156,4 +156,18 @@ export function renderWithBoard(
 ) {
   const values = boardContextValues(overrides);
   return renderWithI18n(<BoardContextProvider {...values}>{ui}</BoardContextProvider>, options);
+}
+
+/** The cell of day *n* in an open ``MatchCalendar`` (its accessible name is
+ *  the whole localized date, so tests go by the number it shows). */
+export function calendarDay(n: number): HTMLElement {
+  const cell = [...document.querySelectorAll<HTMLElement>('button.acc-cal-cell')].find(
+    (b) => b.textContent === String(n),
+  );
+  if (!cell) throw new Error(`The calendar shows no day ${n}`);
+  return cell;
+}
+
+export function findCalendarDay(n: number): Promise<HTMLElement> {
+  return waitFor(() => calendarDay(n));
 }

@@ -1353,6 +1353,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/matches/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Match modes and team names present in the caller's archive
+         * @description What the report filters can offer: only the modes that actually occur
+         *     (so a single-mode archive needs no mode filter) and the team names to
+         *     suggest. Not narrowed by the other filters, so the choices stay put.
+         */
+        get: operations["match_facets_api_v1_matches_facets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/live/stats": {
         parameters: {
             query?: never;
@@ -1789,6 +1811,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tournaments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the caller's tournaments */
+        get: operations["list_tournaments_api_v1_tournaments_get"];
+        put?: never;
+        /** Create a tournament (optionally with matches) */
+        post: operations["create_tournament_api_v1_tournaments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{tournament_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One tournament with its matches */
+        get: operations["get_tournament_api_v1_tournaments__tournament_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete a tournament (its matches are kept) */
+        delete: operations["delete_tournament_api_v1_tournaments__tournament_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename a tournament, or replace its auto-add overlays or phases */
+        patch: operations["update_tournament_api_v1_tournaments__tournament_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/tournaments/{tournament_id}/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add the caller's matches to a tournament */
+        post: operations["add_tournament_matches_api_v1_tournaments__tournament_id__matches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{tournament_id}/matches/phase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** File member matches under a phase (or clear it) */
+        post: operations["set_tournament_match_phase_api_v1_tournaments__tournament_id__matches_phase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{tournament_id}/matches/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove matches from a tournament (the reports are kept) */
+        post: operations["remove_tournament_matches_api_v1_tournaments__tournament_id__matches_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{tournament_id}/regenerate-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mint a new share link, revoking the old one */
+        post: operations["regenerate_tournament_token_api_v1_tournaments__tournament_id__regenerate_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/event/{share_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public tournament page (share-token capability) */
+        get: operations["tournament_page_event__share_token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/follow/{public_token}": {
         parameters: {
             query?: never;
@@ -1915,7 +2059,7 @@ export interface paths {
          * @description Machine-readable point log for the same archived match.
          *
          *     Access mirrors ``/match/{id}/report`` exactly — owner cookie,
-         *     signed URL, or ``MATCH_REPORT_PUBLIC``. The signature covers only
+         *     signed URL, tournament share token, or ``MATCH_REPORT_PUBLIC``. The signature covers only
          *     ``match_id|exp`` (not the path), so a signed *report* link's
          *     ``exp``/``sig`` params deliberately open the CSV too: it exposes
          *     the same collapsed audit slice the report's timeline already
@@ -2055,6 +2199,16 @@ export interface components {
              * @default false
              */
             undo: boolean;
+        };
+        /** AddTournamentMatchesRequest */
+        AddTournamentMatchesRequest: {
+            /** Match Ids */
+            match_ids: string[];
+            /**
+             * Phase Id
+             * @description File the matches this request adds under this phase
+             */
+            phase_id?: number | null;
         };
         /** AdminCreateUserRequest */
         AdminCreateUserRequest: {
@@ -2335,6 +2489,20 @@ export interface components {
             /** Oid */
             oid: string;
         };
+        /** CreateTournamentRequest */
+        CreateTournamentRequest: {
+            /** Auto Add Oids */
+            auto_add_oids?: string[];
+            /** Match Ids */
+            match_ids?: string[];
+            /** Name */
+            name: string;
+            /**
+             * Phases
+             * @description Phases to start with, in order (their ``id`` must be omitted)
+             */
+            phases?: components["schemas"]["PhaseIn"][];
+        };
         /** CustomTeamRequest */
         CustomTeamRequest: {
             /** Color */
@@ -2598,6 +2766,13 @@ export interface components {
             must_change_password: boolean;
             user: components["schemas"]["UserOut"];
         };
+        /** MatchFacets */
+        MatchFacets: {
+            /** Modes */
+            modes: ("indoor" | "beach" | "table_tennis")[];
+            /** Teams */
+            teams: string[];
+        };
         /**
          * MatchPointInfo
          * @description Per-team flags signalling that the next point would close out the
@@ -2669,6 +2844,56 @@ export interface components {
              * @description Public overlay-output capability token
              */
             public_token: string;
+        };
+        /** PhaseIn */
+        PhaseIn: {
+            /**
+             * Auto Add Target
+             * @description File automatically added matches under this phase. Omit to keep an existing phase's value; only one phase may set it
+             */
+            auto_add_target?: boolean | null;
+            /**
+             * Decides Winner
+             * @description Omit to keep an existing phase's value; only one phase may set it
+             */
+            decides_winner?: boolean | null;
+            /**
+             * Id
+             * @description Existing phase to keep; omit to create one
+             */
+            id?: number | null;
+            /**
+             * Is Group
+             * @description Omit to keep an existing phase's value (false for a new one)
+             */
+            is_group?: boolean | null;
+            /** Name */
+            name: string;
+        };
+        /** PhaseOut */
+        PhaseOut: {
+            /**
+             * Auto Add Target
+             * @description Automatically added matches are filed under this phase (at most one)
+             * @default false
+             */
+            auto_add_target: boolean;
+            /**
+             * Decides Winner
+             * @description This phase decides the tournament winner (at most one)
+             * @default false
+             */
+            decides_winner: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Is Group
+             * @description Group stage: the public page shows its standings
+             * @default false
+             */
+            is_group: boolean;
+            /** Name */
+            name: string;
         };
         /** PresetCreateRequest */
         PresetCreateRequest: {
@@ -3013,6 +3238,93 @@ export interface components {
             temp_password: string;
             user: components["schemas"]["UserOut"];
         };
+        /** TournamentDetailOut */
+        TournamentDetailOut: {
+            /**
+             * Auto Add Oids
+             * @description Overlays whose finished matches join automatically
+             */
+            auto_add_oids: string[];
+            /** Created At */
+            created_at?: number | null;
+            /** Id */
+            id: number;
+            /** Match Count */
+            match_count: number;
+            /**
+             * Matches
+             * @description Member match summaries (each with its ``phase_id``), newest first
+             */
+            matches: {
+                [key: string]: unknown;
+            }[];
+            /** Name */
+            name: string;
+            /**
+             * Phases
+             * @description Ordered phases (e.g. Semi-final, Final) matches can be filed under
+             */
+            phases: components["schemas"]["PhaseOut"][];
+            /** Share Token */
+            share_token: string;
+            /**
+             * Share Url
+             * @description Public page; permanent until regenerated
+             */
+            share_url: string;
+        };
+        /** TournamentMatchPhaseRequest */
+        TournamentMatchPhaseRequest: {
+            /** Match Ids */
+            match_ids: string[];
+            /**
+             * Phase Id
+             * @description Target phase, or null for no phase
+             */
+            phase_id: number | null;
+        };
+        /** TournamentMatchesRequest */
+        TournamentMatchesRequest: {
+            /** Match Ids */
+            match_ids: string[];
+        };
+        /** TournamentMatchesResponse */
+        TournamentMatchesResponse: {
+            /** Changed */
+            changed: number;
+            /** Match Count */
+            match_count: number;
+            /** Requested */
+            requested: number;
+        };
+        /** TournamentOut */
+        TournamentOut: {
+            /**
+             * Auto Add Oids
+             * @description Overlays whose finished matches join automatically
+             */
+            auto_add_oids: string[];
+            /** Created At */
+            created_at?: number | null;
+            /** Id */
+            id: number;
+            /** Match Count */
+            match_count: number;
+            /** Name */
+            name: string;
+            /**
+             * Phases
+             * @description Ordered phases (e.g. Semi-final, Final) matches can be filed under
+             */
+            phases: components["schemas"]["PhaseOut"][];
+            /** Share Token */
+            share_token: string;
+            /**
+             * Share Url
+             * @description Public page; permanent until regenerated
+             */
+            share_url: string;
+        };
         /** UpdateOverlayRequest */
         UpdateOverlayRequest: {
             /** Description */
@@ -3034,6 +3346,18 @@ export interface components {
             display_name?: string | null;
             /** Email */
             email?: string | null;
+        };
+        /** UpdateTournamentRequest */
+        UpdateTournamentRequest: {
+            /** Auto Add Oids */
+            auto_add_oids?: string[] | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Phases
+             * @description The complete ordered phase list; phases left out are deleted
+             */
+            phases?: components["schemas"]["PhaseIn"][] | null;
         };
         /** UserOut */
         UserOut: {
@@ -6213,12 +6537,6 @@ export interface operations {
             query?: {
                 /** @description Filter to a single overlay id */
                 oid?: string | null;
-                /** @description Filter by match mode */
-                mode?: ("indoor" | "beach" | "table_tennis") | null;
-                /** @description Inclusive Unix-seconds end time */
-                ended_from?: number | null;
-                /** @description Exclusive Unix-seconds end time */
-                ended_to?: number | null;
                 /** @description Summary column to sort */
                 sort?: "ended" | "duration";
                 /** @description Sort direction */
@@ -6227,6 +6545,22 @@ export interface operations {
                 limit?: number;
                 /** @description Rows to skip (newest first) */
                 offset?: number;
+                /** @description Inclusive Unix-seconds end time */
+                ended_from?: number | null;
+                /** @description Exclusive Unix-seconds end time */
+                ended_to?: number | null;
+                /** @description Repeatable '<from>,<to>' Unix-seconds window (from inclusive, to exclusive); a match in any of them is kept */
+                ended_in?: string[] | null;
+                /** @description Filter by match mode */
+                mode?: ("indoor" | "beach" | "table_tennis") | null;
+                /** @description Leave out the matches already in this tournament of the caller's */
+                not_in_tournament?: number | null;
+                /** @description Only the matches in this tournament of the caller's */
+                tournament_id?: number | null;
+                /** @description Only the matches that are in no tournament at all */
+                no_tournament?: boolean;
+                /** @description Case-insensitive part of either team's name */
+                team?: string | null;
             };
             header?: never;
             path?: never;
@@ -6298,9 +6632,17 @@ export interface operations {
             query?: {
                 /** @description Filter to a single overlay id */
                 oid?: string | null;
+                tz?: string;
                 /** @description Filter by match mode */
                 mode?: ("indoor" | "beach" | "table_tennis") | null;
-                tz?: string;
+                /** @description Leave out the matches already in this tournament of the caller's */
+                not_in_tournament?: number | null;
+                /** @description Only the matches in this tournament of the caller's */
+                tournament_id?: number | null;
+                /** @description Only the matches that are in no tournament at all */
+                no_tournament?: boolean;
+                /** @description Case-insensitive part of either team's name */
+                team?: string | null;
             };
             header?: never;
             path?: never;
@@ -6319,6 +6661,40 @@ export interface operations {
                     "application/json": {
                         [key: string]: string[];
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    match_facets_api_v1_matches_facets_get: {
+        parameters: {
+            query?: {
+                /** @description Limit to a single overlay id */
+                oid?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchFacets"];
                 };
             };
             /** @description Validation Error */
@@ -7255,6 +7631,355 @@ export interface operations {
             };
         };
     };
+    list_tournaments_api_v1_tournaments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tournament_api_v1_tournaments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTournamentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tournament_api_v1_tournaments__tournament_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tournament_api_v1_tournaments__tournament_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tournament_api_v1_tournaments__tournament_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTournamentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_tournament_matches_api_v1_tournaments__tournament_id__matches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddTournamentMatchesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentMatchesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_tournament_match_phase_api_v1_tournaments__tournament_id__matches_phase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TournamentMatchPhaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentMatchesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_tournament_matches_api_v1_tournaments__tournament_id__matches_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TournamentMatchesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentMatchesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_tournament_token_api_v1_tournaments__tournament_id__regenerate_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TournamentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tournament_page_event__share_token__get: {
+        parameters: {
+            query?: {
+                day?: string;
+                phase?: string;
+                team?: string;
+                lang?: string | null;
+            };
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path: {
+                share_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     serve_spectator_follow__public_token__get: {
         parameters: {
             query?: never;
@@ -7375,6 +8100,8 @@ export interface operations {
                 exp?: string | null;
                 /** @description Signed-URL HMAC-SHA256 hex digest. */
                 sig?: string | null;
+                /** @description Tournament share token. */
+                t?: string | null;
                 /** @description Force the report locale (en/es/pt/it/fr/de). When the operator shares the report from the React control UI, the share dialog appends ``?lang=<active-locale>`` so the spectator sees the same language the operator was using. Falls back to the request's ``Accept-Language`` header (browser preference) when omitted, then to English. Unsupported values fall back the same way. */
                 lang?: string | null;
             };
@@ -7415,6 +8142,8 @@ export interface operations {
                 exp?: string | null;
                 /** @description Signed-URL HMAC-SHA256 hex digest. */
                 sig?: string | null;
+                /** @description Tournament share token. */
+                t?: string | null;
             };
             header?: never;
             path: {

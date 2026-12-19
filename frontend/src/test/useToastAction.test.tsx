@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ToastProvider } from '../components/Toast';
-import { useToastAction } from '../hooks/useToastAction';
+import { useToastAction, useToastRunner } from '../hooks/useToastAction';
 import { ApiError } from '../api/http';
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -79,5 +79,56 @@ describe('useToastAction', () => {
       await result.current.run(7);
     });
     expect(fn).toHaveBeenCalledWith(7);
+  });
+});
+
+describe('useToastRunner', () => {
+  it('reports success, and toasts the API detail or the fallback on failure', async () => {
+    const { result } = renderHook(() => useToastRunner('could not save'), { wrapper });
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await result.current.run(async () => {});
+    });
+    expect(ok).toBe(true);
+    expect(document.querySelector('.acc-toast')).toBeNull();
+
+    await act(async () => {
+      ok = await result.current.run(async () => {
+        throw new ApiError(400, 'raw envelope', 'phase names must be different');
+      });
+    });
+    expect(ok).toBe(false);
+    expect(document.body.textContent).toContain('phase names must be different');
+
+    await act(async () => {
+      await result.current.run(async () => {
+        throw new Error('boom');
+      });
+    });
+    expect(document.body.textContent).toContain('could not save');
+    expect(result.current.pending).toBe(false);
+  });
+
+  it('refuses a second run while one is in flight, even from the same render', async () => {
+    const { result } = renderHook(() => useToastRunner('could not save'), { wrapper });
+    // One `run` for both calls: what two handlers of the same render hold.
+    const { run } = result.current;
+    let release = () => {};
+    const second = vi.fn(async () => {});
+    let outcomes: boolean[] = [];
+    await act(async () => {
+      const first = run(() => new Promise<void>((resolve) => (release = resolve)));
+      const blocked = run(second);
+      release();
+      outcomes = await Promise.all([first, blocked]);
+    });
+    expect(outcomes).toEqual([true, false]);
+    expect(second).not.toHaveBeenCalled();
+
+    // Free again once the first one settled.
+    await act(async () => {
+      await run(second);
+    });
+    expect(second).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,7 +6,6 @@ import html
 from collections.abc import Callable
 from typing import Any
 
-from app.api.schemas import ERROR_TYPES
 from app.match_report.i18n import t as _t
 
 CardWriter = Callable[[str, str, str], None]
@@ -83,131 +82,17 @@ def _comeback_card(
     )
 
 
-def _point_composition_cards(
-    card: CardWriter,
-    team_label: TeamLabel,
-    locale: str,
-    point_types: dict[Any, Any],
-    totals_by_team: dict[Any, Any],
-) -> None:
-    """Point composition: how each team scored, each type as a share
-    of that team's total points won (the remainder, if any, is
-    untagged). One card per team with at least one classified point.
-    """
-    for team in (1, 2):
-        counts = point_types.get(team) or {}
-        total_typed = sum(v for v in counts.values() if isinstance(v, int))
-        if total_typed <= 0:
-            continue
-        team_total = totals_by_team.get(team) or 0
-        parts = []
-        for k in ("ace", "kill", "block", "opp_error"):
-            n = counts.get(k) or 0
-            if not n:
-                continue
-            # "Label: N" (plural category label) reads grammatically at
-            # any count, unlike "N label" which yields "3 kill".
-            label = f"{_t(locale, _PT_LABEL_KEYS[k])}: {n}"
-            if team_total:
-                label += f" ({_pct(n, team_total)}%)"
-            parts.append(label)
-        card(
-            f"{team_label(team)} · {_t(locale, 'pointTypesHeading')}",
-            str(total_typed),
-            " · ".join(parts),
-        )
-
-
-def _own_error_cards(
-    card: CardWriter,
-    team_label: TeamLabel,
-    locale: str,
-    point_types: dict[Any, Any],
-    error_types: dict[Any, Any],
-    totals_by_team: dict[Any, Any],
-) -> None:
-    """Own errors: points a team gave away through its own faults,
-    i.e. the opponent's ``opp_error`` tally (and its cause breakdown),
-    plus the share of the opponent's points those mistakes accounted
-    for.
-    """
-    for team in (1, 2):
-        opp = 2 if team == 1 else 1
-        gifted = (point_types.get(opp) or {}).get("opp_error") or 0
-        if gifted <= 0:
-            continue
-        opp_total = totals_by_team.get(opp) or 0
-        errs = error_types.get(opp) or {}
-        # "Label: N" (plural cause label) — grammatical at any count and
-        # self-describing, so no separate "errors:" lead-in is needed.
-        err_parts = [
-            f"{_t(locale, _ET_LABEL_KEYS[k])}: {errs[k]}"
-            for k in ERROR_TYPES
-            if errs.get(k)
-        ]
-        detail = (
-            _t(locale, "ownErrorsShare", pct=_pct(gifted, opp_total))
-            if opp_total else ""
-        )
-        if err_parts:
-            sep = " — " if detail else ""
-            detail += sep + " · ".join(err_parts)
-        card(
-            f"{team_label(team)} · {_t(locale, 'ownErrorsHeading')}",
-            str(gifted),
-            detail,
-        )
-
-
-def _serve_receive_cards(
-    card: CardWriter,
-    team_label: TeamLabel,
-    locale: str,
-    serve_receive: dict[Any, Any],
-) -> None:
-    """Serve/receive split: how many of a team's points came on its
-    own serve vs on receive (side-outs). One card per team with at
-    least one attributed rally; the value pairs both counts and the
-    detail spells out honest denominators — rallies whose server is
-    unknown (legacy logs, pre-seed) are excluded from numerator and
-    denominator alike, so the percentages never guess.
-    """
-    for team in (1, 2):
-        opp = 2 if team == 1 else 1
-        mine = serve_receive.get(team) or {}
-        theirs = serve_receive.get(opp) or {}
-        serve_total = mine.get("served") or 0
-        serve_won = mine.get("won") or 0
-        receive_total = theirs.get("served") or 0
-        receive_won = receive_total - (theirs.get("won") or 0)
-        if serve_total + receive_total <= 0:
-            continue
-        parts = []
-        if serve_total:
-            parts.append(_t(
-                locale, "serveDetail",
-                won=serve_won, total=serve_total,
-                pct=_pct(serve_won, serve_total),
-            ))
-        if receive_total:
-            parts.append(_t(
-                locale, "receiveDetail",
-                won=receive_won, total=receive_total,
-                pct=_pct(receive_won, receive_total),
-            ))
-        card(
-            f"{team_label(team)} · {_t(locale, 'serveReceiveHeading')}",
-            f"{serve_won} / {receive_won}",
-            " · ".join(parts),
-        )
-
-
 def _render_highlights(
     stats: dict[str, Any],
     locale: str,
     *, team1_name: str, team2_name: str,
 ) -> str:
-    """Build the Highlights grid (longest streak / comeback / totals / set durations).
+    """Build the "Key moments" cards (streak / comebacks / lead / rally / set lengths).
+
+    Returns ``""`` when nothing qualifies, so the caller can drop the
+    section. Totals, the serve/receive split and the point-type mix live in
+    the head-to-head and "how the points were won" sections instead
+    (:mod:`app.match_report.sections`).
 
     *team1_name* / *team2_name* are the human-readable team labels so
     the cards say "Alpha" instead of the cryptic "Team 1". Falls back
@@ -298,10 +183,6 @@ def _render_highlights(
             _t(locale, "setLabel", n=rally["set"]),
         )
 
-    total = stats.get("total_points", 0)
-    if total:
-        _card(_t(locale, "highlightTotalPoints"), str(total))
-
     durations = stats.get("set_durations") or {}
     if durations:
         longest = max(durations.items(), key=lambda kv: kv[1])
@@ -318,25 +199,4 @@ def _render_highlights(
                 _t(locale, "setLabel", n=shortest[0]),
             )
 
-    # Per-point classification breakdown (opt-in scouting tags). One
-    # card per team that recorded at least one classified point; the
-    # value is the classified total and the detail spells out the mix,
-    # with opponent errors further broken down by cause when tracked.
-    point_types = stats.get("point_types") or {}
-    error_types = stats.get("error_types") or {}
-    totals_by_team = stats.get("total_points_by_team") or {}
-    _point_composition_cards(
-        _card, _team_label, locale, point_types, totals_by_team,
-    )
-    _own_error_cards(
-        _card, _team_label, locale, point_types, error_types, totals_by_team,
-    )
-    _serve_receive_cards(
-        _card, _team_label, locale, stats.get("serve_receive") or {},
-    )
-
-    if not cards:
-        # Empty matches still render an explicit "no highlights" card
-        # rather than collapsing the whole section into a void.
-        _card(_t(locale, "highlights"), "—")
     return "".join(cards)

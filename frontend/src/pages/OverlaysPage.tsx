@@ -272,7 +272,7 @@ export default function OverlaysPage() {
                     setFavoritesOnly(false);
                   }}
                 >
-                  {t('acc.overlays.clearFilters')}
+                  {t('acc.common.clearFilters')}
                 </button>
               </div>
             </div>

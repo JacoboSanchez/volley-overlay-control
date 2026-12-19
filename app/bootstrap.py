@@ -30,6 +30,7 @@ from app.db import migrate as db_migrate
 from app.error_tracking import configure_error_tracking
 from app.match_report import match_report_router
 from app.match_report.history import match_history_router
+from app.match_report.tournament import tournament_router
 from app.pwa_manifest import _BOARD_TOKEN_RE as _BOARD_TOKEN_RE
 from app.pwa_manifest import _board_manifest as _board_manifest
 from app.pwa_manifest import _inject_title_into_html as _inject_title_into_html
@@ -110,6 +111,7 @@ def _register_api_routes(application: FastAPI) -> None:
     application.include_router(api_router)
     application.include_router(match_report_router)
     application.include_router(match_history_router)
+    application.include_router(tournament_router)
     application.include_router(metrics_router)
 
 

@@ -154,6 +154,9 @@ export default defineConfig(async () => ({
           // would serve the SPA shell and the operator would land back on
           // the scoreboard instead of the report / index page.
           /^\/match(es)?(\/|\?|$)/,
+          // Public event (tournament) page — server-rendered as well. The
+          // owner's "Open shared page" would otherwise get the SPA shell.
+          /^\/event(\/|\?|$)/,
           // Public spectator (follow) page is server-rendered Jinja
           // — it must reach the backend so the WS hand-off resolves
           // the overlay id. Without this entry the SW would replay

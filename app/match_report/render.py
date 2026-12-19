@@ -1,8 +1,9 @@
 """HTML/SVG fragment builders for packaged match-report pages.
 
 Split out of :mod:`app.match_report`: formatting helpers, contrast-safe
-chart colours, and the renderers for the highlights grid, score charts,
-timeline and the matches-index table. Page templates live in
+chart colours, and the renderers for the key-moments cards and the
+timeline. The report's other sections live in
+:mod:`app.match_report.sections`. Page templates live in
 :mod:`app.match_report_template`.
 """
 
@@ -15,15 +16,15 @@ from typing import Any
 
 from app.api.schemas import is_safe_logo_url
 from app.match_report import cards as _cards
-from app.match_report import charts as _charts
 from app.match_report import color_utils as _color_utils
 from app.match_report.i18n import t as _t
 from app.match_report.stats import _is_score_action, _result_set, _running_score_pair
+from app.team_names import raw_team_name, team_placeholder
 
 
 def __getattr__(name: str) -> Any:
     """Forward historical render-module helpers to their focused modules."""
-    for module in (_cards, _charts, _color_utils):
+    for module in (_cards, _color_utils):
         try:
             return getattr(module, name)
         except AttributeError:
@@ -49,6 +50,21 @@ def _fmt_ts(ts: float | None) -> str:
     except (TypeError, ValueError, OverflowError):
         return "—"
     return dt.strftime("%Y-%m-%d %H:%M UTC")
+
+
+# Progressive enhancement shared by the report and the event page: rewrite
+# every server-rendered ``data-utc-ts`` timestamp into the viewer's
+# locale/timezone. The zone-labelled original moves to the tooltip; without
+# JS it simply stands. Plain statements, to be dropped inside a script's IIFE.
+LOCAL_TIME_JS = (
+    "document.querySelectorAll('[data-utc-ts]').forEach(function(el){"
+    "var epoch=parseFloat(el.getAttribute('data-utc-ts'));"
+    "if(!isFinite(epoch))return;"
+    "el.title=el.textContent;"
+    "el.textContent=new Date(epoch*1000).toLocaleString(undefined,"
+    "{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});"
+    "});"
+)
 
 
 def _fmt_ts_html(ts: float | None) -> str:
@@ -106,25 +122,8 @@ def _team_color(customization: dict, team: int, primary: bool) -> str:
 
 
 def _team_name(customization: dict, team: int) -> str:
-    # ``Team {n} Name`` is the canonical key the React control UI
-    # writes; ``Team {n} Text Name`` is the legacy alias the rest
-    # of the codebase still honours via ``Customization.A_TEAM`` /
-    # ``B_TEAM``. The overlays.uno cloud customization is also
-    # known to round-trip the legacy form depending on what the
-    # operator typed into the UNO panel — without the alias here
-    # the report falls back to the literal ``Team 1`` / ``Team 2``
-    # strings for any UNO-backed match. Snake-case and ``name{n}``
-    # cover older / external archives.
-    for key in (
-        f"Team {team} Name",
-        f"Team {team} Text Name",
-        f"team_{team}_name",
-        f"name{team}",
-    ):
-        value = customization.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return f"Team {team}"
+    """Team *team*'s name for the report, or the ``Team N`` placeholder."""
+    return raw_team_name(customization, team) or team_placeholder(team)
 
 
 def _action_label(record: dict, locale: str) -> str:
@@ -254,6 +253,14 @@ def _format_relative_ts(ts: float | None, base_ts: float | None) -> str:
     return f"+{m}:{s:02d}"
 
 
+def _initials(name: str) -> str:
+    """Up to two initials for a team mark shown when it has no logo."""
+    words = [w for w in name.replace("-", " ").split() if w[:1].isalnum()]
+    if len(words) >= 2:
+        return (words[0][0] + words[1][0]).upper()
+    return (words[0][:2] if words else "?").upper()
+
+
 def _logo_url(customization: dict, team: int) -> str | None:
     """Return a sanitised logo URL for *team*, or ``None`` if missing.
 
@@ -274,16 +281,6 @@ def _logo_url(customization: dict, team: int) -> str | None:
     return None
 
 
-def _render_set_durations_row(durations: dict[int, float], set_count: int) -> str:
-    cells = []
-    for i in range(1, set_count + 1):
-        if i in durations:
-            cells.append(f"<td>{html.escape(_fmt_seconds(durations[i]))}</td>")
-        else:
-            cells.append("<td>—</td>")
-    return "".join(cells)
-
-
 def _render_timeline(
     audit: list[dict], locale: str, set_count: int,
     *, base_ts: float | None = None,
@@ -293,7 +290,7 @@ def _render_timeline(
     *audit* is expected to already be collapsed via
     ``_collapse_undos`` upstream — every consumer in the report
     pipeline shares the same collapsed slice so the timeline,
-    timeouts row, highlights and charts stay coherent.
+    set cards, key moments and lead chart stay coherent.
 
     *base_ts* is the explicit match-start anchor (Start-match
     button or first-point auto-arm). When supplied, relative

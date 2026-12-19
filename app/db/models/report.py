@@ -12,11 +12,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import Float, ForeignKey, Index, Integer, String
+from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text, event
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
 from app.db.base import Base, TimestampMixin
+from app.team_names import stored_team_name, team_search_key
 
 
 class MatchReport(Base, TimestampMixin):
@@ -41,3 +42,21 @@ class MatchReport(Base, TimestampMixin):
     points_limit: Mapped[int | None] = mapped_column(Integer)
     points_limit_last_set: Mapped[int | None] = mapped_column(Integer)
     sets_limit: Mapped[int | None] = mapped_column(Integer)
+    # Team names, copied out of ``customization`` when the row is written (see
+    # the listener below) so the team filter and the name suggestions are plain
+    # column reads. ``*_name`` is what lists show (``None`` = unnamed);
+    # ``*_key`` is the same name folded for searching.
+    team_1_name: Mapped[str | None] = mapped_column(Text)
+    team_2_name: Mapped[str | None] = mapped_column(Text)
+    team_1_key: Mapped[str | None] = mapped_column(Text)
+    team_2_key: Mapped[str | None] = mapped_column(Text)
+
+
+@event.listens_for(MatchReport, "before_insert")
+@event.listens_for(MatchReport, "before_update")
+def _sync_team_names(_mapper: Any, _connection: Any, report: MatchReport) -> None:
+    """Keep the name columns in step with ``customization`` on every write."""
+    for team in (1, 2):
+        name = stored_team_name(report.customization, team)
+        setattr(report, f"team_{team}_name", name)
+        setattr(report, f"team_{team}_key", team_search_key(name))

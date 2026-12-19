@@ -1,0 +1,370 @@
+"""/tournaments — the caller's shareable collections of match reports.
+
+A tournament groups archived matches from any of the caller's overlays under
+one name and one permanent share link (``/event/{share_token}``). Every
+route is owner-only and scoped to the authenticated user; the public page
+lives in :mod:`app.match_report.tournament`.
+"""
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Path, Request
+from pydantic import BaseModel, BeforeValidator, Field
+from sqlalchemy.orm import Session
+
+from app import tournaments_service
+from app.api import match_archive
+from app.api.overlay_links_service import public_base_url
+from app.auth.dependencies import require_user
+from app.db.engine import get_db
+from app.db.models.tournament import Tournament, TournamentPhase
+from app.db.models.user import User
+
+router = APIRouter()
+
+_MAX_ID = tournaments_service.MAX_ID
+TournamentId = Annotated[int, Path(ge=1, le=_MAX_ID)]
+
+
+def _collapse_spaces(value: object) -> object:
+    """Collapse runs of whitespace before the length limits are checked.
+
+    The service stores names collapsed, so the limit applies to what would be
+    stored: a short name padded with spaces is not "too long". An all-blank
+    value is passed through untouched for the service to reject with its own
+    message.
+    """
+    if isinstance(value, str):
+        return " ".join(value.split()) or value
+    return value
+
+
+CollapsedStr = Annotated[str, BeforeValidator(_collapse_spaces)]
+
+
+class PhaseOut(BaseModel):
+    id: int
+    name: str
+    is_group: bool = Field(
+        False, description="Group stage: the public page shows its standings",
+    )
+    decides_winner: bool = Field(
+        False, description="This phase decides the tournament winner (at most one)",
+    )
+    auto_add_target: bool = Field(
+        False, description="Automatically added matches are filed under this phase (at most one)",
+    )
+
+
+class PhaseIn(BaseModel):
+    id: int | None = Field(
+        None, ge=1, le=_MAX_ID, description="Existing phase to keep; omit to create one",
+    )
+    name: CollapsedStr = Field(
+        ..., min_length=1, max_length=tournaments_service.PHASE_NAME_MAX_LENGTH,
+    )
+    is_group: bool | None = Field(
+        None, description="Omit to keep an existing phase's value (false for a new one)",
+    )
+    decides_winner: bool | None = Field(
+        None, description="Omit to keep an existing phase's value; only one phase may set it",
+    )
+    auto_add_target: bool | None = Field(
+        None,
+        description=(
+            "File automatically added matches under this phase. Omit to keep "
+            "an existing phase's value; only one phase may set it"
+        ),
+    )
+
+
+class TournamentOut(BaseModel):
+    id: int
+    name: str
+    share_token: str
+    share_url: str = Field(..., description="Public page; permanent until regenerated")
+    match_count: int
+    auto_add_oids: list[str] = Field(
+        ..., description="Overlays whose finished matches join automatically",
+    )
+    phases: list[PhaseOut] = Field(
+        ..., description="Ordered phases (e.g. Semi-final, Final) matches can be filed under",
+    )
+    created_at: float | None = None
+
+
+class TournamentDetailOut(TournamentOut):
+    matches: list[dict[str, Any]] = Field(
+        ..., description="Member match summaries (each with its ``phase_id``), newest first",
+    )
+
+
+class CreateTournamentRequest(BaseModel):
+    name: CollapsedStr = Field(
+        ..., min_length=1, max_length=tournaments_service.NAME_MAX_LENGTH,
+    )
+    match_ids: list[str] = Field(default_factory=list, max_length=100)
+    auto_add_oids: list[str] = Field(default_factory=list, max_length=50)
+    phases: list[PhaseIn] = Field(
+        default_factory=list,
+        max_length=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
+        description="Phases to start with, in order (their ``id`` must be omitted)",
+    )
+
+
+class UpdateTournamentRequest(BaseModel):
+    name: CollapsedStr | None = Field(
+        None, min_length=1, max_length=tournaments_service.NAME_MAX_LENGTH,
+    )
+    auto_add_oids: list[str] | None = Field(None, max_length=50)
+    phases: list[PhaseIn] | None = Field(
+        None,
+        max_length=tournaments_service.MAX_PHASES_PER_TOURNAMENT,
+        description="The complete ordered phase list; phases left out are deleted",
+    )
+
+
+class TournamentMatchesRequest(BaseModel):
+    match_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class AddTournamentMatchesRequest(TournamentMatchesRequest):
+    phase_id: int | None = Field(
+        None, ge=1, le=_MAX_ID,
+        description="File the matches this request adds under this phase",
+    )
+
+
+class TournamentMatchPhaseRequest(BaseModel):
+    match_ids: list[str] = Field(min_length=1, max_length=100)
+    phase_id: int | None = Field(
+        ..., ge=1, le=_MAX_ID, description="Target phase, or null for no phase",
+    )
+
+
+class TournamentMatchesResponse(BaseModel):
+    requested: int
+    changed: int
+    match_count: int
+
+
+def _out(
+    request: Request,
+    row: Tournament,
+    *,
+    match_count: int,
+    auto_add_oids: list[str],
+    phases: list[TournamentPhase],
+) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "share_token": row.share_token,
+        "share_url": f"{public_base_url(request)}/event/{row.share_token}",
+        "match_count": match_count,
+        "auto_add_oids": auto_add_oids,
+        "phases": [
+            {
+                "id": p.id, "name": p.name,
+                "is_group": p.is_group, "decides_winner": p.decides_winner,
+                "auto_add_target": p.auto_add_target,
+            }
+            for p in phases
+        ],
+        "created_at": row.created_at.timestamp() if row.created_at else None,
+    }
+
+
+def _specs(phases: list[PhaseIn]) -> list[tournaments_service.PhaseSpec]:
+    return [tournaments_service.PhaseSpec(**p.model_dump()) for p in phases]
+
+
+def _one(request: Request, db: Session, row: Tournament) -> dict[str, Any]:
+    return _out(
+        request, row,
+        match_count=tournaments_service.match_count(db, row.id),
+        auto_add_oids=tournaments_service.auto_add_oids(db, row.id),
+        phases=tournaments_service.list_phases(db, row.id),
+    )
+
+
+def _detail(request: Request, db: Session, row: Tournament) -> dict[str, Any]:
+    out = _one(request, db, row)
+    out["matches"] = [
+        match_archive.present_summary(s) for s in tournaments_service.list_match_summaries(db, row.id)
+    ]
+    return out
+
+
+@router.get(
+    "/tournaments",
+    response_model=list[TournamentOut],
+    summary="List the caller's tournaments",
+)
+def list_tournaments(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> list[dict[str, Any]]:
+    rows = tournaments_service.list_tournaments(db, user.id)
+    ids = [r.id for r in rows]
+    counts = tournaments_service.match_counts(db, ids)
+    auto = tournaments_service.auto_add_oids_by_tournament(db, ids)
+    phases = tournaments_service.phases_by_tournament(db, ids)
+    return [
+        _out(
+            request, r,
+            match_count=counts.get(r.id, 0),
+            auto_add_oids=auto.get(r.id, []),
+            phases=phases.get(r.id, []),
+        )
+        for r in rows
+    ]
+
+
+@router.post(
+    "/tournaments",
+    response_model=TournamentDetailOut,
+    status_code=201,
+    summary="Create a tournament (optionally with matches)",
+)
+def create_tournament(
+    body: CreateTournamentRequest,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> dict[str, Any]:
+    row = tournaments_service.create_tournament(
+        db, user.id, body.name,
+        phases=_specs(body.phases),
+        auto_add_oids=body.auto_add_oids,
+        match_ids=body.match_ids,
+    )
+    return _detail(request, db, row)
+
+
+@router.get(
+    "/tournaments/{tournament_id}",
+    response_model=TournamentDetailOut,
+    summary="One tournament with its matches",
+)
+def get_tournament(
+    tournament_id: TournamentId,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> dict[str, Any]:
+    row = tournaments_service.get_tournament(db, user.id, tournament_id)
+    return _detail(request, db, row)
+
+
+@router.patch(
+    "/tournaments/{tournament_id}",
+    response_model=TournamentOut,
+    summary="Rename a tournament, or replace its auto-add overlays or phases",
+)
+def update_tournament(
+    tournament_id: TournamentId,
+    body: UpdateTournamentRequest,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> dict[str, Any]:
+    row = tournaments_service.update_tournament(
+        db, user.id, tournament_id,
+        name=body.name,
+        auto_add_oids=body.auto_add_oids,
+        phases=_specs(body.phases) if body.phases is not None else None,
+    )
+    return _one(request, db, row)
+
+
+@router.delete(
+    "/tournaments/{tournament_id}",
+    status_code=204,
+    summary="Delete a tournament (its matches are kept)",
+)
+def delete_tournament(
+    tournament_id: TournamentId,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> None:
+    tournaments_service.delete_tournament(db, user.id, tournament_id)
+
+
+@router.post(
+    "/tournaments/{tournament_id}/matches",
+    response_model=TournamentMatchesResponse,
+    summary="Add the caller's matches to a tournament",
+)
+def add_tournament_matches(
+    tournament_id: TournamentId,
+    body: AddTournamentMatchesRequest,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> TournamentMatchesResponse:
+    changed = tournaments_service.add_matches(
+        db, user.id, tournament_id, body.match_ids, body.phase_id,
+    )
+    return TournamentMatchesResponse(
+        requested=len(body.match_ids),
+        changed=changed,
+        match_count=tournaments_service.match_count(db, tournament_id),
+    )
+
+
+@router.post(
+    "/tournaments/{tournament_id}/matches/remove",
+    response_model=TournamentMatchesResponse,
+    summary="Remove matches from a tournament (the reports are kept)",
+)
+def remove_tournament_matches(
+    tournament_id: TournamentId,
+    body: TournamentMatchesRequest,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> TournamentMatchesResponse:
+    changed = tournaments_service.remove_matches(
+        db, user.id, tournament_id, body.match_ids,
+    )
+    return TournamentMatchesResponse(
+        requested=len(body.match_ids),
+        changed=changed,
+        match_count=tournaments_service.match_count(db, tournament_id),
+    )
+
+
+@router.post(
+    "/tournaments/{tournament_id}/matches/phase",
+    response_model=TournamentMatchesResponse,
+    summary="File member matches under a phase (or clear it)",
+)
+def set_tournament_match_phase(
+    tournament_id: TournamentId,
+    body: TournamentMatchPhaseRequest,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> TournamentMatchesResponse:
+    changed = tournaments_service.set_match_phase(
+        db, user.id, tournament_id, body.match_ids, body.phase_id,
+    )
+    return TournamentMatchesResponse(
+        requested=len(body.match_ids),
+        changed=changed,
+        match_count=tournaments_service.match_count(db, tournament_id),
+    )
+
+
+@router.post(
+    "/tournaments/{tournament_id}/regenerate-token",
+    response_model=TournamentOut,
+    summary="Mint a new share link, revoking the old one",
+)
+def regenerate_tournament_token(
+    tournament_id: TournamentId,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> dict[str, Any]:
+    row = tournaments_service.regenerate_share_token(db, user.id, tournament_id)
+    return _one(request, db, row)

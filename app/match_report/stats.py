@@ -224,32 +224,6 @@ def _running_score_pair(record: dict) -> tuple[int, int] | None:
     return (s1, s2)
 
 
-def _timeouts_per_set(audit: list[dict]) -> dict[int, dict[int, int]]:
-    """Count ``add_timeout`` actions per (set, team) from the audit log.
-
-    The live snapshot's ``team_X.timeouts`` is the current set's count,
-    so reconstructing the full per-set table for the printed report
-    requires walking the audit log (each ``add_timeout`` record
-    carries the set it landed in via ``result.current_set``). Returns
-    ``{set_num: {team: count}}``; callers consult
-    ``.get(set, {}).get(team, 0)`` for safe lookup.
-    """
-    out: dict[int, dict[int, int]] = {}
-    for record in audit:
-        if record.get("action") != "add_timeout":
-            continue
-        params = record.get("params") or {}
-        if params.get("undo"):
-            continue
-        team = params.get("team")
-        set_num = _result_set(record)
-        if team not in (1, 2) or set_num is None:
-            continue
-        out.setdefault(set_num, {}).setdefault(team, 0)
-        out[set_num][team] += 1
-    return out
-
-
 _SERVE_TO_TEAM = {"A": 1, "B": 2}
 
 
