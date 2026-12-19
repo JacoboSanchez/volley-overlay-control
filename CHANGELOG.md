@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.8.0] - 2026-12-19
+
 ### Added
 
 - **Events: share a chosen set of match reports with one link.** The
