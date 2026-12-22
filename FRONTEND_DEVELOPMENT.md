@@ -403,7 +403,8 @@ Add or undo a point.
   `point_type`. If the player is not in that roster the point is recorded
   without one and the successful response carries a `message`. The audit
   record's params hold `player: {id, number, name}`. Player data never
-  reaches the overlay or spectator output.
+  reaches the overlay or spectator output, but the match report and its CSV
+  name the players to whoever can open them.
 
 #### `POST /api/v1/game/add-set?oid=<OID>`
 

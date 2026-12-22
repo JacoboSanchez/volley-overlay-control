@@ -44,6 +44,7 @@ REPORT_TEMPLATE = """<!doctype html>
     --pt-ace: #c97a10;
     --pt-block: #1f8f68;
     --pt-opp_error: #8a55d8;
+    --pt-err: #d0433b;
   }}
   /* Scoped to screen so print keeps the light palette regardless of
      the OS theme — the report is a paper artefact when printed. */
@@ -65,6 +66,7 @@ REPORT_TEMPLATE = """<!doctype html>
       --pt-ace: #f2a33a;
       --pt-block: #4cc79b;
       --pt-opp_error: #b99af5;
+      --pt-err: #ff8a80;
     }}
   }}
   * {{ box-sizing: border-box; }}
@@ -266,10 +268,40 @@ REPORT_TEMPLATE = """<!doctype html>
   .pt-block {{ background: var(--pt-block); }}
   .pt-opp_error {{ background: var(--pt-opp_error); }}
   .pt-untagged {{ background: var(--muted); opacity: .35; }}
+  .pt-err {{ background: var(--pt-err); }}
   .pt-legend {{ list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }}
   .pt-legend li {{ display: inline-flex; align-items: center; gap: 4px; }}
   .pt-legend .dot {{ margin-right: 2px; }}
   .pt-causes {{ margin: 0; font-size: 13px; color: var(--muted); }}
+  /* ---- players ---- */
+  .pl-team + .pl-team {{ margin-top: 14px; }}
+  .pl-team h3 {{ margin: 0 0 10px; }}
+  .pl-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; }}
+  .pl-tabs > .pl-scroll, .pl-tabs > .pt-causes {{ width: 100%; }}
+  .pl-tabs input {{ position: absolute; opacity: 0; pointer-events: none; }}
+  .pl-tabs label {{ padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; cursor: pointer; }}
+  .pl-tabs input:checked + label {{ background: var(--fg); color: var(--surface); }}
+  .pl-tabs input:focus-visible + label {{ outline: 2px solid var(--link); outline-offset: 2px; }}
+  .pl-panel {{ display: none; order: 1; width: 100%; margin-top: 6px; }}
+  .pl-tabs input:checked + label + .pl-panel {{ display: block; }}
+  .pl-scope {{ display: none; }}
+  .pl-scroll {{ overflow-x: auto; }}
+  .pl-table {{ width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }}
+  .pl-table th, .pl-table td {{ padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }}
+  .pl-table th:first-child {{ width: 45%; min-width: 130px; padding-left: 0; text-align: left; font-weight: 500; white-space: normal; }}
+  .pl-table thead th {{ font-size: 12px; font-weight: 500; color: var(--muted); }}
+  .pl-table tfoot th, .pl-table tfoot td {{ border-bottom: 0; font-weight: 700; }}
+  .pl-table .pl-pts {{ font-weight: 700; }}
+  .pl-short {{ display: none; text-decoration: none; }}
+  @media (max-width: 560px) {{
+    .pl-full {{ display: none; }}
+    .pl-short {{ display: inline; }}
+    .pl-table th, .pl-table td {{ padding: 7px 3px; font-size: 13px; }}
+    .pl-table thead th {{ font-size: 11px; }}
+    .pl-table th:first-child {{ width: auto; min-width: 84px; overflow-wrap: anywhere; }}
+  }}
+  .pl-num {{ display: inline-block; min-width: 1.6em; font-weight: 700; }}
+  .pl-bar {{ display: flex; gap: 1px; height: 5px; margin-top: 4px; border-radius: 3px; overflow: hidden; }}
   /* ---- key moments ---- */
   .highlights {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }}
   .highlight {{ border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--surface); break-inside: avoid; }}
@@ -428,6 +460,8 @@ REPORT_TEMPLATE = """<!doctype html>
     .toolbar, .more-block, .print-ask {{ display: none; }}
     .timeline {{ max-height: none; overflow: visible; }}
     .hero, .card, .highlights {{ break-inside: avoid; }}
+    .pl-tabs label {{ display: none; }}
+    .pl-scope {{ display: block; margin: 0 0 4px; font-weight: 700; }}
     .chart-scroll {{ overflow: visible; }}
     .momentum-chart {{ min-width: 0; }}
     h2 {{ break-after: avoid; }}

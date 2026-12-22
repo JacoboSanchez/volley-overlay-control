@@ -51,6 +51,7 @@ from app.match_report.color_utils import (
 from app.match_report.export import csv_filename, render_point_log_csv
 from app.match_report.i18n import pick_locale
 from app.match_report.i18n import t as _t
+from app.match_report.players import collect_players, render_players
 from app.match_report.render import (
     LOCAL_TIME_JS,
     _fmt_seconds,
@@ -351,6 +352,7 @@ def match_report(
         render_momentum_chart(data),
         render_set_cards(data),
         render_point_types(data),
+        render_players(collect_players(audit), data.names, locale),
         (
             f'<section class="block"><h2>{html.escape(_t(locale, "keyMoments"))}</h2>'
             f'<div class="highlights">{moments}</div></section>'

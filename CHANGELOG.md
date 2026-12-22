@@ -35,6 +35,12 @@ archive by hand.
   roster too. **Unassigned** and **Quick point** are always there. **Record
   the player**, in the Stats section, turns the question off on one device.
   Boards without a roster work as before.
+- **Player statistics in the match report.** A new **Players** section has one
+  table per team with recorded players: points, kills, aces, blocks, errors and
+  balance, for the match or for one set, with what was left unassigned. The
+  timeline names the player of each point, and the CSV gains `player_number`
+  and `player_name`. The match keeps its own copy of the names, so editing the
+  roster later does not change it. Matches without players look as before.
 - **Choose a roster on the board (API).** `GET /api/v1/board/rosters` lists the
   owner's rosters a board can use and `PUT /api/v1/board/rosters` sets the one
   of each team, or none. It works with the shared control link, so whoever
