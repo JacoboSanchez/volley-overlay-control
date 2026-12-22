@@ -139,7 +139,7 @@ async function seedDemoUsers() {
   // representative roster rather than the lone bootstrap admin. Explicit
   // passwords keep the table clean (no "must change password" pills).
   const roster = [
-    { username: 'coach-martinez', role: 'user' },
+    { username: 'coach-parker', role: 'user' },
     { username: 'scorekeeper', role: 'user' },
     { username: 'club-admin', role: 'admin' },
   ];
@@ -718,8 +718,8 @@ async function captureDuna(page) {
   await putCustomization(oid, {
     ...CUSTOMIZATION,
     preferredStyle: 'duna',
-    'Team 1 Text Name': 'López / Martín',
-    'Team 2 Text Name': 'Silva / Costa',
+    'Team 1 Text Name': 'Parker / Reed',
+    'Team 2 Text Name': 'Hayes / Cole',
     Logos: 'false',
     Anchor: 'bottom-center',
     'Left-Right': 0,

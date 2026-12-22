@@ -70,6 +70,8 @@ archive by hand.
 
 - Refreshed the README screenshot of the logo import, whose Teams page now
   shows the player rosters.
+- The demo names in the README screenshots of the Administration page and the
+  Duna scoreboard are now English, like the rest.
 
 ### Fixed
 
