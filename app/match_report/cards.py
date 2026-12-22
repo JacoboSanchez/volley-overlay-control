@@ -42,6 +42,13 @@ _ET_LABEL_KEYS = {
 }
 
 
+def error_cause_key(cause: object) -> str:
+    """Short label for a single fault in a player line or a timeline entry."""
+    if not isinstance(cause, str) or cause not in _ET_LABEL_KEYS:
+        return "errorTypeUnknown"
+    return _ET_LABEL_KEYS[cause].replace("errorType", "cause")
+
+
 def _pct(n: int, denom: int) -> int:
     return round(100 * n / denom) if denom else 0
 

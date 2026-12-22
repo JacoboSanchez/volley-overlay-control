@@ -316,20 +316,27 @@ def _serve_receive_summary(
 def _record_point_tags(
     team: int,
     params: dict,
-    set_num: int,
+    set_num: int | None,
     point_types: dict[int, dict[str, int]],
     error_types: dict[int, dict[str, int]],
     point_types_by_set: dict[int, dict[int, dict[str, int]]],
+    error_types_by_set: dict[int, dict[int, dict[str, int]]],
 ) -> None:
     """Tally the optional scouting tags of one forward ``add_point``.
 
-    Mutates the three accumulators in place. Untyped points are a
+    Mutates the accumulators in place. Untyped points are a
     no-op; ``error_type`` only counts under a tagged ``opp_error``.
     """
     pt = params.get("point_type")
     if pt not in point_types[team]:
         return
     point_types[team][pt] += 1
+    et = params.get("error_type") if pt == "opp_error" else None
+    if et in error_types[team]:
+        error_types[team][et] += 1
+    # Some older logs lack a set number. They still count towards match totals.
+    if set_num is None:
+        return
     pts_set = point_types_by_set.setdefault(
         set_num,
         {
@@ -338,10 +345,9 @@ def _record_point_tags(
         },
     )
     pts_set[team][pt] += 1
-    if pt == "opp_error":
-        et = params.get("error_type")
-        if et in error_types[team]:
-            error_types[team][et] += 1
+    if et in error_types[team]:
+        by_team = error_types_by_set.setdefault(set_num, {1: {}, 2: {}})
+        by_team[team][et] = by_team[team].get(et, 0) + 1
 
 
 def _update_biggest_lead(
@@ -499,15 +505,25 @@ def _compute_stats(audit: list[dict], *, initial_serve: int | None = None) -> di
     # breakdown to the displayed set (same pattern as the per-set streak
     # / services variants). Only sets that have a tagged point appear.
     point_types_by_set: dict[int, dict[int, dict[str, int]]] = {}
+    error_types_by_set: dict[int, dict[int, dict[str, int]]] = {}
 
     by_set: dict[int, list[dict]] = {}
     for record in audit:
         if record.get("params", {}).get("undo"):
             continue
         set_num = _result_set(record)
-        if set_num is None:
-            continue
-        by_set.setdefault(set_num, []).append(record)
+        if set_num is not None:
+            by_set.setdefault(set_num, []).append(record)
+        if record.get("action") == "add_point":
+            total_points += 1
+            params = record.get("params") or {}
+            team = params.get("team")
+            if team in (1, 2):
+                total_points_by_team[team] += 1
+                _record_point_tags(
+                    team, params, set_num, point_types, error_types,
+                    point_types_by_set, error_types_by_set,
+                )
 
     for set_num, set_records in by_set.items():
         # Longest streak: count consecutive ``add_point`` actions by
@@ -525,13 +541,6 @@ def _compute_stats(audit: list[dict], *, initial_serve: int | None = None) -> di
                 streak_team, streak_n = team, 1
             if streak_n > longest_streak["n"]:
                 longest_streak = {"team": team, "n": streak_n, "set": set_num}
-            total_points += 1
-            if team in (1, 2):
-                total_points_by_team[team] += 1
-                _record_point_tags(
-                    team, r.get("params") or {}, set_num,
-                    point_types, error_types, point_types_by_set,
-                )
 
         # Biggest lead: largest gap either team opened in this set.
         _update_biggest_lead(set_records, set_num, biggest_lead)
@@ -577,6 +586,7 @@ def _compute_stats(audit: list[dict], *, initial_serve: int | None = None) -> di
         "set_durations": _set_durations_from_audit(audit),
         "point_types": point_types,
         "error_types": error_types,
+        "error_types_by_set": error_types_by_set,
         "point_types_by_set": point_types_by_set,
         "serve_receive": _serve_receive_summary(audit, initial_serve),
         "serve_receive_by_set": _serve_receive_by_set(audit, initial_serve),

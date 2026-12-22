@@ -156,13 +156,13 @@ REPORT_TEMPLATE = """<!doctype html>
     text-align: center; min-width: 0; color: var(--muted);
   }}
   .hteam.won {{ color: var(--fg); }}
-  .hteam .name {{ font-size: clamp(17px, 3.4vw, 26px); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }}
+  .hteam .name {{ font-size: clamp(13px, 3.3vw, 18px); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }}
   .mark {{
-    width: clamp(56px, 12vw, 88px); height: clamp(56px, 12vw, 88px); border-radius: 50%;
+    width: clamp(40px, 10vw, 54px); height: clamp(40px, 10vw, 54px); border-radius: 50%;
     display: flex; align-items: center; justify-content: center; overflow: hidden;
     background: var(--surface2); color: var(--fg); border: 3px solid;
     box-shadow: 0 0 0 1px var(--border);
-    font-size: clamp(20px, 4.4vw, 32px); font-weight: 800;
+    font-size: clamp(14px, 3vw, 18px); font-weight: 800;
   }}
   .mark.t1 {{ border-color: var(--t1); }}
   .mark.t2 {{ border-color: var(--t2); }}
@@ -176,7 +176,7 @@ REPORT_TEMPLATE = """<!doctype html>
   .hscore {{
     align-self: center;
     display: flex; align-items: baseline; gap: clamp(6px, 2vw, 16px);
-    font-size: clamp(56px, 15vw, 112px); font-weight: 800; line-height: .9;
+    font-size: clamp(34px, 10vw, 60px); font-weight: 800; line-height: .9;
     font-variant-numeric: tabular-nums; color: var(--muted);
   }}
   .hscore .won {{ color: var(--fg); }}
@@ -186,7 +186,7 @@ REPORT_TEMPLATE = """<!doctype html>
     justify-content: center; gap: 8px;
   }}
   .set-chips li {{
-    min-width: 76px; padding: 6px 12px; border-radius: 10px; background: var(--surface2);
+    min-width: 76px; flex: 1 1 76px; max-width: 136px; padding: 6px 12px; border-radius: 10px; background: var(--surface2);
     border-top: 3px solid var(--border); text-align: center;
     font-variant-numeric: tabular-nums; color: var(--muted);
   }}
@@ -297,10 +297,8 @@ REPORT_TEMPLATE = """<!doctype html>
   .tc-card .h2h tbody th {{ overflow-wrap: anywhere; hyphens: auto; }}
   .tc-num {{ width: 2em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }}
   /* ---- players ---- */
-  .pl-team + .pl-team {{ margin-top: 14px; }}
   .pl-team h3 {{ margin: 0 0 10px; }}
   .pl-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; }}
-  .pl-tabs > .pl-scroll, .pl-tabs > .pt-causes {{ width: 100%; }}
   .pl-tabs input {{ position: absolute; opacity: 0; pointer-events: none; }}
   .pl-tabs label {{ padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; cursor: pointer; }}
   .pl-tabs input:checked + label {{ background: var(--fg); color: var(--surface); }}
@@ -324,7 +322,7 @@ REPORT_TEMPLATE = """<!doctype html>
     .pl-table th:first-child {{ width: auto; min-width: 84px; overflow-wrap: anywhere; }}
   }}
   .pl-num {{ display: inline-block; min-width: 1.6em; font-weight: 700; }}
-  .pl-bar {{ display: flex; gap: 1px; height: 5px; margin-top: 4px; border-radius: 3px; overflow: hidden; }}
+  .pl-bar {{ background: var(--club); height: 5px; margin-top: 4px; border-radius: 3px; }}
   /* ---- key moments ---- */
   /* ---- top players ---- */
   .tp-team + .tp-team {{ margin-top: 14px; }}
@@ -422,10 +420,8 @@ REPORT_TEMPLATE = """<!doctype html>
      Undo records are stripped upstream (``_collapse_undos`` drops
      both halves of every pair) so no ``undone`` modifier is
      emitted. */
-  .timeline-set li.chip-point-t1 {{ border-left-color: #2196f3;
-    background: rgba(33, 150, 243, 0.07); }}
-  .timeline-set li.chip-point-t2 {{ border-left-color: #f44336;
-    background: rgba(244, 67, 54, 0.07); }}
+  .timeline-set li.chip-point-t1 {{ border-left-color: var(--t1-chart); }}
+  .timeline-set li.chip-point-t2 {{ border-left-color: var(--t2-chart); }}
   .timeline-set li.chip-point    {{ border-left-color: #607d8b;
     background: rgba(96, 125, 139, 0.07); }}
   .timeline-set li.chip-set      {{ border-left-color: #2e7d32;
@@ -454,8 +450,8 @@ REPORT_TEMPLATE = """<!doctype html>
     background: var(--muted);
     text-decoration: none;
   }}
-  .chip-glyph-point-t1 {{ background: #2196f3; }}
-  .chip-glyph-point-t2 {{ background: #f44336; }}
+  .chip-glyph-point-t1 {{ background: var(--t1-chart); color: var(--surface); }}
+  .chip-glyph-point-t2 {{ background: var(--t2-chart); color: var(--surface); }}
   .chip-glyph-point    {{ background: #607d8b; }}
   .chip-glyph-set      {{ background: #2e7d32; }}
   .chip-glyph-timeout  {{ background: #ff9800; color: #1f1300; }}
@@ -517,17 +513,126 @@ REPORT_TEMPLATE = """<!doctype html>
     text-decoration: underline;
     text-underline-offset: 2px;
   }}
+  /* Match overview and shared set selectors */
+  .hero {{
+    background-image: linear-gradient(110deg,
+      color-mix(in srgb, var(--t1) 17%, transparent), transparent 50%,
+      color-mix(in srgb, var(--t2) 17%, transparent));
+  }}
+  .team-a, .set-chips .w1 .set-won, .chip-point-t1 strong {{ color: var(--t1-chart); }}
+  .team-b, .set-chips .w2 .set-won, .chip-point-t2 strong {{ color: var(--t2-chart); }}
+  .overview, .player-grid {{
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+    gap: 16px; margin-top: 16px;
+  }}
+  .overview > section, .pl-team, .pl-panel {{ min-width: 0; overflow-wrap: anywhere; }}
+  .overview > section > h2 {{
+    color: var(--fg); text-transform: none; letter-spacing: normal; font-size: 18px;
+    margin-bottom: 12px;
+  }}
+  .overview .block {{ margin-top: 20px; }}
+  .overview .block .card {{ padding: 10px; background: var(--bg); }}
+  .overview .lead-legend {{ font-size: 12px; gap: 6px 12px; }}
+  .team-key, .set-caption, .summary-stat, .error-count, .player-error li {{
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 13px;
+  }}
+  .team-key {{ margin: 10px 0; font-weight: 600; }}
+  .team-key :last-child {{ text-align: right; }}
+  .summary-stat {{ margin: 13px 0 4px; text-align: center; }}
+  .summary-stat b, .error-count b {{ font-size: 18px; font-variant-numeric: tabular-nums; }}
+  .summary-bar, .recent-strip {{ display: flex; gap: 3px; height: 7px; }}
+  .summary-bar .seg, .recent-strip .seg {{ min-width: 0; border-radius: 3px; }}
+  .recent-strip {{ height: 15px; }}
+  .recent-strip .seg {{ flex: 1; }}
+  .recent-label, .plot-help {{ font-size: 13px; color: var(--muted); margin: 14px 0 6px; }}
+  .set-caption strong {{ font-size: 18px; }}
+  .set-plot {{ display: block; width: 100%; }}
+  .set-plot polyline {{ fill: none; stroke-width: 2.5; stroke-linejoin: round; }}
+  .set-plot text {{ text-anchor: end; fill: var(--chart-axis); font-size: 12px; }}
+  .set-plot .plot-grid {{ stroke: var(--chart-grid); }}
+  .set-plot .plot-zero {{ stroke: var(--chart-axis); }}
+  .set-plot .t1 {{ stroke: var(--t1-chart); }}
+  .set-plot .t2 {{ stroke: var(--t2-chart); }}
+  .report-fold {{
+    margin-top: 14px; padding: 0 14px; border: 1px solid var(--border);
+    border-radius: 12px; background: var(--surface);
+  }}
+  .report-fold[open] {{ padding-bottom: 14px; }}
+  .report-fold > .block {{ margin-top: 16px; }}
+  .report-fold > .card {{ margin-top: 4px; }}
+  summary {{ cursor: pointer; color: var(--link); font-weight: 600; padding: 13px 0; }}
+  summary:focus-visible {{ outline: 2px solid var(--link); }}
+  .pl-tabs label {{
+    min-height: 36px; border-radius: 8px; padding: 7px 12px; background: var(--surface2);
+    font-weight: 600;
+  }}
+  .overview .pl-tabs label {{ flex: 1 0 auto; padding-inline: 5px; text-align: center; }}
+  .player-grid {{ margin-top: 8px; }}
+  .pl-team[data-team="1"] {{ --club: var(--t1-chart); }}
+  .pl-team[data-team="2"] {{ --club: var(--t2-chart); }}
+  .pl-team h3, .pl-team .pl-pts, .pl-num {{ color: var(--club); }}
+  .pl-team h3 small {{ font-size: 12px; font-weight: 400; color: var(--muted); }}
+  .pl-team h4 {{ margin: 16px 0 10px; }}
+  .pl-team .pl-scroll {{ container-type: inline-size; }}
+  @container (max-width: 520px) {{
+    .pl-table .pl-full {{ display: none; }}
+    .pl-table .pl-short {{ display: inline; }}
+    .pl-table th, .pl-table td {{ padding: 7px 3px; font-size: 13px; }}
+    .pl-table thead th {{ font-size: 11px; }}
+    .pl-table th:first-child {{ width: auto; min-width: 60px; overflow-wrap: anywhere; }}
+  }}
+  .player-error {{ border-top: 1px solid var(--border); font-size: 14px; }}
+  .player-error summary {{ padding: 10px 0; color: var(--fg); }}
+  .player-error ol {{ list-style: none; padding: 0 0 8px 18px; margin: 0; color: var(--muted); }}
+  .error-tags {{ display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 0 18px; }}
+  .error-tags span {{ background: var(--surface2); border-radius: 6px; font-size: 12px; font-weight: 400; padding: 3px 6px; }}
+  .error-tags b {{ color: var(--link); }}
+  .error-count {{ display: grid; grid-template-columns: 35% 30% 35%; gap: 0; text-align: center; padding: 5px 0; }}
+  .error-count b:first-child {{ text-align: right; padding-right: 6px; }}
+  .error-count b:last-child {{ text-align: left; padding-left: 6px; }}
+  .timeline-set summary h3 {{ display: inline; color: var(--link); }}
+  .timeline-set summary b {{ float: right; }}
+  .timeline-set .rally-info {{ display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }}
+  .timeline-set .rally-info span {{ color: var(--muted); }}
+  .timeline-set li .running {{ color: var(--fg); font-weight: 600; }}
+  @media screen and (max-width: 580px) {{
+    body {{ padding: 12px 10px 28px; }}
+    .report-fold, .pl-team, .tc-card, .overview > section {{ padding-inline: 10px; }}
+    .hero {{ padding: 14px 8px; gap: 10px; }}
+    .hero-grid {{ gap: 5px; }}
+    .set-chips {{ gap: 4px; }}
+    .set-chips li {{ min-width: 0; padding: 5px; flex: 1 0 auto; }}
+    .set-chips .sc {{ font-size: 14px; }}
+    .set-chips .lbl {{ font-size: 10px; }}
+    .winner-badge {{ font-size: 10px; padding: 2px 4px; }}
+    .pl-tabs {{ gap: 4px; }}
+    .pl-tabs label {{ padding-inline: 6px; font-size: 12px; }}
+    .timeline {{ padding: 6px; }}
+    .timeline-set li:has(.rally-info) {{ display: grid; grid-template-columns: 1fr auto; }}
+    .timeline-set li:has(.rally-info) .chip-glyph {{ display: none; }}
+    .rally-info {{ grid-column: 1; grid-row: 1 / 3; }}
+    .timeline-set li:has(.rally-info) .ts {{ grid-column: 2; grid-row: 2; margin: 0; font-size: 11px; text-align: right; }}
+    .rally-info + .running {{ grid-column: 2; grid-row: 1; text-align: right; }}
+    .h2h th, .h2h td {{ padding: 8px 4px; overflow-wrap: anywhere; }}
+  }}
   @media print {{
     body {{ padding: 0; max-width: none; background: #fff; }}
     .toolbar, .more-block, .print-ask {{ display: none; }}
     .timeline {{ max-height: none; overflow: visible; }}
     .hero, .card, .highlights {{ break-inside: avoid; }}
-    .pl-tabs label {{ display: none; }}
+    .pl-tabs label, .pl-tabs input {{ display: none; }}
+    .pl-tabs, .player-grid {{ display: block; }}
+    .player-grid > .card, .tc-card, .overview > .card {{ break-inside: auto; }}
+    .player-error li, .timeline-set li, .pl-table tr {{ break-inside: avoid; }}
+    .report-fold {{ padding: 0; border: none; }}
+    .report-fold summary {{ list-style: none; break-after: avoid; }}
+    details::details-content {{ content-visibility: visible; }}
+    .pl-scroll {{ overflow: visible; }}
     .pl-scope {{ display: block; margin: 0 0 4px; font-weight: 700; }}
     .chart-scroll {{ overflow: visible; }}
     .momentum-chart {{ min-width: 0; }}
     h2 {{ break-after: avoid; }}
-    .timeline-set {{ break-inside: avoid; }}
     /* The Print toolbar can ask the operator to omit the timeline
        from the printout. The class is toggled around the
        ``window.print()`` call and only takes effect at print time. */
@@ -552,6 +657,9 @@ REPORT_TEMPLATE = """<!doctype html>
 </header>
 
 {hero_html}
+{overview}
+<details class="report-fold" id="report-details">
+<summary>{details_heading}</summary>
 {sections_html}
 
 <section class="block">
@@ -568,7 +676,10 @@ REPORT_TEMPLATE = """<!doctype html>
 </table></div>
 </section>
 
+</details>
+{player_section}
 {timeline_section}
+{more_matches}
 
 <footer class="footer">
   <div class="footer-line">{footer_text}</div>
@@ -594,7 +705,11 @@ REPORT_TEMPLATE = """<!doctype html>
   // print so one report on paper never hands out the whole event; it
   // comes back afterwards, so a reload keeps working.
   let tokenUrl = null;
+  let folded = [];
   window.addEventListener('beforeprint', function () {{
+    // Print folded sections too, then restore exactly the reader's choices.
+    folded.push(...document.querySelectorAll('details:not([open])'));
+    folded.forEach(el => {{ el.open = true; }});
     const url = new URL(window.location.href);
     if (!url.searchParams.has('t')) return;
     tokenUrl = window.location.href;
@@ -602,6 +717,8 @@ REPORT_TEMPLATE = """<!doctype html>
     window.history.replaceState(window.history.state, '', url);
   }});
   window.addEventListener('afterprint', function () {{
+    folded.forEach(el => {{ el.open = false; }});
+    folded = [];
     if (tokenUrl === null) return;
     window.history.replaceState(window.history.state, '', tokenUrl);
     tokenUrl = null;

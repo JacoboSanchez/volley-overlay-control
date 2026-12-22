@@ -293,9 +293,35 @@ def _logo_url(customization: dict, team: int) -> str | None:
     return None
 
 
+_RALLY_KEYS = {
+    "ace": "rallyAce", "kill": "rallyKill", "block": "rallyBlock", "opp_error": "rallyError",
+}
+
+
+def _point_detail(params: dict, names: tuple[str, str], locale: str, label: str) -> str:
+    """The point goes to one side, but an opponent error belongs to the other."""
+    team = int(params["team"])
+    kind = params.get("point_type", "")
+    key = _RALLY_KEYS.get(kind, "pointTypeUntagged")
+    description = _t(locale, key)
+    if kind == "opp_error":
+        cause = _cards.error_cause_key(params.get("error_type"))
+        if cause != "errorTypeUnknown":
+            description += f" · {_t(locale, cause)}"
+        description += f" · {names[2 - team]}"
+    if player := player_of(params):
+        description += f" · #{player['number']} {player['name']}"
+    return (
+        f'<span class="rally-info" title="{html.escape(label)}">'
+        f'<strong>{html.escape(names[team - 1])}</strong>'
+        f'<span>{html.escape(description)}</span></span>'
+    )
+
+
 def _render_timeline(
     audit: list[dict], locale: str, set_count: int,
-    *, base_ts: float | None = None,
+    *, base_ts: float | None = None, names: tuple[str, str] | None = None,
+    set_scores: tuple[tuple[int, int], ...] = (),
 ) -> str:
     """Group the audit by set and emit running-score-aware list items.
 
@@ -345,17 +371,12 @@ def _render_timeline(
             f' <span class="running">({running[0]}–{running[1]})</span>'
             if running and _is_score_action(record) else ""
         )
-        # Per-action-type chip: gives the timeline visual hierarchy
-        # without changing the editorial text. Colour is keyed off
-        # the action kind, not the team — team identity is already
-        # encoded in the label and would clash with the
-        # add_set/timeout / serve / reset / score-edit chip palette
-        # if we tried to layer both. ``_collapse_undos`` already
-        # removed every undo pair upstream, so no row that reaches
-        # this function carries an undone state.
         action = record.get("action", "")
         params = record.get("params") or {}
         team = params.get("team")
+        detail = html.escape(label)
+        if names and action == "add_point" and team in (1, 2):
+            detail = _point_detail(params, names, locale, label)
         chip_kind, chip_icon = _chip_classifier(action, team)
         chip_glyph = (
             f'<span class="chip-glyph chip-glyph-{chip_kind}" '
@@ -364,24 +385,25 @@ def _render_timeline(
         return (
             f'<li class="timeline-li chip-{chip_kind}">{chip_glyph}'
             f'<span class="ts">{html.escape(rel)}</span>'
-            f'{html.escape(label)}{running_html}</li>'
+            f'{detail}{running_html}</li>'
         )
 
     for set_num in ordered_keys:
         records = by_set[set_num]
         items = "".join(_render_li(r) for r in records)
+        score = ""
+        if 1 <= set_num <= len(set_scores):
+            a, b = set_scores[set_num - 1]
+            score = f'<b>{a}–{b}</b>'
         blocks.append(
-            f'<section class="timeline-set">'
+            f'<section class="timeline-set"><details><summary>'
             f'<h3>{html.escape(_t(locale, "groupedSetLabel", n=set_num))}</h3>'
-            f'<ol>{items}</ol></section>'
+            f'{score}</summary><ol>{items}</ol></details></section>'
         )
 
     if orphans:
         items = "".join(_render_li(r) for r in orphans)
-        blocks.append(
-            f'<section class="timeline-set">'
-            f'<ol>{items}</ol></section>'
-        )
+        blocks.append(f'<section class="timeline-set"><ol>{items}</ol></section>')
 
     # Mini legend so the per-action chip palette is decodable at a
     # glance. The order is the catalogue's declaration order; each

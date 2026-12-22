@@ -9,10 +9,13 @@ of its players.
 from __future__ import annotations
 
 import html
+from collections import Counter
 from dataclasses import dataclass, field
 
+from app.match_report.cards import error_cause_key
+from app.match_report.controls import scope_tabs
 from app.match_report.i18n import t as _t
-from app.match_report.stats import _result_set
+from app.match_report.stats import _result_set, _running_score_pair
 
 _esc = html.escape
 
@@ -25,12 +28,20 @@ _COLUMN_KEYS = {
 _SHORT_HEADINGS = ("playersKill", "playersBlock", "playersErrors", "playersBalance")
 
 
+@dataclass(frozen=True)
+class PlayerError:
+    cause: str
+    set_number: int | None
+    score: tuple[int, int] | None
+
+
 @dataclass
 class PlayerLine:
     """What one player did; ``number`` is ``None`` for the unassigned row."""
 
     number: int | None = None
     name: str = ""
+    error_log: list[PlayerError] = field(default_factory=list)
     #: The player's roster; ``None`` too for points recorded before it was kept.
     roster_id: int | None = None
     counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_COLUMN_KEYS, 0))
@@ -91,7 +102,8 @@ def collect_players(audit: list[dict], *, named: bool = True) -> dict[int, TeamP
         params = record.get("params") or {}
         if record.get("action") != "add_point" or params.get("undo"):
             continue
-        scopes = {None, _result_set(record)}
+        number = _result_set(record)
+        scopes = {None, number}
         team = concerned_team(params)
         if team is None:
             if params.get("team") in (1, 2):
@@ -103,9 +115,14 @@ def collect_players(audit: list[dict], *, named: bool = True) -> dict[int, TeamP
         if player:
             labels[player["id"]] = player  # the latest number and name win
         key = player["id"] if player else None
+        error = None
+        if params["point_type"] == "opp_error":
+            error = PlayerError(error_cause_key(params.get("error_type")), number, _running_score_pair(record))
         for scope in scopes:
             line = teams[team].scopes.setdefault(scope, {}).setdefault(key, PlayerLine())
             line.counts[params["point_type"]] += 1
+            if error is not None:
+                line.error_log.append(error)
 
     result = {}
     for number, data in teams.items():
@@ -124,15 +141,10 @@ def _row(line: PlayerLine, label: str, *, widest: int, css: str = "") -> str:
     cells = "".join(f"<td>{line.counts[k]}</td>" for k in _COLUMN_KEYS)
     balance = line.points - line.errors
     sign = "+" if balance > 0 else "\u2212" if balance < 0 else ""
-    bar = "".join(
-        f'<span class="seg pt-{"err" if k == "opp_error" else k}" '
-        f'style="flex-grow:{line.counts[k]}"></span>'
-        for k in _COLUMN_KEYS if line.counts[k]
-    )
     bar_html = (
-        f'<div class="pl-bar" style="width:{100 * line.actions / widest:.0f}%" '
-        f'aria-hidden="true">{bar}</div>'
-        if widest and line.actions else ""
+        f'<div class="pl-bar" style="width:{100 * line.points / widest:.0f}%" '
+        'aria-hidden="true"></div>'
+        if widest and line.points else ""
     )
     return (
         f'<tr{css}><th scope="row">{label}{bar_html}</th><td class="pl-pts">{line.points}</td>'
@@ -152,12 +164,11 @@ def _heading(key: str, locale: str) -> str:
     )
 
 
-def _table(lines: dict[int | None, PlayerLine], untyped: int, locale: str) -> str:
+def _table(lines: dict[int | None, PlayerLine], untyped: int, locale: str, widest: int) -> str:
     players = sorted(
         (line for key, line in lines.items() if key is not None),
         key=lambda p: (-p.points, p.errors, p.number, p.name),
     )
-    widest = max((p.actions for p in players), default=0)
     rows = [
         _row(p, f'<span class="pl-num">{p.number}</span> {_esc(p.name)}', widest=widest)
         for p in players
@@ -187,41 +198,97 @@ def _table(lines: dict[int | None, PlayerLine], untyped: int, locale: str) -> st
 
 
 def render_players(
-    players: dict[int, TeamPlayers], names: tuple[str, str], locale: str,
+    players: dict[int, TeamPlayers], names: tuple[str, str], locale: str, *, set_count: int = 0,
 ) -> str:
     """One card per team with player data; nothing when there is none.
 
     The match / set choice is a group of radio buttons that needs no script:
     each one shows the panel that follows it (see ``.pl-tabs``).
     """
-    cards = []
-    for team, data in sorted(players.items()):
-        sets = sorted(scope for scope in {*data.scopes, *data.untyped} if scope is not None)
-        panels = []
-        for scope in (None, *sets):
-            table = _table(data.scopes.get(scope, {}), data.untyped.get(scope, 0), locale)
-            if len(sets) < 2:
-                panels.append(table)
-                break
-            label = _t(locale, "playersMatch") if scope is None else _t(
-                locale, "groupedSetLabel", n=scope,
-            )
-            tab = f"pl-{team}-{scope or 0}"
-            checked = " checked" if scope is None else ""
-            panels.append(
-                f'<input type="radio" name="pl-{team}" id="{tab}"{checked}>'
-                f'<label for="{tab}">{_esc(label)}</label>'
-                f'<div class="pl-panel"><p class="pl-scope">{_esc(label)}</p>{table}</div>'
-            )
-        role = "group" if len(sets) < 2 else "radiogroup"
-        cards.append(
-            f'<div class="card pad pl-team"><h3><span class="dot t{team}"></span>'
-            f'{_esc(names[team - 1])}</h3><div class="pl-tabs" role="{role}" '
-            f'aria-label="{_esc(names[team - 1])}">{"".join(panels)}</div></div>'
+    if not players:
+        return ""
+    numbers = sorted({
+        n for team in players.values() for n in {*team.scopes, *team.untyped} if n is not None
+    })
+    scopes: list[int | None] = [None]
+    if len(numbers) > 1 or set_count > 1:
+        scopes.extend(numbers)
+    panels: list[tuple[int | None, str]] = []
+    for scope in scopes:
+        widest = max(
+            (line.points for data in players.values()
+             for key, line in data.scopes.get(scope, {}).items() if key is not None),
+            default=0,
         )
-    if not cards:
+        cards = "".join(
+            _player_card(team, data, scope, names[team - 1], locale, widest)
+            for team, data in sorted(players.items())
+            if scope in data.scopes or scope in data.untyped
+        )
+        panels.append((scope, f'<div class="player-grid">{cards}</div>'))
+    heading = _t(locale, "playersSection")
+    tabs = scope_tabs(locale, "players", heading, panels)
+    return (
+        f'<section class="block"><h2>{_esc(heading)}</h2>'
+        f'<p class="hint">{_esc(_t(locale, "playersHint"))}</p>{tabs}</section>'
+    )
+
+
+def _player_card(team: int, data: TeamPlayers, scope: int | None, name: str, locale: str, widest: int) -> str:
+    lines = data.scopes.get(scope, {})
+    total = sum(line.actions for line in lines.values())
+    assigned = sum(line.actions for key, line in lines.items() if key is not None)
+    coverage = (
+        _t(locale, "assignedActions", n=assigned, total=total)
+        if assigned else _t(locale, "noPlayerTags")
+    )
+    if not assigned:
+        # Keep the original unassigned totals accessible without suggesting
+        # individual statistics exist or showing an empty table by default.
+        return (
+            f'<details class="unassigned-team"><summary>{_esc(name)} · {_esc(coverage)}</summary>'
+            f'{_table(lines, data.untyped.get(scope, 0), locale, widest)}'
+            f'{_error_list(lines, locale)}</details>'
+        )
+    return (
+        f'<div class="card pad pl-team" data-team="{team}"><h3><span class="dot t{team}"></span>'
+        f'{_esc(name)} <small>{_esc(coverage)}</small></h3>'
+        f'{_table(lines, data.untyped.get(scope, 0), locale, widest)}'
+        f'{_error_list(lines, locale)}</div>'
+    )
+
+
+def _error_item(event: PlayerError, locale: str) -> str:
+    context = []
+    if event.set_number is not None:
+        context.append(_t(locale, "setLabel", n=event.set_number))
+    if event.score is not None:
+        context.append(f"{event.score[0]}–{event.score[1]}")
+    return (
+        f'<li><span>{_esc(" · ".join(context))}</span>'
+        f'<span>{_esc(_t(locale, event.cause))}</span></li>'
+    )
+
+
+def _error_list(lines: dict[int | None, PlayerLine], locale: str) -> str:
+    entries = []
+    for line in sorted(lines.values(), key=lambda p: (p.number is None, -p.errors, p.number)):
+        if not line.error_log:
+            continue
+        name = _t(locale, "playersUnassigned") if line.number is None else f"#{line.number} {line.name}"
+        counts = Counter(event.cause for event in line.error_log)
+        badges = "".join(
+            f'<span>{_esc(_t(locale, cause))} <b>{count}</b></span>'
+            for cause, count in counts.most_common()
+        )
+        events = "".join(_error_item(event, locale) for event in line.error_log)
+        entries.append(
+            f'<details class="player-error"><summary>{_esc(name)} <b>({line.errors})</b>'
+            f'<span class="error-tags">{badges}</span></summary><ol>{events}</ol></details>'
+        )
+    if not entries:
         return ""
     return (
-        f'<section class="block"><h2>{_esc(_t(locale, "playersSection"))}</h2>'
-        f'<p class="hint">{_esc(_t(locale, "playersHint"))}</p>{"".join(cards)}</section>'
+        f'<h4>{_esc(_t(locale, "errorPlayers"))} · {sum(p.errors for p in lines.values())}</h4>'
+        f'<p class="hint">{_esc(_t(locale, "errorHint"))}</p>{"".join(entries)}'
     )
