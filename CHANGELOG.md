@@ -16,6 +16,13 @@ archive by hand.
 
 ### Added
 
+- **Player rosters.** The Teams page has a new **Player rosters** block with
+  optional lists of players (number, name, position, available or not) for
+  your own teams and for global ones. Only you see them. A team can have one
+  per category, players can be pasted as a list ("7 Marta Ruiz" per line), and
+  **Collect player statistics** turns a roster off without deleting it. If the
+  team is deleted the roster stays, marked **Team deleted**, and can be moved
+  to another team.
 - **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
   `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
   (number, name, position, available) for any team the user can see, global
