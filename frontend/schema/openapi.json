@@ -36,7 +36,7 @@
         "type": "object"
       },
       "AddPointRequest": {
-        "description": "Body for ``POST /api/v1/game/add-point``.\n\nExtends the shared team-action body with optional scouting tags.\n``point_type`` classifies how the rally was won; ``error_type``\nsub-classifies an opponent error and is only valid when\n``point_type == \"opp_error\"``. Both are ignored on undo and may be\nomitted entirely to record an untyped point exactly as before.",
+        "description": "Body for ``POST /api/v1/game/add-point``.\n\nExtends the shared team-action body with optional scouting tags.\n``point_type`` classifies how the rally was won; ``error_type``\nsub-classifies an opponent error and is only valid when\n``point_type == \"opp_error\"``. ``player_id`` names who won the point, or\nwho made the error: a player of the roster that side uses on this board.\nIt needs a ``point_type``, which decides the side. All are ignored on\nundo and may be omitted entirely to record an untyped point as before.",
         "properties": {
           "error_type": {
             "anyOf": [
@@ -57,6 +57,19 @@
               }
             ],
             "title": "Error Type"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
           },
           "point_type": {
             "anyOf": [

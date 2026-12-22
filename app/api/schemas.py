@@ -1,5 +1,5 @@
 import re
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal, TypedDict, cast
 
 from pydantic import BaseModel, Field, RootModel, field_validator, model_validator
 
@@ -7,6 +7,10 @@ from app.db.models.preset import Preset
 from app.db.models.roster import PlayerRoster
 from app.db.models.team import Team
 from app.id_validation import API_OID_PATTERN
+
+# Ids are 32-bit integer primary keys; bounding them turns an out-of-range
+# value into a 422 instead of a database overflow error.
+RowId = Annotated[int, Field(ge=1, le=2**31 - 1)]
 
 # ---------------------------------------------------------------------------
 # Request models
@@ -68,18 +72,35 @@ class AddPointRequest(TeamActionRequest):
     Extends the shared team-action body with optional scouting tags.
     ``point_type`` classifies how the rally was won; ``error_type``
     sub-classifies an opponent error and is only valid when
-    ``point_type == "opp_error"``. Both are ignored on undo and may be
-    omitted entirely to record an untyped point exactly as before.
+    ``point_type == "opp_error"``. ``player_id`` names who won the point, or
+    who made the error: a player of the roster that side uses on this board.
+    It needs a ``point_type``, which decides the side. All are ignored on
+    undo and may be omitted entirely to record an untyped point as before.
     """
 
     point_type: PointType | None = None
     error_type: ErrorType | None = None
+    player_id: RowId | None = None
 
     @model_validator(mode="after")
-    def _error_type_requires_opp_error(self) -> AddPointRequest:
+    def _tags_need_their_point_type(self) -> AddPointRequest:
         if self.error_type is not None and self.point_type != "opp_error":
             raise ValueError("error_type is only valid when point_type == 'opp_error'.")
+        if self.player_id is not None and self.point_type is None and not self.undo:
+            raise ValueError("player_id is only valid with a point_type.")
         return self
+
+
+class PlayerTag(TypedDict):
+    """The player a point is recorded for, as written to the audit log.
+
+    Number and name travel with the id so that the match keeps its own copy:
+    editing or deleting the roster later changes no recorded match.
+    """
+
+    id: int
+    number: int
+    name: str
 
 
 class SetScoreRequest(BaseModel):
@@ -687,9 +708,6 @@ class GroupDetailOut(BaseModel):
 PLAYER_POSITIONS = ("setter", "outside", "opposite", "middle", "libero")
 PlayerPosition = Literal["setter", "outside", "opposite", "middle", "libero"]
 MAX_PLAYERS_PER_ROSTER = 60
-# Ids are 32-bit integer primary keys; bounding them turns an out-of-range
-# value into a 422 instead of a database overflow error.
-RowId = Annotated[int, Field(ge=1, le=2**31 - 1)]
 
 
 class RosterPlayerOut(BaseModel):

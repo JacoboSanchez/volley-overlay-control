@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.schemas import RosterPlayerIn
+from app.api.schemas import PlayerTag, RosterPlayerIn
 from app.db.models.roster import PlayerRoster, RosterPlayer
 from app.db.models.team import Team
 from app.service_errors import (
@@ -208,6 +208,20 @@ def board_roster(db: Session, user_id: int, roster_id: int | None) -> PlayerRost
     if roster is None or roster.user_id != user_id or not roster.enabled:
         return None
     return roster
+
+
+def player_tag(
+    db: Session, user_id: int, roster_id: int | None, player_id: int,
+) -> PlayerTag | None:
+    """What to record for a player of the roster a board uses, if still there.
+
+    ``available`` is not checked: it only decides who the board offers.
+    """
+    roster = board_roster(db, user_id, roster_id)
+    for p in roster.players if roster is not None else ():
+        if p.id == player_id:
+            return PlayerTag(id=p.id, number=p.number, name=p.name)
+    return None
 
 
 # -- team catalog replacement ---------------------------------------------

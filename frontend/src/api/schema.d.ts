@@ -2241,12 +2241,16 @@ export interface components {
          *     Extends the shared team-action body with optional scouting tags.
          *     ``point_type`` classifies how the rally was won; ``error_type``
          *     sub-classifies an opponent error and is only valid when
-         *     ``point_type == "opp_error"``. Both are ignored on undo and may be
-         *     omitted entirely to record an untyped point exactly as before.
+         *     ``point_type == "opp_error"``. ``player_id`` names who won the point, or
+         *     who made the error: a player of the roster that side uses on this board.
+         *     It needs a ``point_type``, which decides the side. All are ignored on
+         *     undo and may be omitted entirely to record an untyped point as before.
          */
         AddPointRequest: {
             /** Error Type */
             error_type?: ("serve_error" | "attack_error" | "reception_error" | "ball_handling" | "net_fault" | "position_fault" | "other") | null;
+            /** Player Id */
+            player_id?: number | null;
             /** Point Type */
             point_type?: ("ace" | "kill" | "block" | "opp_error") | null;
             /**

@@ -18,6 +18,7 @@ from app.api.match_rules import (
 from app.api.schemas import (
     ActionResponse,
     GameStateResponse,
+    PlayerTag,
 )
 from app.customization_cache_ttl import customization_cache_ttl_seconds
 from app.state import State
@@ -143,6 +144,7 @@ class GameActions:
         point_type: str | None = None,
         error_type: str | None = None,
         landing_set: int | None = None,
+        player_id: int | None = None,
     ) -> bool:
         return _rapid_pair.consume_rapid_pair(
             session,
@@ -151,6 +153,7 @@ class GameActions:
             point_type,
             error_type,
             landing_set,
+            player_id,
         )
 
     @classmethod
@@ -212,6 +215,7 @@ class GameActions:
         undo: bool = False,
         point_type: str | None = None,
         error_type: str | None = None,
+        player: PlayerTag | None = None,
     ) -> ActionResponse:
         if not undo:
             blocked = _service(cls)._match_finished_response(session)
@@ -257,6 +261,7 @@ class GameActions:
             # Where this tap lands: an undo decrements the set it targets
             # (possibly the previous one), a forward scores in the current.
             landing_set=undo_target if undo else session.current_set,
+            player_id=player["id"] if player else None,
         )
 
         # When the audit-log half is handled by the rapid-pair path
@@ -334,6 +339,8 @@ class GameActions:
                     params["point_type"] = point_type
                 if error_type:
                     params["error_type"] = error_type
+                if player:
+                    params["player"] = dict(player)
             audit_record = _service(cls)._audit(
                 session,
                 "add_point",

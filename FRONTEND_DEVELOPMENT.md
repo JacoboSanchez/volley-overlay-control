@@ -367,7 +367,7 @@ All game actions return an `ActionResponse`:
 {
   "success": true,
   "state": { ... },   // Full GameStateResponse
-  "message": null      // Error message if success=false
+  "message": null      // Error message if success=false; on add-point it can also be a notice with success=true
 }
 ```
 
@@ -395,6 +395,15 @@ Add or undo a point.
   ```json
   {"team": 1, "point_type": "opp_error", "error_type": "serve_error"}
   ```
+
+- **Optional player** (ignored on undo): with a `point_type`, pass
+  `player_id`, a player of the roster in use (`GET /board/rosters`). For
+  `ace`, `kill` and `block` it is a player of `team`; for `opp_error`, the
+  player of the **other** team who made the error. `422` without a
+  `point_type`. If the player is not in that roster the point is recorded
+  without one and the successful response carries a `message`. The audit
+  record's params hold `player: {id, number, name}`. Player data never
+  reaches the overlay or spectator output.
 
 #### `POST /api/v1/game/add-set?oid=<OID>`
 

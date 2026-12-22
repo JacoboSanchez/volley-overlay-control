@@ -500,7 +500,7 @@ cd frontend && npm ci && npm test
 | `test_db_migrations.py` | Alembic migrations |
 | `test_overlays_service.py` | Per-user overlay CRUD + `public_token` |
 | `test_teams.py` | DB-backed teams (catalog, groups, per-user lists) |
-| `test_rosters.py` / `test_board_rosters.py` | Per-user player rosters / the ones a board uses |
+| `test_rosters.py` / `test_board_rosters.py` / `test_player_points.py` | Per-user player rosters / the ones a board uses / points recorded for a player |
 | `test_match_archive.py` / `test_match_report.py` | Match archiving + print report + access gate |
 | `test_customization.py` | Team/color customization logic |
 | `test_env_vars_manager.py` | Environment variable loading + remote-config SSRF guard |

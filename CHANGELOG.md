@@ -29,6 +29,12 @@ archive by hand.
   runs the board can read the players of the owner's rosters. Changing a team's name
   takes its roster off. The board state carries `team_1.roster_id` and
   `team_2.roster_id`; the overlay output carries nothing about rosters.
+- **Record who played the point (API).** `POST /api/v1/game/add-point` accepts
+  `player_id` with a `point_type`: the player who won the point or, for
+  `opp_error`, the opponent who made the error. The audit log keeps the
+  player's number and name, so later roster edits do not change recorded
+  matches. If the player is no longer in the roster the point still counts,
+  without a player.
 - **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
   `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
   (number, name, position, available) for any team the user can see, global
