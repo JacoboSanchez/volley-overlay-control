@@ -51,6 +51,7 @@ from app.match_report.color_utils import (
 from app.match_report.export import csv_filename, render_point_log_csv
 from app.match_report.i18n import pick_locale
 from app.match_report.i18n import t as _t
+from app.match_report.overview import render_overview
 from app.match_report.player_highlights import render_player_highlights
 from app.match_report.players import collect_players, render_players
 from app.match_report.render import (
@@ -67,7 +68,6 @@ from app.match_report.sections import (
     ReportData,
     render_head_to_head,
     render_hero,
-    render_lead_share,
     render_momentum_chart,
     render_more_matches,
     render_point_types,
@@ -82,7 +82,7 @@ from app.match_report.stats import (
     _safe_int,
     _trim_pregame,
 )
-from app.match_report.team_charts import render_team_charts
+from app.match_report.team_charts import errors_by_cause, render_team_charts
 from app.match_report.template import REPORT_TEMPLATE as _REPORT_TEMPLATE
 from app.match_report.tournament import SHARE_HEADERS, report_context, report_url
 
@@ -352,31 +352,39 @@ def match_report(
         stats, locale, team1_name=team1_name, team2_name=team2_name,
     )
     players = collect_players(audit)
+    overview = render_overview(data) if data.has_point_log else render_head_to_head(data)
     sections_html = "".join((
-        render_lead_share(data),
-        render_head_to_head(data),
+        errors_by_cause(data),
+        render_head_to_head(data) if data.has_point_log else "",
         render_momentum_chart(data),
         render_set_cards(data),
         render_point_types(data),
         render_team_charts(data),
-        render_player_highlights(audit, players, data),
-        render_players(players, data.names, locale),
         (
             f'<section class="block"><h2>{html.escape(_t(locale, "keyMoments"))}</h2>'
             f'<div class="highlights">{moments}</div></section>'
             if moments else ""
         ),
-        more_matches,
     ))
+    player_section = (
+        '<details class="report-fold" id="report-players">'
+        f'<summary>{html.escape(_t(locale, "playerStats"))}</summary>'
+        + render_players(players, data.names, locale, set_count=played_sets)
+        + render_player_highlights(audit, players, data)
+        + "</details>"
+    ) if players else ""
 
     # A match archived without a point-by-point log has no timeline to show.
     timeline_section = (
-        '<section class="block" id="report-timeline-section">'
-        f'<h2>{html.escape(_t(locale, "timeline"))}</h2>'
+        '<details class="report-fold" id="report-timeline-section">'
+        f'<summary>{html.escape(_t(locale, "pointLog"))}</summary>'
         f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}</p>'
         '<div class="timeline">'
-        + _render_timeline(audit, locale, played_sets, base_ts=effective_started_at)
-        + "</div></section>"
+        + _render_timeline(
+            audit, locale, played_sets, base_ts=effective_started_at,
+            names=data.names, set_scores=played_scores,
+        )
+        + "</div></details>"
     ) if audit else ""
 
     rendered = _REPORT_TEMPLATE.format(
@@ -403,7 +411,11 @@ def match_report(
             logos=(_render_logo(customization, 1), _render_logo(customization, 2)),
             winner=winner, meta_html=hero_meta, foot=hero_foot,
         ),
+        overview=overview,
+        details_heading=html.escape(_t(locale, "reportDetails")),
         sections_html=sections_html,
+        player_section=player_section,
+        more_matches=more_matches,
         format_desc=html.escape(format_desc),
         started_at_display=_fmt_ts_html(effective_started_at),
         ended_at_display=ended_at_display,

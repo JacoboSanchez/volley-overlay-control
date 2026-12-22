@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from app.api.schemas import ERROR_TYPES
 from app.match_report.cards import _ET_LABEL_KEYS, _PT_LABEL_KEYS, _pct
+from app.match_report.controls import scope_tabs
 from app.match_report.i18n import t as _t
 from app.match_report.sections import (
     _POINT_TYPE_ORDER,
@@ -146,9 +147,15 @@ def reception_by_set(data: ReportData) -> str:
     )
 
 
-def errors_by_cause(data: ReportData) -> str:
-    """What each team's own errors were."""
-    errors = data.stats.get("error_types") or {}
+def _error_panel(data: ReportData, scope: int | None) -> str:
+    if scope is None:
+        errors = data.stats.get("error_types") or {}
+        types = data.stats.get("point_types") or {}
+    else:
+        errors = data.stats.get("error_types_by_set", {}).get(scope, {})
+        types = data.stats.get("point_types_by_set", {}).get(scope, {})
+        if not types:
+            return f'<p class="notice">{_esc(_t(data.locale, "noClassifiedPoints"))}</p>'
     # Tagged on the point they cost, so a team's errors sit with its rival.
     given = [errors.get(2) or {}, errors.get(1) or {}]
     rows: list[CompareRow] = []
@@ -156,10 +163,7 @@ def errors_by_cause(data: ReportData) -> str:
         a, b = given[0].get(key) or 0, given[1].get(key) or 0
         if a or b:
             rows.append((_t(data.locale, _ET_LABEL_KEYS[key]), str(a), str(b), a, b, False))
-    if not rows:
-        return ""
     rows.sort(key=lambda row: -(row[3] + row[4]))
-    types = data.stats.get("point_types") or {}
     unknown = [
         max(0, ((types.get(rival) or {}).get("opp_error") or 0) - sum(causes.values()))
         for rival, causes in ((2, given[0]), (1, given[1]))
@@ -168,15 +172,33 @@ def errors_by_cause(data: ReportData) -> str:
         rows.append((
             _t(data.locale, "errorTypeUnknown"), str(unknown[0]), str(unknown[1]), *unknown, False,
         ))
+    totals = [sum(int(row[col]) for row in rows) for col in (3, 4)]
+    header = (
+        f'<div class="error-count"><b class="team-a">{totals[0]}</b>'
+        f'{_esc(_t(data.locale, "playersErrors"))}<b class="team-b">{totals[1]}</b></div>'
+    )
+    return header + compare_table(
+        data, rows, top=max((max(r[3], r[4]) for r in rows), default=1), tinted=True,
+    )
+
+
+def errors_by_cause(data: ReportData) -> str:
+    """Compare errors conceded, even if the scorer left the cause blank."""
+    if not any(row.get("opp_error") for row in data.stats.get("point_types", {}).values()):
+        return ""
+    heading = _t(data.locale, "errorTeams")
+    panels: list[tuple[int | None, str]] = [(None, _error_panel(data, None))]
+    if len(data.set_scores) > 1:
+        panels.extend((n, _error_panel(data, n)) for n in range(1, len(data.set_scores) + 1))
     return _card(
-        _t(data.locale, "chartErrors"), _t(data.locale, "chartErrorsHint"),
-        compare_table(data, rows, top=max(max(r[3], r[4]) for r in rows), tinted=True),
+        heading, _t(data.locale, "chartErrorsHint"),
+        scope_tabs(data.locale, "errors", heading, panels),
     )
 
 
 def render_team_charts(data: ReportData) -> str:
     cards = "".join(
-        chart(data) for chart in (points_by_set, stretches, reception_by_set, errors_by_cause)
+        chart(data) for chart in (points_by_set, stretches, reception_by_set)
     )
     if not cards:
         return ""

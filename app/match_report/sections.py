@@ -24,7 +24,12 @@ from app.api.schemas import ERROR_TYPES
 from app.match_report.cards import _ET_LABEL_KEYS, _PT_LABEL_KEYS, _fmt_seconds, _pct
 from app.match_report.i18n import t as _t
 from app.match_report.render import _initials
-from app.match_report.stats import _is_score_action, _result_set, _running_score_pair
+from app.match_report.stats import (
+    _is_score_action,
+    _result_set,
+    _running_score_pair,
+    _without_interim_edits,
+)
 
 _esc = html.escape
 
@@ -43,10 +48,19 @@ class SetFlow:
     pairs: list[tuple[int, int]] = field(default_factory=list)
     # ``(team, scoring records before it)`` per timeout.
     timeouts: list[tuple[int, int]] = field(default_factory=list)
+    edits: set[int] = field(default_factory=set)
+    # Rally winners since the last manual edit, which hides who won the points
+    # it covers. Includes rallies whose post-point score is missing.
+    point_winners: list[int] = field(default_factory=list)
 
     @property
     def diffs(self) -> list[int]:
         return [a - b for a, b in self.pairs]
+
+    @property
+    def rally_diffs(self) -> list[int]:
+        """Lead after each rally with a known score, ignoring manual edits."""
+        return [d for i, d in enumerate(self.diffs) if i not in self.edits]
 
     @property
     def rally_winners(self) -> list[int | None]:
@@ -54,9 +68,10 @@ class SetFlow:
         point for exactly one team (a manual score edit)."""
         out: list[int | None] = []
         prev = (0, 0)
-        for pair in self.pairs:
+        for index, pair in enumerate(self.pairs):
             step = (pair[0] - prev[0], pair[1] - prev[1])
-            out.append(1 if step == (1, 0) else 2 if step == (0, 1) else None)
+            winner = 1 if step == (1, 0) else 2 if step == (0, 1) else None
+            out.append(None if index in self.edits else winner)
             prev = pair
         return out
 
@@ -74,7 +89,7 @@ class SetFlow:
     @property
     def ties(self) -> int:
         """Times the set was level after a rally."""
-        return sum(1 for d in self.diffs if d == 0)
+        return self.rally_diffs.count(0)
 
     def timeout_count(self, team: int) -> int:
         return sum(1 for t, _ in self.timeouts if t == team)
@@ -83,14 +98,21 @@ class SetFlow:
 def set_flows(audit: list[dict]) -> dict[int, SetFlow]:
     """Group the (already collapsed) audit log into per-set flows."""
     flows: dict[int, SetFlow] = {}
-    for record in audit:
+    for record in _without_interim_edits(audit):
         number = _result_set(record)
         if number is None:
             continue
         flow = flows.setdefault(number, SetFlow(number))
         if _is_score_action(record):
+            team = (record.get("params") or {}).get("team")
+            if record["action"] == "add_point" and team in (1, 2):
+                flow.point_winners.append(int(team))
+            elif record["action"] == "set_score":
+                flow.point_winners.clear()
             pair = _running_score_pair(record)
             if pair is not None:
+                if record["action"] == "set_score":
+                    flow.edits.add(len(flow.pairs))
                 flow.pairs.append(pair)
         elif record.get("action") == "add_timeout":
             team = (record.get("params") or {}).get("team")
@@ -221,15 +243,16 @@ def render_more_matches(heading: str, links: list[tuple[str, str, str | None]]) 
 
 def render_lead_share(data: ReportData) -> str:
     """One strip: the share of rallies each team was ahead, and tied."""
-    diffs = [d for flow in data.played_flows for d in flow.diffs]
+    diffs = [d for flow in data.played_flows for d in flow.rally_diffs]
     if not data.has_point_log or not diffs:
         return ""
     locale = data.locale
-    shares = [
-        _pct(sum(1 for d in diffs if d > 0), len(diffs)),
-        _pct(sum(1 for d in diffs if d == 0), len(diffs)),
-        _pct(sum(1 for d in diffs if d < 0), len(diffs)),
-    ]
+    # Allocate rounding remainders so the three percentages always add up to 100.
+    counts = [sum(d > 0 for d in diffs), diffs.count(0), sum(d < 0 for d in diffs)]
+    shares = [100 * n // len(diffs) for n in counts]
+    order = sorted(range(3), key=lambda i: 100 * counts[i] % len(diffs), reverse=True)
+    for i in order[:100 - sum(shares)]:
+        shares[i] += 1
     labels = [data.names[0], _t(locale, "leadShareTied"), data.names[1]]
     classes = ["t1", "tied", "t2"]
     aria = _t(
@@ -262,7 +285,7 @@ def render_lead_share(data: ReportData) -> str:
 type CompareRow = tuple[str, str, str, float, float, bool]
 
 
-def _h2h_rows(data: ReportData) -> list[CompareRow]:
+def _h2h_rows(data: ReportData, *, compact: bool = False) -> list[CompareRow]:
     """``(label, text 1, text 2, value 1, value 2, compare)`` per stat.
 
     *compare* is ``False`` for stats where a bigger number is not "better"
@@ -289,6 +312,9 @@ def _h2h_rows(data: ReportData) -> list[CompareRow]:
         return rows
 
     add("h2hPoints", *points)
+    flows = data.played_flows
+    add("h2hBestRun", *(max(f.best_run(team) for f in flows) for team in (1, 2)))
+    add("h2hBiggestLead", *(max(f.biggest_lead(team) for f in flows) for team in (1, 2)))
     serve = data.stats.get("serve_receive") or {}
     served = [(serve.get(team) or {}).get("served") or 0 for team in (1, 2)]
     won = [(serve.get(team) or {}).get("won") or 0 for team in (1, 2)]
@@ -299,6 +325,9 @@ def _h2h_rows(data: ReportData) -> list[CompareRow]:
         # A team that never received a serve has no figure, not a zero.
         received = (served[1], served[0])
         recv_won = (served[1] - won[1], served[0] - won[0])
+        if compact:
+            add("pointsReceived", *recv_won)
+            return rows
         pcts = [_pct(recv_won[i], received[i]) if received[i] else None for i in (0, 1)]
         texts = [f"{p}%" if p is not None else "—" for p in pcts]
         rows.append((
@@ -306,11 +335,8 @@ def _h2h_rows(data: ReportData) -> list[CompareRow]:
             float(pcts[0] or 0), float(pcts[1] or 0),
             all(p is not None for p in pcts),
         ))
-    flows = data.played_flows
-    add("h2hBestRun", *(max(f.best_run(team) for f in flows) for team in (1, 2)))
-    add("h2hBiggestLead", *(max(f.biggest_lead(team) for f in flows) for team in (1, 2)))
     timeouts = [sum(f.timeout_count(team) for f in flows) for team in (1, 2)]
-    if any(timeouts):
+    if not compact and any(timeouts):
         add("h2hTimeouts", *timeouts, compare=False)
     return rows
 
