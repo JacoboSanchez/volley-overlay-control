@@ -2292,7 +2292,7 @@ export interface components {
          */
         AddPointRequest: {
             /** Error Type */
-            error_type?: ("serve_error" | "attack_error" | "reception_error" | "ball_handling" | "net_fault" | "position_fault" | "other") | null;
+            error_type?: ("serve_error" | "attack_error" | "reception_error" | "set_error" | "defense_error" | "ball_handling" | "net_fault" | "position_fault" | "other") | null;
             /** Player Id */
             player_id?: number | null;
             /** Point Type */
@@ -2396,7 +2396,7 @@ export interface components {
          */
         AmendPointRequest: {
             /** Error Type */
-            error_type?: ("serve_error" | "attack_error" | "reception_error" | "ball_handling" | "net_fault" | "position_fault" | "other") | null;
+            error_type?: ("serve_error" | "attack_error" | "reception_error" | "set_error" | "defense_error" | "ball_handling" | "net_fault" | "position_fault" | "other") | null;
             /** Player Id */
             player_id?: number | null;
             /** Point Type */

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 import app.api  # noqa: F401  (first: app.match_report and app.api import each other)
 from app.api import match_archive
+from app.api.schemas import ERROR_TYPES
 from app.auth import service
 from app.match_report import match_report_router
 from app.match_report.stats import _compute_stats, _serve_receive_by_set, _serve_receive_summary
@@ -94,6 +95,16 @@ def test_errors_belong_to_the_team_that_made_them():
     assert _h2h_row(page, "Serve errors") == ("0", "2")
     assert _h2h_row(page, "Net faults") == ("1", "0")
     assert " lead" not in page  # more errors is not better
+
+
+def test_every_cause_has_its_own_row():
+    page = errors_by_cause(_data(["1" * len(ERROR_TYPES)], tags={
+        (1, i): {"point_type": "opp_error", "error_type": cause}
+        for i, cause in enumerate(ERROR_TYPES)
+    }))
+    for label in ("Reception errors", "Setting errors", "Defense errors", "Other errors"):
+        assert _h2h_row(page, label) == ("0", "1")
+    assert "No cause recorded" not in page
 
 
 def test_errors_without_a_cause_are_not_hidden():

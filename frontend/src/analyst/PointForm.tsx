@@ -86,7 +86,10 @@ export default function PointForm({
       </div>
       {erred && (
         <>
-          <p className="analyst-question">{t('analyst.cause')}</p>
+          <p className="analyst-question">
+            {t('analyst.cause')}
+            <small className="point-picker-hint">{t('errorPicker.aceHint')}</small>
+          </p>
           <div className="analyst-causes">
             {ERROR_TYPES.map((et) => (
               <button

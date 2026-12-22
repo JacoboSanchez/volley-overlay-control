@@ -90,9 +90,17 @@ archive by hand.
   which can then be moved to another team, and replacing the global catalog
   reattaches them by team name. Migration `0012_player_rosters` (two new
   tables) runs automatically on start.
+- **Setting and defense errors.** Two new causes of an opponent error,
+  **Setting error** and **Defense error**, on the board, the analyst screen,
+  the spectator page and the match report; also as `error_type` `set_error`
+  and `defense_error` in `POST /api/v1/game/add-point` and
+  `POST /api/v1/game/amend-point`. Points already recorded keep their cause.
 
 ### Changed
 
+- The question about the cause of an error now explains when a failed
+  reception is an ace: when the serve caused it.
+- Added a README screenshot of the causes of an opponent error.
 - **Frontend (runtime):** added `uqr` `0.1.3`, a QR code encoder without
   dependencies, downloaded only when a code is shown.
 - The README screenshot of **My overlays** shows the sharing and OBS links

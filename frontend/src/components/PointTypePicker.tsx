@@ -176,8 +176,11 @@ export default function PointTypePicker({
         </>
       ) : (
         <>
-          <p className="dialog-message">{t('errorPicker.title')}</p>
-          <div className="point-picker-grid">
+          <p className="dialog-message">
+            {t('errorPicker.title')}
+            <small className="point-picker-hint">{t('errorPicker.aceHint')}</small>
+          </p>
+          <div className="point-picker-grid point-picker-causes">
             {ERROR_TYPES.map((et) => (
               <button
                 key={et}
