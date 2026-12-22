@@ -319,6 +319,7 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/admin/users`, `/api/v1/admin/registration` | Admin user management + registration toggle (`require_admin`) |
 | `/api/v1/matches/{match_id}/sign-url` | `POST` — owner mints an HMAC-signed (`MATCH_REPORT_SIGNING_SECRET`) capability URL for `/match/{id}/report` |
 | `/api/v1/my/rosters[/{id}]` | Owner CRUD for player rosters: private, optional player lists for a global or custom team. |
+| `/api/v1/board/rosters?oid=X` | `GET` the rosters a board can use and the chosen ones with their players / `PUT` the roster of each team |
 | `/api/v1/tournaments[/{id}]`, `…/matches[/remove\|/phase]`, `…/regenerate-token` | Owner CRUD for tournaments (shown as **Events** in the UI and at `/event/{share_token}`; the API, database and code keep the name *tournament*) — named sets of match reports with a permanent share token, optional phases, auto-add overlays and the phase auto-added matches are filed under (`app/tournaments_service.py`). The owner UI is `frontend/src/pages/TournamentView.tsx` + `frontend/src/components/tournaments/` |
 | `/api/v1/session/rules?oid=X` | `POST` — update match rules (mode, points, sets) for the session |
 | `/api/v1/audit?oid=X[&limit=N]` | Most-recent records from the per-overlay action audit log |

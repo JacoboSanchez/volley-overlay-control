@@ -132,6 +132,11 @@ class GameSession:
         # group). Per-overlay; persisted in session_meta. Does not affect the
         # rendered overlay — only which teams the control selectors offer.
         self.selected_team_group_id: int | None = None
+        # The player roster each team uses, by team number (None = no player
+        # statistics for that team). Persisted in session_meta. May name a
+        # roster that was since deleted or turned off, so always resolve it
+        # through ``rosters_service.board_roster``.
+        self.roster_ids: dict[int, int | None] = {1: None, 2: None}
         # Cached count of undoable forward records in the audit log.
         # Updated by GameService._audit on every undoable mutation so
         # ``get_state`` can answer ``can_undo`` in O(1) without re-reading
@@ -238,6 +243,7 @@ class GameSession:
                 int(self.selected_team_group_id)
                 if self.selected_team_group_id is not None else None
             ),
+            "roster_ids": [self.roster_ids[1], self.roster_ids[2]],
             "state_revision": int(self.state_revision),
             "state_fingerprint": (
                 str(self._state_fingerprint)
@@ -292,6 +298,10 @@ class GameSession:
                     self.selected_team_group_id = int(raw)
                 except (TypeError, ValueError):
                     pass
+        rosters = meta.get("roster_ids")
+        if isinstance(rosters, list) and len(rosters) == 2:
+            for team, raw in enumerate(rosters, start=1):
+                self.roster_ids[team] = raw if type(raw) is int else None
         self._restore_revision(meta)
 
     def _restore_revision(self, meta: dict[str, Any]) -> None:

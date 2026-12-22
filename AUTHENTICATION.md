@@ -248,6 +248,7 @@ board and cannot touch the owner's account.
 | `GET` | `/styles`, `/style-capabilities` | B | |
 | `GET` | `/board/team-groups`, `/board/team-groups/{group_key}/teams` | B | Team pickers for the board UI, so a no-login operator can set team names. |
 | `PUT` | `/board/selected-group` | B | |
+| `GET` / `PUT` | `/board/rosters` | B | The player rosters of the board **owner** that a board can use, and the one each team uses. Anyone who can run the board can choose any of those rosters and so read its players' names, a public bookmark (`public_control`) included. |
 | `GET` | `/overlays` | Y | Scoped to the caller's overlays. Response includes each overlay's `control_token` / `control_url` and `public_control` flag (§1.2) — it is the owner's own credential list, so it is owner-only by cookie. |
 | `POST` | `/overlays` | Y | Mints `public_token` **and** `control_token`. |
 | `PATCH` | `/overlays/{oid}` | Y | Owner-only; this is where `public_control` is toggled. |

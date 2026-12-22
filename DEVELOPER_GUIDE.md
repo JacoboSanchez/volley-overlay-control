@@ -383,7 +383,9 @@ the HTTP dependency.
 
 - **`app/rosters_service.py`** — player rosters. They belong to a user, never
   to the team: deleting the team clears `team_id` and keeps its last name in
-  `team_name`, so the owner can move the roster to another team.
+  `team_name`, so the owner can move the roster to another team. Boards keep
+  the chosen ones in `GameSession.roster_ids` (session meta); resolve them
+  through `board_roster`, since the roster may be gone or switched off.
 - **`app/teams_service.py`** — global team catalog, admin team-groups, and
   per-user groups + custom teams. Replaces the env-driven `APP_TEAMS`; the wire
   shape (`{name: {icon, color, text_color}}`) is unchanged.
@@ -498,7 +500,7 @@ cd frontend && npm ci && npm test
 | `test_db_migrations.py` | Alembic migrations |
 | `test_overlays_service.py` | Per-user overlay CRUD + `public_token` |
 | `test_teams.py` | DB-backed teams (catalog, groups, per-user lists) |
-| `test_rosters.py` | Per-user player rosters |
+| `test_rosters.py` / `test_board_rosters.py` | Per-user player rosters / the ones a board uses |
 | `test_match_archive.py` / `test_match_report.py` | Match archiving + print report + access gate |
 | `test_customization.py` | Team/color customization logic |
 | `test_env_vars_manager.py` | Environment variable loading + remote-config SSRF guard |

@@ -336,6 +336,10 @@ class TeamState(BaseModel):
     timeouts_by_set: dict = {}
     scores: dict  # {"set_1": 5, "set_2": 12, ...}
     serving: bool
+    # The player roster chosen for this team, or ``None``. It changes when
+    # another is chosen, not when the owner edits, deletes or switches off
+    # that one: ``GET /board/rosters`` has the current truth.
+    roster_id: int | None = None
 
 
 class BeachSideSwitch(BaseModel):
@@ -724,6 +728,30 @@ class RosterOut(BaseModel):
                 for p in r.players
             ],
         )
+
+
+class BoardRosterOption(BaseModel):
+    id: int
+    team_name: str
+    category: str
+
+
+class BoardRostersOut(BaseModel):
+    """What a board may choose from, and the rosters its teams use now.
+
+    Only the chosen rosters come with their players.
+    """
+
+    options: list[BoardRosterOption]
+    team_1: RosterOut | None = None
+    team_2: RosterOut | None = None
+
+
+class BoardRostersRequest(BaseModel):
+    """Only the teams sent change; ``null`` takes the roster off."""
+
+    team_1: RowId | None = None
+    team_2: RowId | None = None
 
 
 class RosterPlayerIn(BaseModel):

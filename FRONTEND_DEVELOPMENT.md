@@ -690,6 +690,22 @@ player, one without adds a player, and a player left out is removed. A
 repeated number is a `400`; a second roster for the same team with the same
 category (case-insensitive) is a `409`.
 
+A board uses at most one roster per team, always of the board's owner:
+
+- `GET /api/v1/board/rosters?oid=<OID>` returns `{options: [{id, team_name,
+  category}], team_1: Roster | null, team_2: Roster | null}`. `options` are
+  the rosters with statistics on; `team_1` / `team_2` are the chosen ones,
+  with their players.
+- `PUT /api/v1/board/rosters?oid=<OID>` with `{team_1?, team_2?}` (a roster id
+  or `null`) changes the teams sent and returns an `ActionResponse`. It is a
+  board mutation, so it takes `X-Expected-State-Revision`.
+
+Changing a team's name through `PUT /customization` takes its roster off.
+`team_1.roster_id` / `team_2.roster_id` in the state tell every control client
+that another roster was chosen. They do not change when the owner edits,
+deletes or switches off the chosen one; `GET /board/rosters` then returns
+`null` for it.
+
 ### Tournaments
 
 Owner-only (`vsession` cookie). A tournament — an **Event** in the UI
@@ -979,6 +995,7 @@ This is the shape exposed by `/api/v1/state` and the WebSocket stream. It is **n
 | `timeouts_by_set` | object | Per-set timeout history: `{"set_1": 2, "set_2": 0, ...}`. The `timeouts` field above mirrors the current-set entry. |
 | `scores` | object | Per-set scores: `{"set_1": 5, "set_2": 0, ...}` |
 | `serving` | bool | Whether this team currently has serve |
+| `roster_id` | int \| null | The player roster chosen for this team |
 
 ### Customization Model
 

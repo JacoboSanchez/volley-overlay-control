@@ -189,6 +189,27 @@ def delete_roster(db: Session, user_id: int, roster_id: int) -> None:
     db.flush()
 
 
+# -- boards ---------------------------------------------------------------
+
+
+def board_options(db: Session, user_id: int) -> list[PlayerRoster]:
+    """The rosters a board of *user_id* can use: switched on, with a team."""
+    return [r for r in list_rosters(db, user_id) if r.enabled and r.team_id is not None]
+
+
+def board_roster(db: Session, user_id: int, roster_id: int | None) -> PlayerRoster | None:
+    """The roster a board refers to, unless it was deleted or switched off.
+
+    It stays usable if only its team was deleted: the match goes on.
+    """
+    if roster_id is None:
+        return None
+    roster = db.get(PlayerRoster, roster_id)
+    if roster is None or roster.user_id != user_id or not roster.enabled:
+        return None
+    return roster
+
+
 # -- team catalog replacement ---------------------------------------------
 
 

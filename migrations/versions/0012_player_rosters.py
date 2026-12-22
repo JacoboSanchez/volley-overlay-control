@@ -45,6 +45,8 @@ def upgrade() -> None:
             name="fk_player_rosters_team_id_teams", ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_player_rosters"),
+        # Never reuse a deleted roster's id: boards refer to it.
+        sqlite_autoincrement=True,
     )
     op.create_index("ix_player_rosters_user_id", "player_rosters", ["user_id"])
     op.create_index("ix_player_rosters_team_id", "player_rosters", ["team_id"])

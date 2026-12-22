@@ -771,6 +771,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/board/rosters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Board Rosters */
+        get: operations["board_rosters_api_v1_board_rosters_get"];
+        /**
+         * Set Board Rosters
+         * @description Choose which player roster each team uses, or none.
+         */
+        put: operations["set_board_rosters_api_v1_board_rosters_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/board/selected-group": {
         parameters: {
             query?: never;
@@ -2440,6 +2461,37 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** BoardRosterOption */
+        BoardRosterOption: {
+            /** Category */
+            category: string;
+            /** Id */
+            id: number;
+            /** Team Name */
+            team_name: string;
+        };
+        /**
+         * BoardRostersOut
+         * @description What a board may choose from, and the rosters its teams use now.
+         *
+         *     Only the chosen rosters come with their players.
+         */
+        BoardRostersOut: {
+            /** Options */
+            options: components["schemas"]["BoardRosterOption"][];
+            team_1?: components["schemas"]["RosterOut"] | null;
+            team_2?: components["schemas"]["RosterOut"] | null;
+        };
+        /**
+         * BoardRostersRequest
+         * @description Only the teams sent change; ``null`` takes the roster off.
+         */
+        BoardRostersRequest: {
+            /** Team 1 */
+            team_1?: number | null;
+            /** Team 2 */
+            team_2?: number | null;
+        };
         /** Body_admin_upload_icon_api_v1_admin_icons_post */
         Body_admin_upload_icon_api_v1_admin_icons_post: {
             /**
@@ -3328,6 +3380,8 @@ export interface components {
         };
         /** TeamState */
         TeamState: {
+            /** Roster Id */
+            roster_id?: number | null;
             /** Scores */
             scores: {
                 [key: string]: unknown;
@@ -5206,6 +5260,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    board_rosters_api_v1_board_rosters_get: {
+        parameters: {
+            query?: {
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
+                /** @description Username for a public ?u=&oid= board URL */
+                u?: string | null;
+                /** @description Control capability token (shareable board link) */
+                c?: string | null;
+            };
+            header?: {
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardRostersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_board_rosters_api_v1_board_rosters_put: {
+        parameters: {
+            query?: {
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
+                /** @description Username for a public ?u=&oid= board URL */
+                u?: string | null;
+                /** @description Control capability token (shareable board link) */
+                c?: string | null;
+            };
+            header?: {
+                /** @description Apply only when the current game-state revision matches. */
+                "X-Expected-State-Revision"?: number | null;
+                /** @description Ephemeral browser-tab id for audit attribution. */
+                "X-Client-ID"?: string | null;
+                /** @description Optional operator-supplied display label; never account identity. */
+                "X-Client-Label"?: string | null;
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardRostersRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResponse"];
                 };
             };
             /** @description Validation Error */

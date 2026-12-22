@@ -23,6 +23,12 @@ archive by hand.
   **Collect player statistics** turns a roster off without deleting it. If the
   team is deleted the roster stays, marked **Team deleted**, and can be moved
   to another team.
+- **Choose a roster on the board (API).** `GET /api/v1/board/rosters` lists the
+  owner's rosters a board can use and `PUT /api/v1/board/rosters` sets the one
+  of each team, or none. It works with the shared control link, so whoever
+  runs the board can read the players of the owner's rosters. Changing a team's name
+  takes its roster off. The board state carries `team_1.roster_id` and
+  `team_2.roster_id`; the overlay output carries nothing about rosters.
 - **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
   `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
   (number, name, position, available) for any team the user can see, global

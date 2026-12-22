@@ -23,6 +23,8 @@ from app.db.models.team import Team
 
 class PlayerRoster(Base, TimestampMixin):
     __tablename__ = "player_rosters"
+    # Boards keep the id of the roster they use: never reuse a deleted one.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(
