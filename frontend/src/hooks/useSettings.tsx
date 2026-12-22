@@ -108,6 +108,12 @@ export interface Settings {
    */
   extendedErrorTracking: boolean;
   /**
+   * Ask which player was involved in each point. Only matters while a team
+   * of the board has a player roster; it also asks for the point type, which
+   * decides whose player it is. Default ON: choosing a roster is the opt-in.
+   */
+  trackPlayers: boolean;
+  /**
    * Show an "on-air" indicator on the control bar that lights when at
    * least one OBS browser source or spectator is connected to this
    * overlay's output. Lets the operator confirm the scoreboard is
@@ -145,6 +151,7 @@ const DEFAULTS: Settings = {
   autoShowSetSummaryDuration: 15,
   trackPointTypes: false,
   extendedErrorTracking: false,
+  trackPlayers: true,
   showOnAir: false,
   showReportLink: true,
 };

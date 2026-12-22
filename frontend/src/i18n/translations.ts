@@ -325,6 +325,19 @@ export const translations: Record<string, TranslationDict> = {
     'behavior.trackPointTypes.description':
       'Tap a score button to tag how the point was won (ace / kill / block / opponent error). Off by default.',
     'behavior.extendedErrorTracking': 'Detailed opponent errors',
+    'teams.roster': 'Player roster',
+    'teams.rosterNone': 'None',
+    'teams.rosterNoCategory': 'No category',
+    'teams.rosterHint': 'With a roster, each point asks which player scored it or made the error.',
+    'behavior.trackPlayers': 'Record the player',
+    'behavior.trackPlayers.description':
+      'A team on this scoreboard has a player roster. After the point type, choose the player. Turn it off to skip that step on this device.',
+    'behavior.trackPointTypes.forced': 'Needed while players are recorded.',
+    'playerPicker.scored': 'Who scored?',
+    'playerPicker.erred': 'Who made the error?',
+    'playerPicker.unassigned': 'Unassigned',
+    'playerPicker.notRecorded':
+      'That player is no longer in the roster. The point was recorded without a player.',
     'pointPicker.title': 'How was the point won?',
     'pointPicker.quick': 'Quick point',
     'pointPicker.back': 'Back',
@@ -1473,6 +1486,20 @@ export const translations: Record<string, TranslationDict> = {
     'behavior.trackPointTypes.description':
       'Toca un botón de puntuación para indicar cómo se ganó el punto (ace / ataque / bloqueo / error rival). Desactivado por defecto.',
     'behavior.extendedErrorTracking': 'Errores rivales detallados',
+    'teams.roster': 'Plantilla de jugadores',
+    'teams.rosterNone': 'Ninguna',
+    'teams.rosterNoCategory': 'Sin categoría',
+    'teams.rosterHint':
+      'Con una plantilla, en cada punto se pregunta qué jugador lo consiguió o cometió el error.',
+    'behavior.trackPlayers': 'Anotar jugador',
+    'behavior.trackPlayers.description':
+      'Un equipo de este marcador tiene plantilla. Tras el tipo de punto se elige el jugador. Desactívalo para saltar ese paso en este dispositivo.',
+    'behavior.trackPointTypes.forced': 'Necesario mientras se anotan jugadores.',
+    'playerPicker.scored': '¿Quién ha puntuado?',
+    'playerPicker.erred': '¿Quién ha fallado?',
+    'playerPicker.unassigned': 'Sin asignar',
+    'playerPicker.notRecorded':
+      'Ese jugador ya no está en la plantilla. El punto se ha anotado sin jugador.',
     'pointPicker.title': '¿Cómo se ganó el punto?',
     'pointPicker.quick': 'Punto rápido',
     'pointPicker.back': 'Atrás',
@@ -2632,6 +2659,20 @@ export const translations: Record<string, TranslationDict> = {
     'behavior.trackPointTypes.description':
       'Toca num botão de pontuação para indicar como o ponto foi ganho (ace / ataque / bloco / erro adversário). Desligado por defeito.',
     'behavior.extendedErrorTracking': 'Erros do adversário detalhados',
+    'teams.roster': 'Plantel de jogadores',
+    'teams.rosterNone': 'Nenhum',
+    'teams.rosterNoCategory': 'Sem categoria',
+    'teams.rosterHint':
+      'Com um plantel, em cada ponto é perguntado que jogador o marcou ou cometeu o erro.',
+    'behavior.trackPlayers': 'Registar o jogador',
+    'behavior.trackPlayers.description':
+      'Uma equipa deste marcador tem plantel. Depois do tipo de ponto escolhe-se o jogador. Desativa para saltar esse passo neste dispositivo.',
+    'behavior.trackPointTypes.forced': 'Necessário enquanto se registam jogadores.',
+    'playerPicker.scored': 'Quem marcou?',
+    'playerPicker.erred': 'Quem errou?',
+    'playerPicker.unassigned': 'Sem atribuir',
+    'playerPicker.notRecorded':
+      'Esse jogador já não está no plantel. O ponto foi registado sem jogador.',
     'pointPicker.title': 'Como foi ganho o ponto?',
     'pointPicker.quick': 'Ponto rápido',
     'pointPicker.back': 'Voltar',
@@ -3781,6 +3822,20 @@ export const translations: Record<string, TranslationDict> = {
     'behavior.trackPointTypes.description':
       'Tocca un pulsante del punteggio per indicare come è stato vinto il punto (ace / attacco / muro / errore avversario). Disattivato di default.',
     'behavior.extendedErrorTracking': 'Errori avversari dettagliati',
+    'teams.roster': 'Rosa dei giocatori',
+    'teams.rosterNone': 'Nessuna',
+    'teams.rosterNoCategory': 'Senza categoria',
+    'teams.rosterHint':
+      "Con una rosa, a ogni punto viene chiesto quale giocatore lo ha segnato o ha commesso l'errore.",
+    'behavior.trackPlayers': 'Registra il giocatore',
+    'behavior.trackPlayers.description':
+      'Una squadra di questo tabellone ha una rosa. Dopo il tipo di punto si sceglie il giocatore. Disattiva per saltare il passaggio su questo dispositivo.',
+    'behavior.trackPointTypes.forced': 'Necessario mentre si registrano i giocatori.',
+    'playerPicker.scored': 'Chi ha segnato?',
+    'playerPicker.erred': 'Chi ha sbagliato?',
+    'playerPicker.unassigned': 'Non assegnato',
+    'playerPicker.notRecorded':
+      'Quel giocatore non è più nella rosa. Il punto è stato registrato senza giocatore.',
     'pointPicker.title': 'Come è stato vinto il punto?',
     'pointPicker.quick': 'Punto rapido',
     'pointPicker.back': 'Indietro',
@@ -4931,6 +4986,20 @@ export const translations: Record<string, TranslationDict> = {
     'behavior.trackPointTypes.description':
       'Touchez un bouton de score pour indiquer comment le point a été gagné (ace / attaque / bloc / faute adverse). Désactivé par défaut.',
     'behavior.extendedErrorTracking': 'Fautes adverses détaillées',
+    'teams.roster': 'Effectif de joueurs',
+    'teams.rosterNone': 'Aucun',
+    'teams.rosterNoCategory': 'Sans catégorie',
+    'teams.rosterHint':
+      "Avec un effectif, chaque point demande quel joueur l'a marqué ou a commis la faute.",
+    'behavior.trackPlayers': 'Noter le joueur',
+    'behavior.trackPlayers.description':
+      'Une équipe de ce tableau a un effectif. Après le type de point, choisissez le joueur. Désactivez pour sauter cette étape sur cet appareil.',
+    'behavior.trackPointTypes.forced': 'Nécessaire tant que les joueurs sont notés.',
+    'playerPicker.scored': 'Qui a marqué ?',
+    'playerPicker.erred': 'Qui a fait la faute ?',
+    'playerPicker.unassigned': 'Non attribué',
+    'playerPicker.notRecorded':
+      "Ce joueur n'est plus dans l'effectif. Le point a été enregistré sans joueur.",
     'pointPicker.title': 'Comment le point a-t-il été gagné ?',
     'pointPicker.quick': 'Point rapide',
     'pointPicker.back': 'Retour',
@@ -6087,6 +6156,20 @@ export const translations: Record<string, TranslationDict> = {
     'behavior.trackPointTypes.description':
       'Tippe auf eine Punktetaste, um festzuhalten, wie der Punkt gewonnen wurde (Ass / Angriff / Block / Gegnerfehler). Standardmäßig aus.',
     'behavior.extendedErrorTracking': 'Detaillierte Gegnerfehler',
+    'teams.roster': 'Spielerkader',
+    'teams.rosterNone': 'Keiner',
+    'teams.rosterNoCategory': 'Ohne Kategorie',
+    'teams.rosterHint':
+      'Mit einem Kader wird bei jedem Punkt gefragt, wer ihn erzielt oder den Fehler gemacht hat.',
+    'behavior.trackPlayers': 'Spieler erfassen',
+    'behavior.trackPlayers.description':
+      'Ein Team dieser Anzeigetafel hat einen Kader. Nach der Punktart wird der Spieler gewählt. Ausschalten, um den Schritt auf diesem Gerät zu überspringen.',
+    'behavior.trackPointTypes.forced': 'Nötig, solange Spieler erfasst werden.',
+    'playerPicker.scored': 'Wer hat gepunktet?',
+    'playerPicker.erred': 'Wer hat den Fehler gemacht?',
+    'playerPicker.unassigned': 'Nicht zugeordnet',
+    'playerPicker.notRecorded':
+      'Dieser Spieler ist nicht mehr im Kader. Der Punkt wurde ohne Spieler erfasst.',
     'pointPicker.title': 'Wie wurde der Punkt gewonnen?',
     'pointPicker.quick': 'Schnellpunkt',
     'pointPicker.back': 'Zurück',

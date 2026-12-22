@@ -7,6 +7,7 @@ import { useAppConfig } from './hooks/useAppConfig';
 import { useGameState } from './hooks/useGameState';
 import { useRecentEvents } from './hooks/useRecentEvents';
 import { useSettings } from './hooks/useSettings';
+import { useBoardRosters, type TeamPlayer } from './hooks/useBoardRosters';
 import { useOrientation } from './hooks/useOrientation';
 import { usePreview } from './hooks/usePreview';
 import { useSwipeNavigation } from './hooks/useSwipeNavigation';
@@ -45,6 +46,7 @@ import { setScopedItem, useStorageScope } from './storage/ScopedStorage';
 // Stable identity so the momentum strip's memo doesn't churn while the
 // preview is showing and the strip is not rendered at all.
 const EMPTY_AUDIT_RECORDS: AuditRecord[] = [];
+const EMPTY_PLAYERS: TeamPlayer[] = [];
 
 export default function App({
   controlToken,
@@ -266,6 +268,17 @@ export default function App({
     }
   }, [state, computeCurrentSet]);
 
+  // Per-player statistics: on while a team has a roster with players to
+  // offer, unless this device opted out.
+  const boardPlayers = useBoardRosters(oid, state);
+  const players1 = settings.trackPlayers ? boardPlayers[1] : EMPTY_PLAYERS;
+  const players2 = settings.trackPlayers ? boardPlayers[2] : EMPTY_PLAYERS;
+  const reloadPlayers = boardPlayers.reload;
+  const handlePlayerNotRecorded = useCallback(() => {
+    toast(t('playerPicker.notRecorded'), 'error');
+    reloadPlayers();
+  }, [toast, t, reloadPlayers]);
+
   const {
     commitPoint,
     handleAddPoint,
@@ -276,7 +289,15 @@ export default function App({
     handleDoubleTapTimeout,
     pointPickerTeam,
     setPointPickerTeam,
-  } = useScoreActions({ actions, settings, simpleMode, matchFinished, pulse });
+  } = useScoreActions({
+    actions,
+    settings,
+    classifyPoints: settings.trackPointTypes || players1.length > 0 || players2.length > 0,
+    onPlayerNotRecorded: handlePlayerNotRecorded,
+    simpleMode,
+    matchFinished,
+    pulse,
+  });
 
   const handleToggleVisibility = useCallback(() => {
     const currentState = stateRef.current;
@@ -366,6 +387,7 @@ export default function App({
   // the operator opted out via ``settings.keyboardShortcuts``.
   const anyModalOpen =
     dialog.open ||
+    pointPickerTeam !== null ||
     resetConfirmOpen ||
     stalePromptOpen ||
     coachmarkOpen ||
@@ -385,6 +407,20 @@ export default function App({
 
   const { btnColorA, btnTextA, btnColorB, btnTextB, iconLogoA, iconLogoB, fontStyle } =
     useButtonTheme({ settings, customization });
+  const pickerSides = {
+    1: {
+      teamName: asString(customization?.['Team 1 Name']) || 'Team 1',
+      color: btnColorA,
+      textColor: btnTextA,
+      players: players1,
+    },
+    2: {
+      teamName: asString(customization?.['Team 2 Name']) || 'Team 2',
+      color: btnColorB,
+      textColor: btnTextB,
+      players: players2,
+    },
+  };
   const boardState = useMemo<BoardStateValue | null>(() => {
     if (!state) return null;
     return {
@@ -564,6 +600,8 @@ export default function App({
             setRules={actions.setRules}
             setAutoSwapSides={actions.setAutoSwapSides}
             saveCustomization={actions.saveCustomization}
+            setRosters={actions.setRosters}
+            hasPlayers={boardPlayers[1].length > 0 || boardPlayers[2].length > 0}
             onBack={() => setActiveTab('scoreboard')}
             onLogout={handleLogout}
             operator={isCapabilityMode}
@@ -623,16 +661,11 @@ export default function App({
       {pointPickerTeam !== null && (
         <PointTypePicker
           team={pointPickerTeam}
-          teamName={
-            pointPickerTeam === 1
-              ? asString(customization?.['Team 1 Name']) || 'Team 1'
-              : asString(customization?.['Team 2 Name']) || 'Team 2'
-          }
-          color={pointPickerTeam === 1 ? btnColorA : btnColorB}
-          textColor={pointPickerTeam === 1 ? btnTextA : btnTextB}
+          {...pickerSides[pointPickerTeam]}
+          rival={pickerSides[pointPickerTeam === 1 ? 2 : 1]}
           extendedErrors={settings.extendedErrorTracking}
-          onPick={(pt, et) => {
-            commitPoint(pointPickerTeam, pt, et);
+          onPick={(pt, et, playerId) => {
+            commitPoint(pointPickerTeam, pt, et, playerId);
             setPointPickerTeam(null);
           }}
           onClose={() => setPointPickerTeam(null)}

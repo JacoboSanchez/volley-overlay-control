@@ -12,6 +12,11 @@ workflow moves a superseded major there automatically. Every change is
 written into `## [Unreleased]` below; nothing is ever appended to the
 archive by hand.
 
+### Fixed
+
+- Keyboard shortcuts no longer act behind the point-type picker. Pressing the
+  other team's key there scored the half-answered point for that team.
+
 ## [Unreleased]
 
 ### Added
@@ -23,6 +28,13 @@ archive by hand.
   **Collect player statistics** turns a roster off without deleting it. If the
   team is deleted the roster stays, marked **Team deleted**, and can be moved
   to another team.
+- **Record who scored each point.** When a team on the board has a player
+  roster, its settings card offers it (**Player roster**), picked for you when
+  the team has only one. From then on, after the point type the board asks
+  which player scored, or which rival made the error if that team has a
+  roster too. **Unassigned** and **Quick point** are always there. **Record
+  the player**, in the Stats section, turns the question off on one device.
+  Boards without a roster work as before.
 - **Choose a roster on the board (API).** `GET /api/v1/board/rosters` lists the
   owner's rosters a board can use and `PUT /api/v1/board/rosters` sets the one
   of each team, or none. It works with the shared control link, so whoever

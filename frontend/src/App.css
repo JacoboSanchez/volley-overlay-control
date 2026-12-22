@@ -2454,6 +2454,19 @@ body {
   width: 100%;
 }
 
+.config-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
+}
+.config-roster .config-select {
+  width: 100%;
+}
+.config-roster .config-hint {
+  margin: 0;
+}
+
 .config-separator {
   border-top: 1px solid var(--border);
   margin: 0.75rem 0;
@@ -3178,6 +3191,42 @@ body {
   color: var(--text);
   font-size: 1rem;
   text-transform: capitalize;
+}
+
+.point-picker-players {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+  width: min(calc(90vw - 3rem), 26rem);
+  max-width: 100%;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.point-picker-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.6rem 0.25rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+  color: var(--text);
+}
+
+.point-picker-player b {
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+
+.point-picker-player span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
 }
 
 .point-picker-team-dot {

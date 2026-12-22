@@ -44,6 +44,12 @@ function safeNumber(value: unknown, fallback: string | number = '?'): string | n
   return fallback;
 }
 
+/** The player a point was recorded for, as saved with the point. */
+function playerSuffix(params: Record<string, unknown>): string {
+  const player = params.player as { number?: unknown; name?: unknown } | undefined;
+  return typeof player?.name === 'string' ? ` · ${safeNumber(player.number)} ${player.name}` : '';
+}
+
 function actionLabel(record: AuditRecord, t: Translate): string {
   const params = record.params ?? {};
   const team = teamLabel((params as Record<string, unknown>).team);
@@ -55,7 +61,7 @@ function actionLabel(record: AuditRecord, t: Translate): string {
   // through but read as if it were a fresh action.
   switch (record.action) {
     case 'add_point':
-      return t('history.action.point', { team }) + undoSuffix;
+      return t('history.action.point', { team }) + playerSuffix(params) + undoSuffix;
     case 'add_set':
       return t('history.action.set', { team }) + undoSuffix;
     case 'add_timeout':

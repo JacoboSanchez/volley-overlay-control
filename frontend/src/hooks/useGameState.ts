@@ -71,6 +71,7 @@ export interface GameActions {
     undo?: boolean,
     pointType?: api.PointType,
     errorType?: api.ErrorType,
+    playerId?: number,
   ) => Promise<ActionResponse>;
   addSet: (team: Team, undo?: boolean) => Promise<ActionResponse>;
   addTimeout: (team: Team, undo?: boolean) => Promise<ActionResponse>;
@@ -122,6 +123,8 @@ export interface GameActions {
    * twice and lose whichever reached the server second.
    */
   saveCustomization: (data: Customization) => Promise<ActionResponse>;
+  /** Choose the player roster of both teams (``null`` = none). */
+  setRosters: (choice: api.BoardRosterChoice) => Promise<ActionResponse>;
 }
 
 export interface UseGameStateOptions {
@@ -498,9 +501,9 @@ export function useGameState(
 
   const actions = useMemo<GameActions>(
     () => ({
-      addPoint: (team, undo = false, pointType, errorType) =>
+      addPoint: (team, undo = false, pointType, errorType, playerId) =>
         handleAction(
-          (id, revision) => api.addPoint(id, team, undo, pointType, errorType, revision),
+          (id, revision) => api.addPoint(id, team, undo, pointType, errorType, revision, playerId),
           undo ? undefined : (prev) => optimisticAddPoint(prev, team),
         ),
       addSet: (team, undo = false) =>
@@ -528,6 +531,8 @@ export function useGameState(
       setAutoSwapSides: (enabled) =>
         handleAction((id, revision) => api.setAutoSwapSides(id, enabled, revision)),
       setRules: (payload) => handleAction((id, revision) => api.setRules(id, payload, revision)),
+      setRosters: (choice) =>
+        handleAction((id, revision) => api.setBoardRosters(id, choice, revision)),
       saveCustomization: (data) =>
         handleAction((id, revision) => api.updateCustomization(id, data, revision)),
       syncOverlayLocale: (locale) =>

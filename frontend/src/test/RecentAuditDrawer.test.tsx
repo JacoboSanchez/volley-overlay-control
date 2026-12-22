@@ -52,6 +52,15 @@ describe('RecentAuditDrawer', () => {
     expect(screen.getByText(/no recent actions/i)).toBeInTheDocument();
   });
 
+  it('names the player a point was recorded for', () => {
+    const point = record(Date.now() / 1000, 'add_point', {
+      team: 1,
+      player: { id: 1, number: 7, name: 'Marta Ruiz' },
+    });
+    renderWithI18n(<RecentAuditDrawer open={true} audit={feed([point])} onClose={vi.fn()} />);
+    expect(screen.getByText('Point — Team 1 · 7 Marta Ruiz')).toBeInTheDocument();
+  });
+
   it('lists records newest-first with action labels', () => {
     const now = Date.now() / 1000;
     // Feed order is oldest-first, exactly as GET /audit returns it.
