@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { setControlToken, setPublicUser } from './api/http';
-import type { AuditRecord } from './api/board';
+import {
+  ERROR_TYPES,
+  POINT_TYPES,
+  type AuditRecord,
+  type ErrorType,
+  type PointType,
+} from './api/board';
 import { useI18n } from './i18n';
 import { useToast } from './components/Toast';
 import { useAppConfig } from './hooks/useAppConfig';
@@ -38,6 +44,7 @@ import ScoreboardSkeleton from './components/ScoreboardSkeleton';
 import ConfigPanel from './components/ConfigPanel';
 import ConnectionStatus from './components/ConnectionStatus';
 import AppDialogs from './components/AppDialogs';
+import { runningScore } from './components/RecentAuditDrawer';
 import PointTypePicker from './components/PointTypePicker';
 import ErrorBoundary from './components/ErrorBoundary';
 import { asString } from './utils/coerce';
@@ -113,6 +120,14 @@ export default function App({
   // the two things that decide whether the board mirrors the audit log at
   // all (see ``auditEnabled`` below).
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Its list of points without a player needs the log of the whole match.
+  const [unassignedOnly, setUnassignedOnly] = useState(false);
+  // The recorded point being corrected from the drawer.
+  const [editedPoint, setEditedPoint] = useState<AuditRecord | null>(null);
+  const closeHistory = useCallback(() => {
+    setHistoryOpen(false);
+    setUnassignedOnly(false);
+  }, []);
 
   // Mirror the action log only while something renders it: the momentum
   // strip (shown in place of a hidden preview) or the history drawer.
@@ -132,7 +147,7 @@ export default function App({
     actions,
     refreshCustomization,
     audit,
-  } = useGameState(oid, { auditEnabled });
+  } = useGameState(oid, { auditEnabled, auditFull: historyOpen && unassignedOnly });
 
   // Persist the chosen OID and (re)create the backend session. Lives
   // here rather than in useOidSession because ``initialize`` comes
@@ -278,6 +293,8 @@ export default function App({
     toast(t('playerPicker.notRecorded'), 'error');
     reloadPlayers();
   }, [toast, t, reloadPlayers]);
+  const classifyPoints = settings.trackPointTypes || players1.length > 0 || players2.length > 0;
+  const squads = useMemo(() => ({ 1: players1, 2: players2 }), [players1, players2]);
 
   const {
     commitPoint,
@@ -292,7 +309,7 @@ export default function App({
   } = useScoreActions({
     actions,
     settings,
-    classifyPoints: settings.trackPointTypes || players1.length > 0 || players2.length > 0,
+    classifyPoints,
     onPlayerNotRecorded: handlePlayerNotRecorded,
     simpleMode,
     matchFinished,
@@ -388,6 +405,7 @@ export default function App({
   const anyModalOpen =
     dialog.open ||
     pointPickerTeam !== null ||
+    editedPoint !== null ||
     resetConfirmOpen ||
     stalePromptOpen ||
     coachmarkOpen ||
@@ -420,6 +438,32 @@ export default function App({
       textColor: btnTextB,
       players: players2,
     },
+  };
+  const editedTeam =
+    editedPoint?.params.team === 1 || editedPoint?.params.team === 2
+      ? editedPoint.params.team
+      : null;
+  const amendPoint = async (
+    ts: number,
+    team: 1 | 2,
+    pointType?: PointType,
+    errorType?: ErrorType,
+    playerId?: number,
+  ) => {
+    const side = pointType === 'opp_error' ? 3 - team : team;
+    // "Unassigned" takes the player off, but only if the players were
+    // offered: otherwise the recorded one stays.
+    const offered = squads[side as 1 | 2].length > 0;
+    const res = await actions.amendPoint(ts, {
+      pointType,
+      errorType,
+      playerId: offered ? (playerId ?? null) : undefined,
+    });
+    if (!res.success) {
+      toast(t('pointPicker.notAmended'), 'error');
+      reloadPlayers();
+      audit.refresh();
+    }
   };
   const boardState = useMemo<BoardStateValue | null>(() => {
     if (!state) return null;
@@ -651,7 +695,14 @@ export default function App({
         onShareClose={() => setShareOpen(false)}
         historyOpen={historyOpen}
         audit={audit}
-        onHistoryClose={() => setHistoryOpen(false)}
+        onHistoryClose={closeHistory}
+        historyEditing={{
+          onEditPoint: classifyPoints ? setEditedPoint : undefined,
+          editing: editedPoint !== null,
+          squads,
+          unassignedOnly,
+          onUnassignedOnlyChange: setUnassignedOnly,
+        }}
         coachmarkOpen={coachmarkOpen}
         onCoachmarkDismiss={handleCoachmarkDismiss}
         shortcutsHelpOpen={shortcutsHelpOpen}
@@ -669,6 +720,27 @@ export default function App({
             setPointPickerTeam(null);
           }}
           onClose={() => setPointPickerTeam(null)}
+        />
+      )}
+
+      {editedPoint !== null && editedTeam !== null && (
+        <PointTypePicker
+          key={editedPoint.ts}
+          team={editedTeam}
+          {...pickerSides[editedTeam]}
+          rival={pickerSides[editedTeam === 1 ? 2 : 1]}
+          extendedErrors={settings.extendedErrorTracking}
+          current={{
+            label: t('pointPicker.amending', { score: runningScore(editedPoint) ?? '' }),
+            pointType: POINT_TYPES.find((v) => v === editedPoint.params.point_type),
+            errorType: ERROR_TYPES.find((v) => v === editedPoint.params.error_type),
+            playerId: (editedPoint.params.player as { id?: number } | undefined)?.id,
+          }}
+          onPick={(pt, et, playerId) => {
+            void amendPoint(editedPoint.ts, editedTeam, pt, et, playerId);
+            setEditedPoint(null);
+          }}
+          onClose={() => setEditedPoint(null)}
         />
       )}
     </div>

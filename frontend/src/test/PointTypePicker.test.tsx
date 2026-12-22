@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
-import PointTypePicker from '../components/PointTypePicker';
+import PointTypePicker, { type PickerCurrent } from '../components/PointTypePicker';
 import { renderWithI18n } from './helpers';
 
 function setup(extendedErrors: boolean, onPick = vi.fn(), onClose = vi.fn()) {
@@ -120,5 +120,53 @@ describe('PointTypePicker with player rosters', () => {
     const onPick = renderPicker({ rival: [] });
     fireEvent.click(screen.getByTestId('point-picker-opp_error'));
     expect(onPick).toHaveBeenCalledWith('opp_error');
+  });
+});
+
+describe('PointTypePicker correcting a point', () => {
+  const squad = [
+    { id: 11, number: 7, name: 'Emma Clark' },
+    { id: 12, number: 4, name: 'Olivia Reed' },
+  ];
+  function correct(current: Partial<PickerCurrent>, extendedErrors = false, players = squad) {
+    const onPick = vi.fn();
+    renderWithI18n(
+      <PointTypePicker
+        team={1}
+        teamName="Home"
+        color="#0000ff"
+        textColor="#ffffff"
+        extendedErrors={extendedErrors}
+        players={players}
+        rival={{ teamName: 'Away', color: '#f00', textColor: '#fff', players: [] }}
+        current={{ label: 'Correcting 3–2', ...current }}
+        onPick={onPick}
+        onClose={vi.fn()}
+      />,
+    );
+    return onPick;
+  }
+
+  it('asks a typed point only for its player, marking the recorded one', () => {
+    const onPick = correct({ pointType: 'kill', playerId: 11 });
+    expect(screen.getByText('Correcting 3–2')).toBeInTheDocument();
+    expect(screen.getByTestId('point-picker-player-7')).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(screen.getByTestId('point-picker-player-4'));
+    expect(onPick).toHaveBeenCalledWith('kill', undefined, 12);
+  });
+
+  it('goes back to change the type', () => {
+    const onPick = correct({ pointType: 'kill', playerId: 11 });
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByTestId('point-picker-kill')).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(screen.getByTestId('point-picker-ace'));
+    fireEvent.click(screen.getByTestId('point-picker-player-7'));
+    expect(onPick).toHaveBeenCalledWith('ace', undefined, 11);
+  });
+
+  it('keeps the cause of an error this device does not ask for', () => {
+    const onPick = correct({ pointType: 'opp_error', errorType: 'net_fault' });
+    fireEvent.click(screen.getByTestId('point-picker-opp_error'));
+    expect(onPick).toHaveBeenCalledWith('opp_error', 'net_fault');
   });
 });

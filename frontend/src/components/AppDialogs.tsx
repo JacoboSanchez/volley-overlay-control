@@ -2,7 +2,7 @@ import { useI18n } from '../i18n';
 import SetValueDialog from './SetValueDialog';
 import ConfirmDialog from './ConfirmDialog';
 import LinksDialog from './LinksDialog';
-import RecentAuditDrawer from './RecentAuditDrawer';
+import RecentAuditDrawer, { type RecentAuditDrawerProps } from './RecentAuditDrawer';
 import GestureCoachmark from './GestureCoachmark';
 import ShortcutsHelp from './ShortcutsHelp';
 import type { AuditFeed } from '../hooks/useAuditFeed';
@@ -42,6 +42,11 @@ export interface AppDialogsProps {
   /** The board's live audit feed, forwarded to the history drawer. */
   audit: AuditFeed;
   onHistoryClose: () => void;
+  /** What the history drawer needs to correct points. */
+  historyEditing?: Pick<
+    RecentAuditDrawerProps,
+    'onEditPoint' | 'editing' | 'squads' | 'unassignedOnly' | 'onUnassignedOnlyChange'
+  >;
   coachmarkOpen: boolean;
   onCoachmarkDismiss: () => void;
   shortcutsHelpOpen: boolean;
@@ -65,6 +70,7 @@ export default function AppDialogs({
   historyOpen,
   audit,
   onHistoryClose,
+  historyEditing,
   coachmarkOpen,
   onCoachmarkDismiss,
   shortcutsHelpOpen,
@@ -107,7 +113,12 @@ export default function AppDialogs({
         <LinksDialog links={shareLinks ?? {}} reportsUrl={reportsUrl} onClose={onShareClose} />
       )}
 
-      <RecentAuditDrawer open={historyOpen} audit={audit} onClose={onHistoryClose} />
+      <RecentAuditDrawer
+        open={historyOpen}
+        audit={audit}
+        onClose={onHistoryClose}
+        {...historyEditing}
+      />
 
       <GestureCoachmark open={coachmarkOpen} onDismiss={onCoachmarkDismiss} />
 

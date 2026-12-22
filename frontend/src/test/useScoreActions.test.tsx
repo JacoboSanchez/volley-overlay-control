@@ -22,6 +22,7 @@ interface HookProps {
 function mockActions(overrides: Partial<GameActions> = {}): GameActions {
   return {
     addPoint: vi.fn(),
+    amendPoint: vi.fn(),
     addSet: vi.fn(),
     addTimeout: vi.fn(),
     changeServe: vi.fn(),

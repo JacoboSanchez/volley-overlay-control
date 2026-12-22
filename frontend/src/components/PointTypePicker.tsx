@@ -15,6 +15,15 @@ export interface PickerRival {
   players: TeamPlayer[];
 }
 
+/** The tags of a point being corrected. */
+export interface PickerCurrent {
+  /** Which point it is, e.g. the score it left. */
+  label: string;
+  pointType?: PointType | undefined;
+  errorType?: ErrorType | undefined;
+  playerId?: number | undefined;
+}
+
 export interface PointTypePickerProps {
   team: Team;
   teamName: string;
@@ -25,6 +34,8 @@ export interface PointTypePickerProps {
   /** Players of the scoring team, when points are recorded per player. */
   players?: TeamPlayer[];
   rival?: PickerRival;
+  /** Set when correcting a point that is already recorded. */
+  current?: PickerCurrent | undefined;
   /**
    * Commit the point. ``pointType`` omitted ⇒ untyped "quick point";
    * ``errorType`` is only passed alongside ``opp_error``, and ``playerId``
@@ -49,22 +60,28 @@ export default function PointTypePicker({
   extendedErrors,
   players = NO_PLAYERS,
   rival,
+  current,
   onPick,
   onClose,
 }: PointTypePickerProps) {
   const { t } = useI18n();
-  const [step, setStep] = useState<'main' | 'error' | 'player'>('main');
-  const [pointType, setPointType] = useState<PointType>('ace');
-  const [errorType, setErrorType] = useState<ErrorType | undefined>();
+  const squadOf = (pt: PointType) => (pt === 'opp_error' ? rival?.players : players) ?? NO_PLAYERS;
+  // A typed point most likely only misses its player, so ask that first.
+  const [step, setStep] = useState<'main' | 'error' | 'player'>(
+    current?.pointType && squadOf(current.pointType).length > 0 ? 'player' : 'main',
+  );
+  const [pointType, setPointType] = useState<PointType>(current?.pointType ?? 'ace');
+  const [errorType, setErrorType] = useState<ErrorType | undefined>(current?.errorType);
   const titleId = 'point-type-picker-title';
 
   const erred = pointType === 'opp_error';
   const concerned =
     step === 'player' && erred && rival ? rival : { teamName, color, textColor, players };
 
-  function classified(pt: PointType, et?: ErrorType) {
-    const squad = pt === 'opp_error' ? rival?.players : players;
-    if (squad && squad.length > 0) {
+  function classified(pt: PointType, cause?: ErrorType) {
+    // Without the cause step, keep the cause already recorded.
+    const et = cause ?? (pt === current?.pointType ? current.errorType : undefined);
+    if (squadOf(pt).length > 0) {
       setPointType(pt);
       setErrorType(et);
       setStep('player');
@@ -85,6 +102,7 @@ export default function PointTypePicker({
         />
         {concerned.teamName}
       </h3>
+      {current && <p className="point-picker-current">{current.label}</p>}
 
       {step === 'main' ? (
         <>
@@ -96,6 +114,7 @@ export default function PointTypePicker({
                 type="button"
                 className="dialog-btn point-picker-btn"
                 data-testid={`point-picker-${pt}`}
+                aria-current={pt === current?.pointType || undefined}
                 onClick={() =>
                   pt === 'opp_error' && extendedErrors ? setStep('error') : classified(pt)
                 }
@@ -111,7 +130,7 @@ export default function PointTypePicker({
               data-testid="point-picker-quick"
               onClick={() => onPick()}
             >
-              {t('pointPicker.quick')}
+              {t(current ? 'pointPicker.untyped' : 'pointPicker.quick')}
             </button>
           </div>
         </>
@@ -129,6 +148,7 @@ export default function PointTypePicker({
                 data-testid={`point-picker-player-${p.number}`}
                 aria-label={`${p.number} ${p.name}`}
                 title={p.name}
+                aria-current={p.id === current?.playerId || undefined}
                 onClick={() => onPick(pointType, errorType, p.id)}
               >
                 <b>{p.number}</b>
@@ -140,7 +160,7 @@ export default function PointTypePicker({
             <button
               type="button"
               className="dialog-btn dialog-btn-cancel"
-              onClick={() => setStep(errorType ? 'error' : 'main')}
+              onClick={() => setStep(errorType && extendedErrors ? 'error' : 'main')}
             >
               {t('pointPicker.back')}
             </button>
@@ -164,6 +184,7 @@ export default function PointTypePicker({
                 type="button"
                 className="dialog-btn point-picker-btn"
                 data-testid={`point-picker-error-${et}`}
+                aria-current={et === current?.errorType || undefined}
                 onClick={() => classified('opp_error', et)}
               >
                 {t(`errorType.${et}`)}

@@ -100,6 +100,28 @@ export function addPoint(
   return mutate<ActionResponse>('POST', `/game/add-point${withOid(oid)}`, body, expectedRevision);
 }
 
+/** Tags to leave on a recorded point. A type left out is cleared; a player
+ *  left out stays if the point still concerns the same team, ``null``
+ *  unassigns them. */
+export interface PointTags {
+  pointType?: PointType | undefined;
+  errorType?: ErrorType | undefined;
+  playerId?: number | null | undefined;
+}
+
+export function amendPoint(
+  oid: string,
+  ts: number,
+  { pointType, errorType, playerId }: PointTags,
+  expectedRevision?: number,
+): Promise<ActionResponse> {
+  const body: Record<string, unknown> = { ts };
+  if (pointType) body.point_type = pointType;
+  if (errorType) body.error_type = errorType;
+  if (playerId !== undefined) body.player_id = playerId;
+  return mutate<ActionResponse>('POST', `/game/amend-point${withOid(oid)}`, body, expectedRevision);
+}
+
 export function addSet(
   oid: string,
   team: Team,

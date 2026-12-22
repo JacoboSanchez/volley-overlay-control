@@ -30,6 +30,12 @@ archive by hand.
   roster too. **Unassigned** and **Quick point** are always there. **Record
   the player**, in the Stats section, turns the question off on one device.
   Boards without a roster work as before.
+- **Correct points already recorded.** When the board records point types or
+  players, tap a point in **History** to change its type or player; the score
+  stays. **Points without a player** lists every point of the match still
+  waiting for one, so they can be filled in during a timeout or once the
+  match is over: until the board is reset, its report is corrected too. Also
+  as `POST /api/v1/game/amend-point`.
 - **More charts in the match report.** A new **Teams in detail** section
   compares both teams by set and by stretch of the set: points per set by how
   they were won, points at the start, middle and end of the sets, reception
