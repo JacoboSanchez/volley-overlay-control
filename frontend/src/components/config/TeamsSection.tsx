@@ -1,6 +1,7 @@
 import TeamCard from '../TeamCard';
 import { useI18n } from '../../i18n';
 import type { BoardGroup } from '../../api/board';
+import type { RosterChoice } from './useRosterChoice';
 
 export type ConfigModel = Record<string, unknown>;
 
@@ -21,6 +22,8 @@ export interface TeamsSectionProps {
   groups?: BoardGroup[];
   selectedGroupId?: number | null;
   onSelectGroup?: (id: number | null) => void;
+  /** Staged player rosters. A team with none to offer shows nothing. */
+  rosters?: RosterChoice;
 }
 
 export default function TeamsSection({
@@ -30,6 +33,7 @@ export default function TeamsSection({
   groups,
   selectedGroupId = null,
   onSelectGroup,
+  rosters,
 }: TeamsSectionProps) {
   const { t } = useI18n();
   return (
@@ -60,6 +64,7 @@ export default function TeamsSection({
         updateField={updateField}
         predefinedTeams={predefinedTeams}
       />
+      {rosters && <RosterSelect team={1} rosters={rosters} />}
       <div className="config-team-divider" />
       <TeamCard
         teamId={2}
@@ -67,6 +72,41 @@ export default function TeamsSection({
         updateField={updateField}
         predefinedTeams={predefinedTeams}
       />
+      {rosters && <RosterSelect team={2} rosters={rosters} />}
+    </div>
+  );
+}
+
+function RosterSelect({ team, rosters }: { team: 1 | 2; rosters: RosterChoice }) {
+  const { t } = useI18n();
+  const options = rosters.options[team];
+  if (options.length === 0) return null;
+  const id = `team-${team}-roster`;
+  return (
+    <div className="config-roster">
+      <label className="config-label" htmlFor={id}>
+        {t('teams.roster')}
+      </label>
+      <select
+        id={id}
+        className="config-select"
+        data-testid={id}
+        aria-describedby={`${id}-hint`}
+        value={rosters.chosen[team] ?? ''}
+        onChange={(e) =>
+          rosters.choose(team, e.target.value === '' ? null : Number(e.target.value))
+        }
+      >
+        <option value="">{t('teams.rosterNone')}</option>
+        {options.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.category || t('teams.rosterNoCategory')}
+          </option>
+        ))}
+      </select>
+      <p className="config-hint" id={`${id}-hint`}>
+        {t('teams.rosterHint')}
+      </p>
     </div>
   );
 }

@@ -6,16 +6,18 @@ export interface ConfigSwitchProps {
   label: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
   testId?: string;
 }
 
-export function ConfigSwitch({ label, checked, onChange, testId }: ConfigSwitchProps) {
+export function ConfigSwitch({ label, checked, onChange, disabled, testId }: ConfigSwitchProps) {
   return (
     <div className="config-switch-row">
       <label className="config-switch-label">
         <input
           type="checkbox"
           checked={checked}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
           data-testid={testId}
         />

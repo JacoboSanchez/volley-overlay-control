@@ -248,6 +248,7 @@ board and cannot touch the owner's account.
 | `GET` | `/styles`, `/style-capabilities` | B | |
 | `GET` | `/board/team-groups`, `/board/team-groups/{group_key}/teams` | B | Team pickers for the board UI, so a no-login operator can set team names. |
 | `PUT` | `/board/selected-group` | B | |
+| `GET` / `PUT` | `/board/rosters` | B | The player rosters of the board **owner** that a board can use, and the one each team uses. Anyone who can run the board can choose any of those rosters and so read its players' names, a public bookmark (`public_control`) included. |
 | `GET` | `/overlays` | Y | Scoped to the caller's overlays. Response includes each overlay's `control_token` / `control_url` and `public_control` flag (§1.2) — it is the owner's own credential list, so it is owner-only by cookie. |
 | `POST` | `/overlays` | Y | Mints `public_token` **and** `control_token`. |
 | `PATCH` | `/overlays/{oid}` | Y | Owner-only; this is where `public_control` is toggled. |
@@ -261,6 +262,8 @@ board and cannot touch the owner's account.
 | `PATCH` / `DELETE` | `/my/groups/{id}` | Y | |
 | `POST` | `/my/groups/{group_id}/teams` | Y | Add a team to one of the caller's groups. |
 | `DELETE` | `/my/groups/{group_id}/teams/{team_id}` | Y | Remove one. |
+| `GET` / `POST` | `/my/rosters` | Y | The caller's own player rosters. A roster may list a global team or one of the caller's custom teams (`404` otherwise). |
+| `PATCH` / `DELETE` | `/my/rosters/{roster_id}` | Y | Owner-only (`404` otherwise). |
 | `GET` / `POST` | `/customization/presets` | Y | The caller's saved theme presets. |
 | `DELETE` | `/customization/presets/{slug}` | Y | |
 | `GET` | `/matches` | Y | Lists only the caller's archived matches; filtering, sorting and paging remain owner-scoped. `not_in_tournament` and `tournament_id` (both also on `/matches/days`) must name one of the caller's own tournaments (`404` otherwise). |

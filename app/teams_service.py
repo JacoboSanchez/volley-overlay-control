@@ -20,6 +20,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import ColumnElement, Select
 
+from app import rosters_service
 from app.api.schemas import is_acceptable_catalog_icon
 from app.db.models.team import Team, TeamGroup, TeamGroupMember, UserGroupTeam
 from app.service_errors import (
@@ -177,12 +178,16 @@ def import_app_teams(db: Session, payload: dict, *, replace: bool = False) -> in
     """Upsert global teams from an ``APP_TEAMS`` map. Returns the count.
 
     ``replace=True`` first removes every existing global team (and, via FK
-    cascade, their group memberships / user-list references).
+    cascade, their group memberships / user-list references). Player rosters
+    survive: those whose team comes back under the same name follow it.
     """
     if not isinstance(payload, dict):
         raise TeamError("Expected a JSON object of {name: {icon, color, text_color}}.")
+    orphaned: list[int] = []
     if replace:
-        for team in list_global(db):
+        removed = list_global(db)
+        orphaned = rosters_service.ids_of_teams(db, [team.id for team in removed])
+        for team in removed:
             db.delete(team)
         db.flush()
     count = 0
@@ -203,6 +208,7 @@ def import_app_teams(db: Session, payload: dict, *, replace: bool = False) -> in
             text_color=cfg.get(TEXT_COLOR),
         )
         count += 1
+    rosters_service.reattach_by_team_name(db, orphaned)
     return count
 
 

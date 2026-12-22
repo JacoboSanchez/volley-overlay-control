@@ -8,7 +8,12 @@ type Team = 1 | 2;
 type Pulse = ReturnType<typeof useHaptics>['pulse'];
 
 export interface UseScoreActionsResult {
-  commitPoint: (team: Team, pointType?: api.PointType, errorType?: api.ErrorType) => void;
+  commitPoint: (
+    team: Team,
+    pointType?: api.PointType,
+    errorType?: api.ErrorType,
+    playerId?: number,
+  ) => void;
   handleAddPoint: (team: Team) => void;
   handleAddSet: (team: Team) => void;
   handleAddTimeout: (team: Team) => void;
@@ -22,6 +27,10 @@ export interface UseScoreActionsResult {
 interface ScoreActionInputs {
   actions: GameActions;
   settings: Settings;
+  /** Whether a tap asks how the point was won instead of scoring at once. */
+  classifyPoints: boolean;
+  /** Called when a point was recorded without the player it was sent with. */
+  onPlayerNotRecorded: () => void;
   simpleMode: boolean;
   matchFinished: boolean;
   pulse: Pulse;
@@ -36,19 +45,25 @@ interface ScoreActionInputs {
 export function useScoreActions({
   actions,
   settings,
+  classifyPoints,
+  onPlayerNotRecorded,
   simpleMode,
   matchFinished,
   pulse,
 }: {
   actions: GameActions;
   settings: Settings;
+  /** Whether a tap asks how the point was won instead of scoring at once. */
+  classifyPoints: boolean;
+  /** Called when a point was recorded without the player it was sent with. */
+  onPlayerNotRecorded: () => void;
   simpleMode: boolean;
   matchFinished: boolean;
   pulse: Pulse;
 }): UseScoreActionsResult {
   // Per-point classification picker. Holds the team whose score tap is
   // awaiting a point-type choice, or ``null`` when closed. Only used
-  // when ``settings.trackPointTypes`` is on.
+  // when ``classifyPoints`` is on.
   const [pointPickerTeam, setPointPickerTeam] = useState<Team | null>(null);
   // Keep gesture callbacks stable across live state pushes. The scoreboard
   // exposes them through BoardActionsContext, whose memoized value must not
@@ -56,23 +71,40 @@ export function useScoreActions({
   const inputsRef = useRef<ScoreActionInputs>({
     actions,
     settings,
+    classifyPoints,
+    onPlayerNotRecorded,
     simpleMode,
     matchFinished,
     pulse,
   });
-  inputsRef.current = { actions, settings, simpleMode, matchFinished, pulse };
+  inputsRef.current = {
+    actions,
+    settings,
+    classifyPoints,
+    onPlayerNotRecorded,
+    simpleMode,
+    matchFinished,
+    pulse,
+  };
 
   // Score a point (optionally tagged). Shared by the direct tap path
   // and the point-type picker so the auto-simple side-effect stays in
   // one place.
   const commitPoint = useCallback(
-    (team: Team, pointType?: api.PointType, errorType?: api.ErrorType) => {
+    (team: Team, pointType?: api.PointType, errorType?: api.ErrorType, playerId?: number) => {
       const {
         actions: currentActions,
         settings: currentSettings,
         simpleMode: currentSimpleMode,
       } = inputsRef.current;
-      currentActions.addPoint(team, false, pointType, errorType);
+      if (playerId === undefined) {
+        currentActions.addPoint(team, false, pointType, errorType);
+      } else {
+        void currentActions.addPoint(team, false, pointType, errorType, playerId).then((res) => {
+          // A notice on a successful point: the player had left the roster.
+          if (res.success && res.message) inputsRef.current.onPlayerNotRecorded();
+        });
+      }
       if (currentSettings.autoSimple && !currentSimpleMode) {
         currentActions.setSimpleMode(true);
       }
@@ -82,12 +114,12 @@ export function useScoreActions({
 
   const handleAddPoint = useCallback(
     (team: Team) => {
-      const { matchFinished: currentMatchFinished, settings: currentSettings } = inputsRef.current;
+      const { matchFinished: currentMatchFinished, classifyPoints: classify } = inputsRef.current;
       if (currentMatchFinished) return;
       // Opt-in classification: defer scoring to the picker so the
       // operator can tag how the point was won. Off by default — the
       // tap scores immediately, unchanged.
-      if (currentSettings.trackPointTypes) {
+      if (classify) {
         setPointPickerTeam(team);
         return;
       }

@@ -12,6 +12,8 @@ type Pulse = ReturnType<typeof useHaptics>['pulse'];
 interface HookProps {
   actions: GameActions;
   settings: Settings;
+  classifyPoints: boolean;
+  onPlayerNotRecorded: () => void;
   simpleMode: boolean;
   matchFinished: boolean;
   pulse: Pulse;
@@ -37,15 +39,15 @@ function mockActions(overrides: Partial<GameActions> = {}): GameActions {
     setAutoSwapSides: vi.fn(),
     setRules: vi.fn(),
     saveCustomization: vi.fn(),
+    setRosters: vi.fn(),
     ...overrides,
   };
 }
 
 function mockSettings(overrides: Partial<Settings> = {}): Settings {
-  // The hook reads only these three flags; the cast keeps the fixture from
+  // The hook reads only these two flags; the cast keeps the fixture from
   // having to restate every unrelated field of Settings.
   return {
-    trackPointTypes: false,
     autoSimple: false,
     autoSimpleOnTimeout: false,
     ...overrides,
@@ -56,6 +58,8 @@ function render(overrides: Partial<HookProps> = {}) {
   const initialProps: HookProps = {
     actions: mockActions(),
     settings: mockSettings(),
+    classifyPoints: false,
+    onPlayerNotRecorded: vi.fn(),
     simpleMode: false,
     matchFinished: false,
     pulse: vi.fn(),
@@ -79,17 +83,17 @@ describe('useScoreActions', () => {
   // handleAddPoint
   // ------------------------------------------------------------------
   describe('handleAddPoint', () => {
-    it('scores a point immediately when trackPointTypes is off', () => {
+    it('scores a point immediately when classifyPoints is off', () => {
       const actions = mockActions();
       const { result: r } = render({ actions });
       act(() => r.current.handleAddPoint(1));
       expect(actions.addPoint).toHaveBeenCalledWith(1, false, undefined, undefined);
     });
 
-    it('opens the point-type picker when trackPointTypes is on', () => {
+    it('opens the point-type picker when classifyPoints is on', () => {
       const actions = mockActions();
-      const settings = mockSettings({ trackPointTypes: true });
-      const { result: r } = render({ actions, settings });
+      const classifyPoints = true;
+      const { result: r } = render({ actions, classifyPoints });
       act(() => r.current.handleAddPoint(1));
       expect(actions.addPoint).not.toHaveBeenCalled();
       expect(r.current.pointPickerTeam).toBe(1);
@@ -102,10 +106,10 @@ describe('useScoreActions', () => {
       expect(actions.addPoint).not.toHaveBeenCalled();
     });
 
-    it('is a no-op when matchFinished and trackPointTypes are both on', () => {
+    it('is a no-op when matchFinished and classifyPoints are both on', () => {
       const actions = mockActions();
-      const settings = mockSettings({ trackPointTypes: true });
-      const { result: r } = render({ actions, settings, matchFinished: true });
+      const classifyPoints = true;
+      const { result: r } = render({ actions, classifyPoints, matchFinished: true });
       act(() => r.current.handleAddPoint(2));
       expect(actions.addPoint).not.toHaveBeenCalled();
       expect(r.current.pointPickerTeam).toBeNull();
@@ -301,8 +305,8 @@ describe('useScoreActions', () => {
 
     it('can be closed via setPointPickerTeam(null)', () => {
       const actions = mockActions();
-      const settings = mockSettings({ trackPointTypes: true });
-      const { result: r } = render({ actions, settings });
+      const classifyPoints = true;
+      const { result: r } = render({ actions, classifyPoints });
       act(() => r.current.handleAddPoint(1));
       expect(r.current.pointPickerTeam).toBe(1);
       act(() => r.current.setPointPickerTeam(null));
@@ -326,7 +330,8 @@ describe('useScoreActions', () => {
 
       update({
         actions: mockActions(),
-        settings: mockSettings({ autoSimple: true, trackPointTypes: true }),
+        settings: mockSettings({ autoSimple: true }),
+        classifyPoints: true,
         simpleMode: true,
         matchFinished: true,
         pulse: vi.fn(),
@@ -381,6 +386,20 @@ describe('useScoreActions', () => {
 
       act(() => r.current.commitPoint(2));
       expect(actions.setSimpleMode).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('commitPoint with a player', () => {
+    it.each([
+      [undefined, 0],
+      ['Player not found in the roster.', 1],
+    ])('sends the player and reports one that was not recorded (%s)', async (message, times) => {
+      const addPoint = vi.fn().mockResolvedValue({ success: true, message });
+      const onPlayerNotRecorded = vi.fn();
+      const { result: r } = render({ actions: mockActions({ addPoint }), onPlayerNotRecorded });
+      await act(async () => r.current.commitPoint(1, 'kill', undefined, 7));
+      expect(addPoint).toHaveBeenCalledWith(1, false, 'kill', undefined, 7);
+      expect(onPlayerNotRecorded).toHaveBeenCalledTimes(times);
     });
   });
 });

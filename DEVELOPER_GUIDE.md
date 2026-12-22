@@ -118,6 +118,7 @@ dependency.
 │   │   ├── routes.py        # /api/v1/auth/* (register, login, logout, me, change-password, claim-admin).
 │   │   ├── bootstrap.py     # First-admin claim flow (startup-logged token → claim-admin).
 │   │   └── schemas.py       # Pydantic auth request/response models.
+│   ├── rosters_service.py   # Per-user player rosters for global or custom teams.
 │   ├── teams_service.py     # DB-backed teams (global catalog, admin team-groups, per-user groups).
 │   ├── presets_service.py   # DB-backed customization presets (global + per-user).
 │   ├── settings_service.py  # DB-backed settings (REGISTRATION_OPEN, admin-bootstrap-claimed): env-seed-then-DB-override.
@@ -380,6 +381,11 @@ the HTTP dependency.
 
 #### DB-backed services
 
+- **`app/rosters_service.py`** — player rosters. They belong to a user, never
+  to the team: deleting the team clears `team_id` and keeps its last name in
+  `team_name`, so the owner can move the roster to another team. Boards keep
+  the chosen ones in `GameSession.roster_ids` (session meta); resolve them
+  through `board_roster`, since the roster may be gone or switched off.
 - **`app/teams_service.py`** — global team catalog, admin team-groups, and
   per-user groups + custom teams. Replaces the env-driven `APP_TEAMS`; the wire
   shape (`{name: {icon, color, text_color}}`) is unchanged.
@@ -398,7 +404,11 @@ page from the archived snapshot. `template.py` is the page shell and CSS
 (scheme-aware on screen, always the light palette in print; system fonts
 only, because the CSP rules out web fonts); `sections.py` renders the hero,
 lead-share strip, head-to-head table, match-long lead chart, set cards and
-point-type breakdown; `cards.py` the key-moments cards; `render.py` the
+point-type breakdown; `team_charts.py` the per-set and per-stretch charts;
+`players.py` the per-player tables, from the player
+saved with each point (never from the roster, which may have changed);
+`player_highlights.py` the top-player cards and charts;
+`cards.py` the key-moments cards; `render.py` the
 action timeline. Sections that need a point-by-point log return `""` for a
 match archived without one, so the page never shows an empty block.
 The route is gated by `app/match_report/access.py`, which admits a reader if
@@ -494,7 +504,8 @@ cd frontend && npm ci && npm test
 | `test_db_migrations.py` | Alembic migrations |
 | `test_overlays_service.py` | Per-user overlay CRUD + `public_token` |
 | `test_teams.py` | DB-backed teams (catalog, groups, per-user lists) |
-| `test_match_archive.py` / `test_match_report.py` | Match archiving + print report + access gate |
+| `test_rosters.py` / `test_board_rosters.py` / `test_player_points.py` | Per-user player rosters / the ones a board uses / points recorded for a player |
+| `test_match_archive.py` / `test_match_report.py` / `test_match_report_players.py` / `test_match_report_team_charts.py` / `test_match_report_player_highlights.py` | Match archiving + print report + access gate |
 | `test_customization.py` | Team/color customization logic |
 | `test_env_vars_manager.py` | Environment variable loading + remote-config SSRF guard |
 | `test_env_typed_accessors.py` | Typed env accessors (bounds, enums, match-rule clamping) |

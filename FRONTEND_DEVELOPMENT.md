@@ -262,7 +262,7 @@ All endpoints are under the `/api/v1/` prefix. State-changing endpoints require 
 ### Paging the list endpoints
 
 Every listing whose size grows with usage takes `limit` and `offset`:
-`GET /teams/catalog`, `/my/groups`, `/overlays`, `/icons`,
+`GET /teams/catalog`, `/my/groups`, `/my/rosters`, `/overlays`, `/icons`,
 `/customization/presets`, `/admin/team-groups`, `/admin/presets` and
 `/admin/users`.
 
@@ -367,7 +367,7 @@ All game actions return an `ActionResponse`:
 {
   "success": true,
   "state": { ... },   // Full GameStateResponse
-  "message": null      // Error message if success=false
+  "message": null      // Error message if success=false; on add-point it can also be a notice with success=true
 }
 ```
 
@@ -395,6 +395,16 @@ Add or undo a point.
   ```json
   {"team": 1, "point_type": "opp_error", "error_type": "serve_error"}
   ```
+
+- **Optional player** (ignored on undo): with a `point_type`, pass
+  `player_id`, a player of the roster in use (`GET /board/rosters`). For
+  `ace`, `kill` and `block` it is a player of `team`; for `opp_error`, the
+  player of the **other** team who made the error. `422` without a
+  `point_type`. If the player is not in that roster the point is recorded
+  without one and the successful response carries a `message`. The audit
+  record's params hold `player: {id, number, name}`. Player data never
+  reaches the overlay or spectator output, but the match report and its CSV
+  name the players to whoever can open them.
 
 #### `POST /api/v1/game/add-set?oid=<OID>`
 
@@ -667,6 +677,44 @@ Responses:
 - `429 Too Many Requests` — rate limit hit; well-behaved clients should back off. Response body is empty so `navigator.sendBeacon` does not surface a JSON error payload.
 
 `X-Forwarded-For` is honoured for rate-limit bucketing when the app sits behind a reverse proxy. Configure uvicorn with `--proxy-headers` to also rewrite `request.client.host`.
+
+### Player rosters
+
+Owner-only (`vsession` cookie). A roster is a private list of players for a
+team: a global one or one of the caller's custom teams.
+
+| Method | Path | Body | Returns |
+|--------|------|------|---------|
+| `GET` | `/api/v1/my/rosters` | — | `Roster[]` (paged) |
+| `POST` | `/api/v1/my/rosters` | `{team_id, category?, enabled?, players?}` | `201` `Roster` |
+| `PATCH` | `/api/v1/my/rosters/{id}` | `{team_id?, category?, enabled?, players?}` | `Roster` |
+| `DELETE` | `/api/v1/my/rosters/{id}` | — | `{ok: true}` |
+
+`Roster` is `{id, team_id, team_name, category, enabled, players: [{id,
+number, name, position, available}]}`, players sorted by number. `position`
+is `setter`, `outside`, `opposite`, `middle`, `libero` or `null`. `team_id`
+is `null` once the team was deleted; `team_name` is then its last name, and
+`PATCH` with a `team_id` moves the roster to another team. `PATCH`'s
+`players` is the **complete list** (≤60): an entry with an `id` edits that
+player, one without adds a player, and a player left out is removed. A
+repeated number is a `400`; a second roster for the same team with the same
+category (case-insensitive) is a `409`.
+
+A board uses at most one roster per team, always of the board's owner:
+
+- `GET /api/v1/board/rosters?oid=<OID>` returns `{options: [{id, team_name,
+  category}], team_1: Roster | null, team_2: Roster | null}`. `options` are
+  the rosters with statistics on; `team_1` / `team_2` are the chosen ones,
+  with their players.
+- `PUT /api/v1/board/rosters?oid=<OID>` with `{team_1?, team_2?}` (a roster id
+  or `null`) changes the teams sent and returns an `ActionResponse`. It is a
+  board mutation, so it takes `X-Expected-State-Revision`.
+
+Changing a team's name through `PUT /customization` takes its roster off.
+`team_1.roster_id` / `team_2.roster_id` in the state tell every control client
+that another roster was chosen. They do not change when the owner edits,
+deletes or switches off the chosen one; `GET /board/rosters` then returns
+`null` for it.
 
 ### Tournaments
 
@@ -957,6 +1005,7 @@ This is the shape exposed by `/api/v1/state` and the WebSocket stream. It is **n
 | `timeouts_by_set` | object | Per-set timeout history: `{"set_1": 2, "set_2": 0, ...}`. The `timeouts` field above mirrors the current-set entry. |
 | `scores` | object | Per-set scores: `{"set_1": 5, "set_2": 0, ...}` |
 | `serving` | bool | Whether this team currently has serve |
+| `roster_id` | int \| null | The player roster chosen for this team |
 
 ### Customization Model
 

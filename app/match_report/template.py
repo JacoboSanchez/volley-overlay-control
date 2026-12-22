@@ -40,10 +40,12 @@ REPORT_TEMPLATE = """<!doctype html>
        them at the dark-surface-safe pair. */
     --t1-chart: {team1_chart};
     --t2-chart: {team2_chart};
+    --pt-ink: #ffffff;
     --pt-kill: #2f6fe0;
     --pt-ace: #c97a10;
     --pt-block: #1f8f68;
     --pt-opp_error: #8a55d8;
+    --pt-err: #d0433b;
   }}
   /* Scoped to screen so print keeps the light palette regardless of
      the OS theme — the report is a paper artefact when printed. */
@@ -61,10 +63,12 @@ REPORT_TEMPLATE = """<!doctype html>
       --chart-axis: #a3adc2;
       --t1-chart: {team1_chart_dark};
       --t2-chart: {team2_chart_dark};
+      --pt-ink: #10131a;
       --pt-kill: #6aa2ff;
       --pt-ace: #f2a33a;
       --pt-block: #4cc79b;
       --pt-opp_error: #b99af5;
+      --pt-err: #ff8a80;
     }}
   }}
   * {{ box-sizing: border-box; }}
@@ -198,6 +202,9 @@ REPORT_TEMPLATE = """<!doctype html>
   .dot.tied, .seg.tied {{ background: var(--muted); opacity: .45; }}
   .lead-bar, .pt-bar {{ display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }}
   .seg {{ flex: 0 0 0; min-width: 2px; }}
+  /* Bars and dots are backgrounds, which browsers leave out of a printout
+     unless told otherwise: without them these charts print empty. */
+  .seg, .dot, .fill, .track, .tp-cell, .tp-shade {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .lead-legend, .legend {{ display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 14px; color: var(--muted); }}
   .lead-item {{ display: inline-flex; align-items: center; }}
   .lead-item b {{ margin-left: 6px; color: var(--fg); }}
@@ -215,7 +222,7 @@ REPORT_TEMPLATE = """<!doctype html>
   .track {{ display: flex; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--surface2); }}
   .h2h-val.t1 .track {{ justify-content: flex-end; }}
   .fill {{ display: block; height: 100%; border-radius: 3px; opacity: .45; }}
-  .lead .fill {{ opacity: 1; }}
+  .lead .fill, .fill.tint {{ opacity: 1; }}
   .fill.neutral {{ background: var(--muted); opacity: .5; }}
   /* ---- lead chart ---- */
   .chart-card {{ break-inside: avoid; }}
@@ -266,11 +273,98 @@ REPORT_TEMPLATE = """<!doctype html>
   .pt-block {{ background: var(--pt-block); }}
   .pt-opp_error {{ background: var(--pt-opp_error); }}
   .pt-untagged {{ background: var(--muted); opacity: .35; }}
+  .pt-err {{ background: var(--pt-err); }}
   .pt-legend {{ list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }}
   .pt-legend li {{ display: inline-flex; align-items: center; gap: 4px; }}
   .pt-legend .dot {{ margin-right: 2px; }}
   .pt-causes {{ margin: 0; font-size: 13px; color: var(--muted); }}
+  /* ---- teams in detail ---- */
+  .tc-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }}
+  .tc-card {{ min-width: 0; break-inside: avoid; }}
+  .tc-card h3 {{ margin: 0; font-size: 15px; }}
+  .tc-card .hint {{ margin: 4px 0 12px; }}
+  .tc-card .h2h th, .tc-card .h2h td {{ padding: 8px 6px; }}
+  .tc-card .h2h-val .num {{ font-size: 16px; }}
+  .tc-set {{ margin: 12px 0; }}
+  .tc-set h4 {{ margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--muted); }}
+  .tc-row {{ display: flex; align-items: center; margin: 4px 0; }}
+  .tc-row .dot {{ flex: none; }}
+  .tc-name {{ flex: none; width: 6em; margin-right: 8px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  .tc-lane {{ flex: 1; min-width: 0; }}
+  .tc-lane .pt-bar {{ min-width: 2px; height: 18px; border-radius: 4px; }}
+  .tc-lane .seg {{ font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; color: var(--pt-ink); }}
+  .tc-lane .pt-ace, .tc-lane .pt-block {{ color: #10131a; }}
+  .tc-card .h2h tbody th {{ overflow-wrap: anywhere; hyphens: auto; }}
+  .tc-num {{ width: 2em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }}
+  /* ---- players ---- */
+  .pl-team + .pl-team {{ margin-top: 14px; }}
+  .pl-team h3 {{ margin: 0 0 10px; }}
+  .pl-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; }}
+  .pl-tabs > .pl-scroll, .pl-tabs > .pt-causes {{ width: 100%; }}
+  .pl-tabs input {{ position: absolute; opacity: 0; pointer-events: none; }}
+  .pl-tabs label {{ padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; cursor: pointer; }}
+  .pl-tabs input:checked + label {{ background: var(--fg); color: var(--surface); }}
+  .pl-tabs input:focus-visible + label {{ outline: 2px solid var(--link); outline-offset: 2px; }}
+  .pl-panel {{ display: none; order: 1; width: 100%; margin-top: 6px; }}
+  .pl-tabs input:checked + label + .pl-panel {{ display: block; }}
+  .pl-scope {{ display: none; }}
+  .pl-scroll {{ overflow-x: auto; }}
+  .pl-table {{ width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }}
+  .pl-table th, .pl-table td {{ padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }}
+  .pl-table th:first-child {{ width: 45%; min-width: 130px; padding-left: 0; text-align: left; font-weight: 500; white-space: normal; }}
+  .pl-table thead th {{ font-size: 12px; font-weight: 500; color: var(--muted); }}
+  .pl-table tfoot th, .pl-table tfoot td {{ border-bottom: 0; font-weight: 700; }}
+  .pl-table .pl-pts {{ font-weight: 700; }}
+  .pl-short {{ display: none; text-decoration: none; }}
+  @media (max-width: 560px) {{
+    .pl-full {{ display: none; }}
+    .pl-short {{ display: inline; }}
+    .pl-table th, .pl-table td {{ padding: 7px 3px; font-size: 13px; }}
+    .pl-table thead th {{ font-size: 11px; }}
+    .pl-table th:first-child {{ width: auto; min-width: 84px; overflow-wrap: anywhere; }}
+  }}
+  .pl-num {{ display: inline-block; min-width: 1.6em; font-weight: 700; }}
+  .pl-bar {{ display: flex; gap: 1px; height: 5px; margin-top: 4px; border-radius: 3px; overflow: hidden; }}
   /* ---- key moments ---- */
+  /* ---- top players ---- */
+  .tp-team + .tp-team {{ margin-top: 14px; }}
+  .tp-team h3 {{ margin: 0 0 12px; }}
+  .tp-team .highlight {{ border-radius: 10px; background: var(--surface2); border-color: transparent; padding: 10px 12px; }}
+  .tp-team .highlight .value {{ font-size: 16px; }}
+  .tp-chart {{ margin-top: 18px; break-inside: avoid; }}
+  .tp-chart h4 {{ margin: 0 0 8px; font-size: 14px; }}
+  .race-chart {{ display: block; width: 100%; height: auto; }}
+  .race-narrow {{ display: none; }}
+  .race-grid {{ stroke: var(--chart-grid); stroke-width: 1; }}
+  .race-divider {{ stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 5 4; opacity: .5; }}
+  .race-axis {{ fill: var(--chart-axis); font-size: 13px; }}
+  .race-line {{ fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; opacity: .6; }}
+  .race-lead {{ fill: none; stroke: var(--chart-axis); stroke-width: 1; opacity: .6; }}
+  .race-end {{ fill: var(--muted); stroke: var(--surface); stroke-width: 2; }}
+  .race-name {{ fill: var(--fg); font-size: 14px; }}
+  .race-num, .race.t1 .race-name, .race.t2 .race-name {{ font-weight: 700; }}
+  .race.t1 .race-line {{ stroke: var(--t1-chart); stroke-width: 3; opacity: 1; }}
+  .race.t2 .race-line {{ stroke: var(--t2-chart); stroke-width: 3; opacity: 1; }}
+  .race.t1 .race-end {{ fill: var(--t1-chart); }}
+  .race.t2 .race-end {{ fill: var(--t2-chart); }}
+  @media screen and (max-width: 640px) {{
+    .race-wide {{ display: none; }}
+    .race-narrow {{ display: block; }}
+    .race-axis {{ font-size: 11px; }}
+    .race-name {{ font-size: 12px; }}
+    .tp-team .highlights {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
+    .tp-team .highlight .value {{ font-size: 15px; overflow-wrap: anywhere; }}
+  }}
+  .tp-map {{ width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 14px; }}
+  .tp-map th {{ padding: 4px 6px; font-weight: 500; text-align: center; font-size: 13px; }}
+  .tp-map thead th {{ color: var(--muted); }}
+  .tp-map th:first-child {{ width: 34%; padding-left: 0; text-align: left; overflow-wrap: anywhere; }}
+  .tp-map td {{ padding: 0; }}
+  .tp-cell {{ position: relative; display: block; padding: 6px; border-radius: 4px; background: var(--surface2); overflow: hidden; text-align: center; font-variant-numeric: tabular-nums; }}
+  .tp-cell b {{ position: relative; font-weight: 600; }}
+  .tp-shade {{ position: absolute; inset: 0; }}
+  .tp-shade.t1 {{ background: var(--t1-chart); }}
+  .tp-shade.t2 {{ background: var(--t2-chart); }}
   .highlights {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }}
   .highlight {{ border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--surface); break-inside: avoid; }}
   .highlight .label {{ font-size: 12px; color: var(--muted); margin-bottom: 4px; }}
@@ -428,6 +522,8 @@ REPORT_TEMPLATE = """<!doctype html>
     .toolbar, .more-block, .print-ask {{ display: none; }}
     .timeline {{ max-height: none; overflow: visible; }}
     .hero, .card, .highlights {{ break-inside: avoid; }}
+    .pl-tabs label {{ display: none; }}
+    .pl-scope {{ display: block; margin: 0 0 4px; font-weight: 700; }}
     .chart-scroll {{ overflow: visible; }}
     .momentum-chart {{ min-width: 0; }}
     h2 {{ break-after: avoid; }}

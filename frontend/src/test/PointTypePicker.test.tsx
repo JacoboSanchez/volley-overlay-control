@@ -58,3 +58,67 @@ describe('PointTypePicker', () => {
     expect(onPick).toHaveBeenCalledWith('opp_error', 'other');
   });
 });
+
+describe('PointTypePicker with player rosters', () => {
+  const squad = [
+    { id: 11, number: 7, name: 'Marta Ruiz' },
+    { id: 12, number: 4, name: 'Ana Gil' },
+    { id: 13, number: 9, name: 'Ana Sanz' },
+  ];
+  const rivals = [{ id: 21, number: 3, name: 'Zoe Vidal' }];
+
+  function renderPicker({ players = squad, rival = rivals, extendedErrors = false } = {}) {
+    const onPick = vi.fn();
+    renderWithI18n(
+      <PointTypePicker
+        team={1}
+        teamName="Home"
+        color="#0000ff"
+        textColor="#ffffff"
+        players={players}
+        rival={{ teamName: 'Away', color: '#ff0000', textColor: '#ffffff', players: rival }}
+        extendedErrors={extendedErrors}
+        onPick={onPick}
+        onClose={vi.fn()}
+      />,
+    );
+    return onPick;
+  }
+
+  it('asks which player of the scoring team won the point', () => {
+    const onPick = renderPicker();
+    fireEvent.click(screen.getByTestId('point-picker-kill'));
+    expect(onPick).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading')).toHaveTextContent('Home');
+    // First names, unless two players share one.
+    expect(screen.getByText('Marta')).toBeInTheDocument();
+    expect(screen.getByText('Ana Gil')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('point-picker-player-7'));
+    expect(onPick).toHaveBeenCalledWith('kill', undefined, 11);
+  });
+
+  it('asks the rival for an opponent error, after its cause', () => {
+    const onPick = renderPicker({ extendedErrors: true });
+    fireEvent.click(screen.getByTestId('point-picker-opp_error'));
+    fireEvent.click(screen.getByTestId('point-picker-error-net_fault'));
+    expect(screen.getByRole('heading')).toHaveTextContent('Away');
+    expect(screen.queryByTestId('point-picker-player-7')).toBeNull();
+    fireEvent.click(screen.getByTestId('point-picker-player-3'));
+    expect(onPick).toHaveBeenCalledWith('opp_error', 'net_fault', 21);
+  });
+
+  it('can leave the player unassigned, go back or stay quick', () => {
+    const onPick = renderPicker();
+    fireEvent.click(screen.getByTestId('point-picker-ace'));
+    fireEvent.click(screen.getByText('Back'));
+    fireEvent.click(screen.getByTestId('point-picker-block'));
+    fireEvent.click(screen.getByTestId('point-picker-unassigned'));
+    expect(onPick).toHaveBeenCalledWith('block', undefined);
+  });
+
+  it('skips the step for a team without players', () => {
+    const onPick = renderPicker({ rival: [] });
+    fireEvent.click(screen.getByTestId('point-picker-opp_error'));
+    expect(onPick).toHaveBeenCalledWith('opp_error');
+  });
+});

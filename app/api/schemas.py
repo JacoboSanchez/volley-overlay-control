@@ -1,11 +1,16 @@
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, TypedDict, cast
 
 from pydantic import BaseModel, Field, RootModel, field_validator, model_validator
 
 from app.db.models.preset import Preset
+from app.db.models.roster import PlayerRoster
 from app.db.models.team import Team
 from app.id_validation import API_OID_PATTERN
+
+# Ids are 32-bit integer primary keys; bounding them turns an out-of-range
+# value into a 422 instead of a database overflow error.
+RowId = Annotated[int, Field(ge=1, le=2**31 - 1)]
 
 # ---------------------------------------------------------------------------
 # Request models
@@ -67,18 +72,35 @@ class AddPointRequest(TeamActionRequest):
     Extends the shared team-action body with optional scouting tags.
     ``point_type`` classifies how the rally was won; ``error_type``
     sub-classifies an opponent error and is only valid when
-    ``point_type == "opp_error"``. Both are ignored on undo and may be
-    omitted entirely to record an untyped point exactly as before.
+    ``point_type == "opp_error"``. ``player_id`` names who won the point, or
+    who made the error: a player of the roster that side uses on this board.
+    It needs a ``point_type``, which decides the side. All are ignored on
+    undo and may be omitted entirely to record an untyped point as before.
     """
 
     point_type: PointType | None = None
     error_type: ErrorType | None = None
+    player_id: RowId | None = None
 
     @model_validator(mode="after")
-    def _error_type_requires_opp_error(self) -> AddPointRequest:
+    def _tags_need_their_point_type(self) -> AddPointRequest:
         if self.error_type is not None and self.point_type != "opp_error":
             raise ValueError("error_type is only valid when point_type == 'opp_error'.")
+        if self.player_id is not None and self.point_type is None and not self.undo:
+            raise ValueError("player_id is only valid with a point_type.")
         return self
+
+
+class PlayerTag(TypedDict):
+    """The player a point is recorded for, as written to the audit log.
+
+    Number and name travel with the id so that the match keeps its own copy:
+    editing or deleting the roster later changes no recorded match.
+    """
+
+    id: int
+    number: int
+    name: str
 
 
 class SetScoreRequest(BaseModel):
@@ -335,6 +357,10 @@ class TeamState(BaseModel):
     timeouts_by_set: dict = {}
     scores: dict  # {"set_1": 5, "set_2": 12, ...}
     serving: bool
+    # The player roster chosen for this team, or ``None``. It changes when
+    # another is chosen, not when the owner edits, deletes or switches off
+    # that one: ``GET /board/rosters`` has the current truth.
+    roster_id: int | None = None
 
 
 class BeachSideSwitch(BaseModel):
@@ -675,6 +701,104 @@ class GroupDetailOut(BaseModel):
     # Team ids the caller may remove from this group (their own additions). For
     # the "All" group and a shared group's admin-intrinsic members this is empty.
     removable_ids: list[int] = Field(default_factory=list)
+
+
+# ---- player rosters --------------------------------------------------------
+
+PLAYER_POSITIONS = ("setter", "outside", "opposite", "middle", "libero")
+PlayerPosition = Literal["setter", "outside", "opposite", "middle", "libero"]
+MAX_PLAYERS_PER_ROSTER = 60
+
+
+class RosterPlayerOut(BaseModel):
+    id: int
+    number: int
+    name: str
+    position: PlayerPosition | None = None
+    available: bool
+
+
+class RosterOut(BaseModel):
+    id: int
+    # ``None`` once the team was deleted; ``team_name`` is then its last name.
+    team_id: int | None
+    team_name: str
+    category: str
+    enabled: bool
+    players: list[RosterPlayerOut]
+
+    @classmethod
+    def of(cls, r: PlayerRoster) -> RosterOut:
+        return cls(
+            id=r.id,
+            team_id=r.team_id,
+            team_name=r.display_team_name,
+            category=r.category,
+            enabled=r.enabled,
+            players=[
+                RosterPlayerOut(
+                    id=p.id,
+                    number=p.number,
+                    name=p.name,
+                    position=cast("PlayerPosition | None", p.position),
+                    available=p.available,
+                )
+                for p in r.players
+            ],
+        )
+
+
+class BoardRosterOption(BaseModel):
+    id: int
+    team_name: str
+    category: str
+
+
+class BoardRostersOut(BaseModel):
+    """What a board may choose from, and the rosters its teams use now.
+
+    Only the chosen rosters come with their players.
+    """
+
+    options: list[BoardRosterOption]
+    team_1: RosterOut | None = None
+    team_2: RosterOut | None = None
+
+
+class BoardRostersRequest(BaseModel):
+    """Only the teams sent change; ``null`` takes the roster off."""
+
+    team_1: RowId | None = None
+    team_2: RowId | None = None
+
+
+class RosterPlayerIn(BaseModel):
+    # An existing player of the same roster; omit it to add one.
+    id: RowId | None = None
+    number: int = Field(ge=0, le=99)
+    name: str = Field(min_length=1, max_length=80)
+    position: PlayerPosition | None = None
+    available: bool = True
+
+
+class RosterCreateRequest(BaseModel):
+    team_id: RowId
+    category: str = Field(default="", max_length=60)
+    enabled: bool = True
+    players: list[RosterPlayerIn] = Field(
+        default_factory=list, max_length=MAX_PLAYERS_PER_ROSTER,
+    )
+
+
+class RosterUpdateRequest(BaseModel):
+    """Only the fields sent change. ``players`` replaces the whole list."""
+
+    team_id: RowId | None = None
+    category: str | None = Field(default=None, max_length=60)
+    enabled: bool | None = None
+    players: list[RosterPlayerIn] | None = Field(
+        default=None, max_length=MAX_PLAYERS_PER_ROSTER,
+    )
 
 
 class BoardGroupOut(BaseModel):

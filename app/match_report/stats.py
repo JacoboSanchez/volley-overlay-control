@@ -252,13 +252,13 @@ def _initial_serve_from_pregame(raw_audit: list[dict]) -> int | None:
     return None
 
 
-def _serve_receive_summary(
+def _serve_receive_by_set(
     audit: list[dict],
     initial_serve: int | None = None,
-) -> dict[int, dict[str, int]]:
-    """Rallies served / won-while-serving per team, from the audit log.
+) -> dict[int | None, dict[int, dict[str, int]]]:
+    """Rallies served / won-while-serving per team and set.
 
-    Returns ``{1: {"served": n, "won": m}, 2: {...}}``. Mirrors the
+    Returns ``{set: {1: {"served": n, "won": m}, 2: {...}}}``. Mirrors the
     live-stats ``_services_summary`` walk (:mod:`app.api.live_stats`)
     so the printed report reconciles with the live endpoint: every
     record's ``result.serve`` is the *post-action* snapshot, so the
@@ -270,10 +270,7 @@ def _serve_receive_summary(
     percentages never guess. A team's points won on *receive*
     (side-outs) fall out as the opponent's ``served - won``.
     """
-    out: dict[int, dict[str, int]] = {
-        1: {"served": 0, "won": 0},
-        2: {"served": 0, "won": 0},
-    }
+    out: dict[int | None, dict[int, dict[str, int]]] = {}
     prev_post_serve = initial_serve if initial_serve in (1, 2) else None
     for record in audit:
         if (record.get("params") or {}).get("undo"):
@@ -283,9 +280,13 @@ def _serve_receive_summary(
         if record.get("action") == "add_point" and prev_post_serve in (1, 2):
             scoring = (record.get("params") or {}).get("team")
             if scoring in (1, 2):
-                out[prev_post_serve]["served"] += 1
+                tally = out.setdefault(_result_set(record), {
+                    1: {"served": 0, "won": 0},
+                    2: {"served": 0, "won": 0},
+                })[prev_post_serve]
+                tally["served"] += 1
                 if prev_post_serve == scoring:
-                    out[prev_post_serve]["won"] += 1
+                    tally["won"] += 1
 
         # Update the tracker from this record's post-action snapshot.
         # Only ``"A"``/``"B"`` move it — a missing key or ``"None"``
@@ -298,6 +299,18 @@ def _serve_receive_summary(
         if next_serve is not None:
             prev_post_serve = next_serve
     return out
+
+
+def _serve_receive_summary(
+    audit: list[dict],
+    initial_serve: int | None = None,
+) -> dict[int, dict[str, int]]:
+    """The figures of :func:`_serve_receive_by_set` for the whole match."""
+    by_set = _serve_receive_by_set(audit, initial_serve)
+    return {
+        team: {key: sum(s[team][key] for s in by_set.values()) for key in ("served", "won")}
+        for team in (1, 2)
+    }
 
 
 def _record_point_tags(
@@ -566,4 +579,5 @@ def _compute_stats(audit: list[dict], *, initial_serve: int | None = None) -> di
         "error_types": error_types,
         "point_types_by_set": point_types_by_set,
         "serve_receive": _serve_receive_summary(audit, initial_serve),
+        "serve_receive_by_set": _serve_receive_by_set(audit, initial_serve),
     }

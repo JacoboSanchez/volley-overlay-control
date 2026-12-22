@@ -110,6 +110,7 @@ class TestGameSessionMeta:
             "mode": session.mode,
             "first_server": session.first_server,
             "selected_team_group_id": None,
+            "roster_ids": [None, None],
             "state_revision": 0,
             "state_fingerprint": None,
         }

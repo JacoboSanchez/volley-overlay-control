@@ -1248,6 +1248,65 @@
   width: 100%;
 }
 
+/* Player rosters. */
+.acc-roster-head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 0 16px;
+}
+.acc-roster-editor {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.acc-roster-team {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.acc-roster-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.acc-roster-toggle input {
+  width: 20px;
+  height: 20px;
+}
+.acc-roster-players {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.acc-roster-players li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.acc-roster-players li.is-unavailable .acc-input {
+  opacity: 0.55;
+}
+.acc-roster-players .acc-roster-players__num {
+  flex: 0 0 56px;
+  width: 56px;
+  text-align: center;
+}
+.acc-roster-players .acc-roster-players__name {
+  flex: 1 1 180px;
+  width: auto;
+}
+.acc-roster-players .acc-roster-players__pos {
+  flex: 0 1 170px;
+  width: auto;
+}
+
 /* List toolbar: select-all + filter. */
 .acc-tlist-toolbar {
   display: flex;

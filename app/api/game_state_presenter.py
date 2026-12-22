@@ -197,6 +197,7 @@ class GameStatePresenter:
                 timeouts_by_set=timeouts_by_set,
                 scores=scores,
                 serving=(serve == State.SERVE_1 if team == 1 else serve == State.SERVE_2),
+                roster_id=session.roster_ids[team],
             )
 
         team1_score = state.get_game(1, session.current_set)

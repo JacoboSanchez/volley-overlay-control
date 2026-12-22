@@ -8,6 +8,7 @@ import TeamRowCard from '../components/teams/TeamRowCard';
 import TeamListToolbar from '../components/teams/TeamListToolbar';
 import TeamCreatePanel from '../components/teams/TeamCreatePanel';
 import TeamInlineEditor from '../components/teams/TeamInlineEditor';
+import RostersSection from '../components/rosters/RostersSection';
 import IconLibrarySection from '../components/icons/IconLibrarySection';
 import { SwatchBox } from '../components/teams/TeamSwatch';
 import { useSelection } from '../hooks/useSelection';
@@ -72,6 +73,8 @@ export default function TeamsPage() {
       )}
 
       <CustomTeamsSection customs={customs} loaded={loaded} onChange={load} />
+
+      {loaded && <RostersSection teams={universe} />}
 
       <IconLibrarySection scope="personal" teams={customs} onTeamsChanged={load} />
     </div>

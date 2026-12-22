@@ -110,6 +110,15 @@ class ReportData:
     set_scores: tuple[tuple[int, int], ...]
     flows: dict[int, SetFlow]
     stats: dict[str, Any]
+    # The match rules: points to win a set, the deciding one, and how many
+    # sets the match can have.
+    set_points: int = 25
+    last_set_points: int = 15
+    sets_limit: int = 5
+
+    def points_limit(self, set_num: int) -> int:
+        """Points set *set_num* is played to."""
+        return self.last_set_points if set_num >= self.sets_limit else self.set_points
 
     @property
     def played_flows(self) -> list[SetFlow]:
@@ -249,14 +258,18 @@ def render_lead_share(data: ReportData) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _h2h_rows(data: ReportData) -> list[tuple[str, str, str, float, float, bool]]:
+#: ``(label, text 1, text 2, value 1, value 2, compare)``; see :func:`_h2h_rows`.
+type CompareRow = tuple[str, str, str, float, float, bool]
+
+
+def _h2h_rows(data: ReportData) -> list[CompareRow]:
     """``(label, text 1, text 2, value 1, value 2, compare)`` per stat.
 
     *compare* is ``False`` for stats where a bigger number is not "better"
     (timeouts): they get neutral bars and no emphasis.
     """
     locale = data.locale
-    rows: list[tuple[str, str, str, float, float, bool]] = []
+    rows: list[CompareRow] = []
 
     def add(key: str, v1: float, v2: float, *, suffix: str = "", compare: bool = True) -> None:
         rows.append((
@@ -302,38 +315,50 @@ def _h2h_rows(data: ReportData) -> list[tuple[str, str, str, float, float, bool]
     return rows
 
 
+def compare_table(
+    data: ReportData, rows: list[CompareRow], *, top: float | None = None, tinted: bool = False,
+) -> str:
+    """One row per stat with a pair of bars, team 1 on the left.
+
+    Bars are scaled within each row, or against *top* when the rows share a
+    unit. *tinted* keeps the team colours on rows that name no better side.
+    """
+    body = []
+    for label, text1, text2, v1, v2, compare in rows:
+        scale = top or max(v1, v2) or 1
+        cells = []
+        for cls, text, value, other in (("t1", text1, v1, v2), ("t2", text2, v2, v1)):
+            lead = " lead" if compare and value > other else ""
+            neutral = "" if compare else " tint" if tinted else " neutral"
+            cells.append(
+                f'<td class="h2h-val {cls}{lead}"><span class="num">{_esc(text)}</span>'
+                f'<span class="track"><span class="fill {cls}{neutral}" '
+                f'style="width:{100 * value / scale:.0f}%"></span></span></td>'
+            )
+        body.append(
+            f'<tr>{cells[0]}<th scope="row">{_esc(label)}</th>{cells[1]}</tr>'
+        )
+    return (
+        '<table class="h2h"><thead><tr>'
+        f'<th scope="col" class="h2h-team t1">{_esc(data.names[0])}</th>'
+        f'<th scope="col"><span class="sr-only">{_esc(_t(data.locale, "stat"))}</span></th>'
+        f'<th scope="col" class="h2h-team t2">{_esc(data.names[1])}</th>'
+        f'</tr></thead><tbody>{"".join(body)}</tbody></table>'
+    )
+
+
 def render_head_to_head(data: ReportData) -> str:
     """Side-by-side comparison table, each stat with a pair of bars."""
     rows = _h2h_rows(data)
     if not rows:
         return ""
     locale = data.locale
-    body = []
-    for label, text1, text2, v1, v2, compare in rows:
-        top = max(v1, v2) or 1
-        cells = []
-        for cls, text, value, other in (("t1", text1, v1, v2), ("t2", text2, v2, v1)):
-            lead = " lead" if compare and value > other else ""
-            neutral = "" if compare else " neutral"
-            cells.append(
-                f'<td class="h2h-val {cls}{lead}"><span class="num">{_esc(text)}</span>'
-                f'<span class="track"><span class="fill {cls}{neutral}" '
-                f'style="width:{100 * value / top:.0f}%"></span></span></td>'
-            )
-        body.append(
-            f'<tr>{cells[0]}<th scope="row">{_esc(label)}</th>{cells[1]}</tr>'
-        )
-    table = (
-        '<div class="card"><table class="h2h"><thead><tr>'
-        f'<th scope="col" class="h2h-team t1">{_esc(data.names[0])}</th>'
-        f'<th scope="col"><span class="sr-only">{_esc(_t(locale, "stat"))}</span></th>'
-        f'<th scope="col" class="h2h-team t2">{_esc(data.names[1])}</th>'
-        f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
-    )
     notice = "" if data.has_point_log else (
         f'<p class="notice">{_esc(_t(locale, "noPointLog"))}</p>'
     )
-    return _section(_t(locale, "headToHead"), table + notice)
+    return _section(
+        _t(locale, "headToHead"), f'<div class="card">{compare_table(data, rows)}</div>{notice}',
+    )
 
 
 # ---------------------------------------------------------------------------

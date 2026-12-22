@@ -18,6 +18,7 @@ from app.api.schemas import is_safe_logo_url
 from app.match_report import cards as _cards
 from app.match_report import color_utils as _color_utils
 from app.match_report.i18n import t as _t
+from app.match_report.players import player_of
 from app.match_report.stats import _is_score_action, _result_set, _running_score_pair
 from app.team_names import raw_team_name, team_placeholder
 
@@ -126,6 +127,17 @@ def _team_name(customization: dict, team: int) -> str:
     return raw_team_name(customization, team) or team_placeholder(team)
 
 
+def _player_suffix(params: dict, locale: str) -> str:
+    """`` · #7 Marta``, saying so when it was that player's error."""
+    player = player_of(params)
+    if player is None:
+        return ""
+    label = f"#{player['number']} {player['name']}"
+    if params.get("point_type") == "opp_error":
+        label = _t(locale, "playersErrorBy", player=label)
+    return f" · {label}"
+
+
 def _action_label(record: dict, locale: str) -> str:
     """Human-readable label for an audit-log row in the report.
 
@@ -138,7 +150,7 @@ def _action_label(record: dict, locale: str) -> str:
     params = record.get("params") or {}
     team = params.get("team")
     if action == "add_point":
-        return _t(locale, "actionPoint", team=team)
+        return _t(locale, "actionPoint", team=team) + _player_suffix(params, locale)
     if action == "add_set":
         return _t(locale, "actionSet", team=team)
     if action == "add_timeout":

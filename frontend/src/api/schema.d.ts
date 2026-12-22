@@ -771,6 +771,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/board/rosters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Board Rosters */
+        get: operations["board_rosters_api_v1_board_rosters_get"];
+        /**
+         * Set Board Rosters
+         * @description Choose which player roster each team uses, or none.
+         */
+        put: operations["set_board_rosters_api_v1_board_rosters_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/board/selected-group": {
         parameters: {
             query?: never;
@@ -1534,6 +1555,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/my/rosters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List My Rosters */
+        get: operations["list_my_rosters_api_v1_my_rosters_get"];
+        put?: never;
+        /**
+         * Create My Roster
+         * @description Create a roster for a global team or one of the caller's custom teams.
+         */
+        post: operations["create_my_roster_api_v1_my_rosters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/my/rosters/{roster_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete My Roster */
+        delete: operations["delete_my_roster_api_v1_my_rosters__roster_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update My Roster */
+        patch: operations["update_my_roster_api_v1_my_rosters__roster_id__patch"];
+        trace?: never;
+    };
     "/api/v1/overlays": {
         parameters: {
             query?: never;
@@ -2181,12 +2241,16 @@ export interface components {
          *     Extends the shared team-action body with optional scouting tags.
          *     ``point_type`` classifies how the rally was won; ``error_type``
          *     sub-classifies an opponent error and is only valid when
-         *     ``point_type == "opp_error"``. Both are ignored on undo and may be
-         *     omitted entirely to record an untyped point exactly as before.
+         *     ``point_type == "opp_error"``. ``player_id`` names who won the point, or
+         *     who made the error: a player of the roster that side uses on this board.
+         *     It needs a ``point_type``, which decides the side. All are ignored on
+         *     undo and may be omitted entirely to record an untyped point as before.
          */
         AddPointRequest: {
             /** Error Type */
             error_type?: ("serve_error" | "attack_error" | "reception_error" | "ball_handling" | "net_fault" | "position_fault" | "other") | null;
+            /** Player Id */
+            player_id?: number | null;
             /** Point Type */
             point_type?: ("ace" | "kill" | "block" | "opp_error") | null;
             /**
@@ -2400,6 +2464,37 @@ export interface components {
             kind: string;
             /** Name */
             name: string;
+        };
+        /** BoardRosterOption */
+        BoardRosterOption: {
+            /** Category */
+            category: string;
+            /** Id */
+            id: number;
+            /** Team Name */
+            team_name: string;
+        };
+        /**
+         * BoardRostersOut
+         * @description What a board may choose from, and the rosters its teams use now.
+         *
+         *     Only the chosen rosters come with their players.
+         */
+        BoardRostersOut: {
+            /** Options */
+            options: components["schemas"]["BoardRosterOption"][];
+            team_1?: components["schemas"]["RosterOut"] | null;
+            team_2?: components["schemas"]["RosterOut"] | null;
+        };
+        /**
+         * BoardRostersRequest
+         * @description Only the teams sent change; ``null`` takes the roster off.
+         */
+        BoardRostersRequest: {
+            /** Team 1 */
+            team_1?: number | null;
+            /** Team 2 */
+            team_2?: number | null;
         };
         /** Body_admin_upload_icon_api_v1_admin_icons_post */
         Body_admin_upload_icon_api_v1_admin_icons_post: {
@@ -2963,6 +3058,81 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** RosterCreateRequest */
+        RosterCreateRequest: {
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Players */
+            players?: components["schemas"]["RosterPlayerIn"][];
+            /** Team Id */
+            team_id: number;
+        };
+        /** RosterOut */
+        RosterOut: {
+            /** Category */
+            category: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: number;
+            /** Players */
+            players: components["schemas"]["RosterPlayerOut"][];
+            /** Team Id */
+            team_id: number | null;
+            /** Team Name */
+            team_name: string;
+        };
+        /** RosterPlayerIn */
+        RosterPlayerIn: {
+            /**
+             * Available
+             * @default true
+             */
+            available: boolean;
+            /** Id */
+            id?: number | null;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number;
+            /** Position */
+            position?: ("setter" | "outside" | "opposite" | "middle" | "libero") | null;
+        };
+        /** RosterPlayerOut */
+        RosterPlayerOut: {
+            /** Available */
+            available: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number;
+            /** Position */
+            position?: ("setter" | "outside" | "opposite" | "middle" | "libero") | null;
+        };
+        /**
+         * RosterUpdateRequest
+         * @description Only the fields sent change. ``players`` replaces the whole list.
+         */
+        RosterUpdateRequest: {
+            /** Category */
+            category?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Players */
+            players?: components["schemas"]["RosterPlayerIn"][] | null;
+            /** Team Id */
+            team_id?: number | null;
+        };
         /** SelectGroupRequest */
         SelectGroupRequest: {
             /** Group Id */
@@ -3214,6 +3384,8 @@ export interface components {
         };
         /** TeamState */
         TeamState: {
+            /** Roster Id */
+            roster_id?: number | null;
             /** Scores */
             scores: {
                 [key: string]: unknown;
@@ -5092,6 +5264,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    board_rosters_api_v1_board_rosters_get: {
+        parameters: {
+            query?: {
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
+                /** @description Username for a public ?u=&oid= board URL */
+                u?: string | null;
+                /** @description Control capability token (shareable board link) */
+                c?: string | null;
+            };
+            header?: {
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardRostersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_board_rosters_api_v1_board_rosters_put: {
+        parameters: {
+            query?: {
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
+                /** @description Username for a public ?u=&oid= board URL */
+                u?: string | null;
+                /** @description Control capability token (shareable board link) */
+                c?: string | null;
+            };
+            header?: {
+                /** @description Apply only when the current game-state revision matches. */
+                "X-Expected-State-Revision"?: number | null;
+                /** @description Ephemeral browser-tab id for audit attribution. */
+                "X-Client-ID"?: string | null;
+                /** @description Optional operator-supplied display label; never account identity. */
+                "X-Client-Label"?: string | null;
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardRostersRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7066,6 +7334,151 @@ export interface operations {
                     "application/json": {
                         [key: string]: boolean | number;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_rosters_api_v1_my_rosters_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description Rows to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Total rows in scope, ignoring `limit`/`offset`. Page until the accumulated row count reaches this value. */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_my_roster_api_v1_my_rosters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_my_roster_api_v1_my_rosters__roster_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roster_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_my_roster_api_v1_my_rosters__roster_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roster_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterOut"];
                 };
             };
             /** @description Validation Error */

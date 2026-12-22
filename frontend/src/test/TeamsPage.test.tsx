@@ -33,6 +33,8 @@ vi.mock('../api/teams', () => ({
   deleteMyTeam: vi.fn(),
 }));
 
+vi.mock('../api/rosters', () => ({ getMyRosters: vi.fn().mockResolvedValue([]) }));
+
 import * as api from '../api/teams';
 
 const team = (id: number, name: string, is_global = true): api.TeamOut => ({

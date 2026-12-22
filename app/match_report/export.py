@@ -14,6 +14,7 @@ import datetime
 import io
 import re
 
+from app.match_report.players import player_of
 from app.match_report.stats import (
     _coerce_int,
     _result_score,
@@ -34,6 +35,10 @@ CSV_COLUMNS = (
     "sets_t2",
     "serve_after",
 )
+
+# Added at the end only when a point names a player, so the file of a match
+# without player statistics keeps the columns it always had.
+CSV_PLAYER_COLUMNS = ("player_number", "player_name")
 
 # ``serve_after`` maps the audit's "A"/"B" onto the same numeric team
 # ids the ``team`` column uses, so a spreadsheet can join the two
@@ -58,6 +63,11 @@ def _cell(value: object) -> str:
     return "" if value is None else str(value)
 
 
+def _text_cell(value: str) -> str:
+    """Free text that a spreadsheet must not run as a formula."""
+    return f"'{value}" if value.startswith(("=", "+", "-", "@")) else value
+
+
 def render_point_log_csv(audit: list[dict], *, base_ts: float | None) -> str:
     """Render the audit slice as CSV text (header always present).
 
@@ -69,8 +79,10 @@ def render_point_log_csv(audit: list[dict], *, base_ts: float | None) -> str:
     """
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(CSV_COLUMNS)
-    for record in audit:
+    players = [player_of(record.get("params") or {}) for record in audit]
+    has_players = any(players)
+    writer.writerow(CSV_COLUMNS + (CSV_PLAYER_COLUMNS if has_players else ()))
+    for record, player in zip(audit, players, strict=True):
         params = record.get("params") or {}
         result = record.get("result") or {}
         serve = result.get("serve")
@@ -79,7 +91,7 @@ def render_point_log_csv(audit: list[dict], *, base_ts: float | None) -> str:
         if isinstance(ts, (int, float)) and base_ts is not None:
             rel = max(0, int(ts - base_ts))
         team = params.get("team")
-        writer.writerow([
+        row = [
             _fmt_iso_utc(ts),
             _cell(rel),
             _cell(_result_set(record)),
@@ -92,7 +104,10 @@ def render_point_log_csv(audit: list[dict], *, base_ts: float | None) -> str:
             _cell(_coerce_int((result.get("team_1") or {}).get("sets"))),
             _cell(_coerce_int((result.get("team_2") or {}).get("sets"))),
             _SERVE_LABELS.get(serve, "") if isinstance(serve, str) else "",
-        ])
+        ]
+        if has_players:
+            row += [str(player["number"]), _text_cell(player["name"])] if player else ["", ""]
+        writer.writerow(row)
     return "\ufeff" + buffer.getvalue()
 
 

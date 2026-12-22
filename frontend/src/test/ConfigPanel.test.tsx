@@ -8,6 +8,7 @@ import { renderWithI18n, mockCustomization } from './helpers';
 
 // Mock the API module
 vi.mock('../api/board', () => ({
+  getBoardRosters: vi.fn().mockResolvedValue({ options: [], team_1: null, team_2: null }),
   getBoardGroups: vi.fn().mockResolvedValue({
     groups: [{ id: null, name: 'All teams', kind: 'all', count: 1 }],
     selected_id: null,
@@ -41,6 +42,8 @@ vi.mock('../api/presets', () => ({
 
 const saveCustomization = vi.fn().mockResolvedValue({ success: true });
 
+const setRosters = vi.fn().mockResolvedValue({ success: true });
+
 const defaultProps = {
   oid: 'test-oid',
   customization: mockCustomization,
@@ -50,6 +53,7 @@ const defaultProps = {
   // raw API — a direct conditional PUT would share its revision with any
   // display/rule action still in flight.
   saveCustomization,
+  setRosters,
   onBack: vi.fn(),
   onLogout: vi.fn(),
   onCustomizationSaved: vi.fn(),
@@ -474,6 +478,101 @@ describe('ConfigPanel option loading failures', () => {
     const picker = await screen.findByTestId('team-group-picker');
     fireEvent.change(picker, { target: { value: '4' } });
     await screen.findByTestId('options-error-banner');
+  });
+});
+
+describe('ConfigPanel player rosters', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('sends nothing about rosters on a board that uses none', async () => {
+    renderWithI18n(<ConfigPanel {...defaultProps} />);
+    fireEvent.change(await screen.findByTestId('team-1-name-selector'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('save-button'));
+    await waitFor(() => expect(saveCustomization).toHaveBeenCalled());
+    expect(setRosters).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('team-1-roster')).toBeNull();
+  });
+
+  it('saves the chosen roster after the teams', async () => {
+    const roster = { id: 9, team_name: 'Home', category: 'Senior' };
+    vi.mocked(boardApi.getBoardRosters).mockResolvedValueOnce({
+      options: [roster],
+      team_1: null,
+      team_2: null,
+    });
+    renderWithI18n(
+      <ConfigPanel
+        {...defaultProps}
+        customization={{ 'Team 1 Name': 'Home', 'Team 2 Name': 'B' }}
+      />,
+    );
+    fireEvent.change(await screen.findByTestId('team-1-roster'), { target: { value: '9' } });
+    fireEvent.click(screen.getByTestId('save-button'));
+    await waitFor(() => expect(setRosters).toHaveBeenCalledWith({ team_1: 9 }));
+    expect(saveCustomization.mock.invocationCallOrder[0]!).toBeLessThan(
+      setRosters.mock.invocationCallOrder[0]!,
+    );
+    await waitFor(() => expect(screen.getByTestId('save-button')).toBeDisabled());
+  });
+});
+
+describe('ConfigPanel rosters changed elsewhere', () => {
+  const senior = {
+    id: 1,
+    team_id: 1,
+    enabled: true,
+    team_name: 'Home',
+    category: 'Senior',
+    players: [],
+  };
+  const rival = { id: 3, team_id: 1, enabled: true, team_name: 'Rival', category: '', players: [] };
+  const customization = { 'Team 1 Name': 'Home', 'Team 2 Name': 'Rival' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(boardApi.getBoardRosters).mockResolvedValue({
+      options: [senior, rival],
+      team_1: senior,
+      team_2: null,
+    });
+  });
+  afterEach(() => {
+    vi.mocked(boardApi.getBoardRosters).mockResolvedValue({
+      options: [],
+      team_1: null,
+      team_2: null,
+    });
+  });
+
+  function saved(one: number | null, two: number | null) {
+    saveCustomization.mockResolvedValueOnce({
+      success: true,
+      state: { team_1: { roster_id: one }, team_2: { roster_id: two } },
+    });
+  }
+
+  it('leaves a side alone when the operator did not touch it', async () => {
+    // Meanwhile another device moved team 1 to another roster.
+    saved(2, null);
+    renderWithI18n(<ConfigPanel {...defaultProps} customization={customization} />);
+    fireEvent.change(await screen.findByTestId('team-2-roster'), { target: { value: '3' } });
+    fireEvent.click(screen.getByTestId('save-button'));
+    await waitFor(() => expect(setRosters).toHaveBeenCalledWith({ team_2: 3 }));
+    // …and shows what the board has now.
+    await waitFor(() => expect(boardApi.getBoardRosters).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps the panel unsaved and reads the rosters again when one is gone', async () => {
+    saved(1, null);
+    setRosters.mockResolvedValueOnce({ success: false, message: 'Roster not found.' });
+    renderWithI18n(<ConfigPanel {...defaultProps} customization={customization} />);
+    fireEvent.change(await screen.findByTestId('team-2-roster'), { target: { value: '3' } });
+    fireEvent.click(screen.getByTestId('save-button'));
+    expect(await screen.findByText('Roster not found.')).toBeInTheDocument();
+    expect(screen.getByTestId('save-button')).toBeEnabled();
+    await waitFor(() => expect(boardApi.getBoardRosters).toHaveBeenCalledTimes(2));
   });
 });
 

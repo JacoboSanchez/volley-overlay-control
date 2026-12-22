@@ -14,6 +14,72 @@ archive by hand.
 
 ## [Unreleased]
 
+### Added
+
+- **Player rosters.** The Teams page has a new **Player rosters** block with
+  optional lists of players (number, name, position, available or not) for
+  your own teams and for global ones. Only you see them. A team can have one
+  per category, players can be pasted as a list ("7 Marta Ruiz" per line), and
+  **Collect player statistics** turns a roster off without deleting it. If the
+  team is deleted the roster stays, marked **Team deleted**, and can be moved
+  to another team.
+- **Record who scored each point.** When a team on the board has a player
+  roster, its settings card offers it (**Player roster**), picked for you when
+  the team has only one. From then on, after the point type the board asks
+  which player scored, or which rival made the error if that team has a
+  roster too. **Unassigned** and **Quick point** are always there. **Record
+  the player**, in the Stats section, turns the question off on one device.
+  Boards without a roster work as before.
+- **More charts in the match report.** A new **Teams in detail** section
+  compares both teams by set and by stretch of the set: points per set by how
+  they were won, points at the start, middle and end of the sets, reception
+  efficiency per set, and own errors by cause. Each chart appears only when
+  the match recorded what it needs.
+- **Top players in the match report.** For each team with recorded players:
+  who led in points, kills, aces, blocks, balance and the end of the sets, how
+  the top scorers added up their points through the match, and every scorer's
+  points by set.
+- **Player statistics in the match report.** A new **Players** section has one
+  table per team with recorded players: points, kills, aces, blocks, errors and
+  balance, for the match or for one set, with what was left unassigned. The
+  timeline names the player of each point, and the CSV gains `player_number`
+  and `player_name`. The match keeps its own copy of the names, so editing the
+  roster later does not change it. Matches without players look as before.
+- **Choose a roster on the board (API).** `GET /api/v1/board/rosters` lists the
+  owner's rosters a board can use and `PUT /api/v1/board/rosters` sets the one
+  of each team, or none. It works with the shared control link, so whoever
+  runs the board can read the players of the owner's rosters. Changing a team's name
+  takes its roster off. The board state carries `team_1.roster_id` and
+  `team_2.roster_id`; the overlay output carries nothing about rosters.
+- **Record who played the point (API).** `POST /api/v1/game/add-point` accepts
+  `player_id` with a `point_type`: the player who won the point or, for
+  `opp_error`, the opponent who made the error. The audit log keeps the
+  player's number and name, so later roster edits do not change recorded
+  matches. If the player is no longer in the roster the point still counts,
+  without a player.
+- **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
+  `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
+  (number, name, position, available) for any team the user can see, global
+  catalog teams included. Rosters are private to their owner. A team can have
+  several, told apart by a category label. Deleting a team keeps its rosters,
+  which can then be moved to another team, and replacing the global catalog
+  reattaches them by team name. Migration `0012_player_rosters` (two new
+  tables) runs automatically on start.
+
+### Changed
+
+- Refreshed the README screenshot of the logo import, whose Teams page now
+  shows the player rosters.
+- The demo names in the README screenshots of the Administration page and the
+  Duna scoreboard are now English, like the rest.
+
+### Fixed
+
+- The bars of the match report now show in a printout or PDF. Browsers left
+  them out unless background graphics were turned on.
+- Keyboard shortcuts no longer act behind the point-type picker. Pressing the
+  other team's key there scored the half-answered point for that team.
+
 ## [7.8.0] - 2026-12-19
 
 ### Added

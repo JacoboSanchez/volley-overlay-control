@@ -8,6 +8,7 @@ import { renderWithI18n, mockCustomization } from './helpers';
 // Mock the API module — everything ConfigPanel fetches on mount, plus the
 // overlay list the switcher's useOverlays() loads.
 vi.mock('../api/board', () => ({
+  getBoardRosters: vi.fn().mockResolvedValue({ options: [], team_1: null, team_2: null }),
   getBoardGroups: vi.fn().mockResolvedValue({
     groups: [{ id: null, name: 'All teams', kind: 'all', count: 1 }],
     selected_id: null,
@@ -164,6 +165,8 @@ describe('OverlaySwitcher (in ConfigPanel)', () => {
     setRules: vi.fn().mockResolvedValue({ success: true }),
     setAutoSwapSides: vi.fn().mockResolvedValue({ success: true }),
     saveCustomization: vi.fn().mockResolvedValue({ success: true }),
+
+    setRosters: vi.fn().mockResolvedValue({ success: true }),
     onBack: vi.fn(),
     onLogout: vi.fn(),
     onCustomizationSaved: vi.fn(),

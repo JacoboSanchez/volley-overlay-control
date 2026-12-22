@@ -10,8 +10,10 @@ board's asyncio lock across the hop, so mutations stay serialized.
 """
 
 from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app import rosters_service
 from app.api.dependencies import get_mutation_session
 from app.api.game_service import GameService
 from app.api.schemas import (
@@ -23,8 +25,12 @@ from app.api.schemas import (
     TeamActionRequest,
 )
 from app.api.session_manager import GameSession
+from app.db.engine import get_db
+from app.overlay_key import split_skey
 
 router = APIRouter()
+
+PLAYER_NOT_RECORDED = "Player not found in the roster. The point was recorded without a player."
 
 
 @router.post(
@@ -32,12 +38,29 @@ router = APIRouter()
     response_model=ActionResponse,
 )
 async def add_point(req: AddPointRequest,
-                    session: GameSession = Depends(get_mutation_session)) -> ActionResponse:
-    return await run_in_threadpool(
-        GameService.add_point,
+                    session: GameSession = Depends(get_mutation_session),
+                    db: Session = Depends(get_db, scope="function")) -> ActionResponse:
+    return await run_in_threadpool(_add_point, req, session, db)
+
+
+def _add_point(req: AddPointRequest, session: GameSession, db: Session) -> ActionResponse:
+    player = None
+    if req.player_id is not None and not req.undo:
+        # An error is made by the side that loses the point.
+        side = 3 - req.team if req.point_type == "opp_error" else req.team
+        owner_id, _oid = split_skey(session.skey)
+        player = rosters_service.player_tag(
+            db, owner_id, session.roster_ids[side], req.player_id,
+        )
+    result = GameService.add_point(
         session, req.team, req.undo,
-        point_type=req.point_type, error_type=req.error_type,
+        point_type=req.point_type, error_type=req.error_type, player=player,
     )
+    # The rally was played either way: a player who has just left the roster
+    # must not cost the operator the point.
+    if result.success and req.player_id is not None and not req.undo and player is None:
+        result.message = PLAYER_NOT_RECORDED
+    return result
 
 
 @router.post(

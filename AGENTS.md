@@ -95,6 +95,7 @@ volley-overlay-control/
 │   ├── overlay_key.py         # Storage-key helpers — make_skey/split_skey ("<user_id>:<oid>")
 │   ├── overlays_service.py    # Per-user overlay CRUD + public_token / skey resolution
 │   ├── tournaments_service.py # Tournaments: shareable sets of match reports, phases, auto-add
+│   ├── rosters_service.py     # Per-user player rosters for global or custom teams
 │   ├── teams_service.py       # DB-backed team lists, global catalog, groups, per-user custom teams + seeding
 │   ├── presets_service.py     # DB-backed overlay/theme presets
 │   ├── settings_service.py    # DB-backed app settings (env-seed-then-DB-override, e.g. REGISTRATION_OPEN)
@@ -317,6 +318,8 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/overlays/{oid}/regenerate-control-token` | `POST` — mint a fresh control token, revoking the previously-shared `/board?c=` link |
 | `/api/v1/admin/users`, `/api/v1/admin/registration` | Admin user management + registration toggle (`require_admin`) |
 | `/api/v1/matches/{match_id}/sign-url` | `POST` — owner mints an HMAC-signed (`MATCH_REPORT_SIGNING_SECRET`) capability URL for `/match/{id}/report` |
+| `/api/v1/my/rosters[/{id}]` | Owner CRUD for player rosters: private, optional player lists for a global or custom team. |
+| `/api/v1/board/rosters?oid=X` | `GET` the rosters a board can use and the chosen ones with their players / `PUT` the roster of each team |
 | `/api/v1/tournaments[/{id}]`, `…/matches[/remove\|/phase]`, `…/regenerate-token` | Owner CRUD for tournaments (shown as **Events** in the UI and at `/event/{share_token}`; the API, database and code keep the name *tournament*) — named sets of match reports with a permanent share token, optional phases, auto-add overlays and the phase auto-added matches are filed under (`app/tournaments_service.py`). The owner UI is `frontend/src/pages/TournamentView.tsx` + `frontend/src/components/tournaments/` |
 | `/api/v1/session/rules?oid=X` | `POST` — update match rules (mode, points, sets) for the session |
 | `/api/v1/audit?oid=X[&limit=N]` | Most-recent records from the per-overlay action audit log |

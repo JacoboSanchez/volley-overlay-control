@@ -2,14 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   getBoardGroupTeams,
   getBoardGroups,
+  getBoardRosters,
   getLinks,
   getStyleCapabilities,
   getStyles,
   setBoardSelectedGroup,
 } from '../../api/board';
-import type { BoardGroup, StyleCapabilities } from '../../api/board';
+import type { BoardGroup, BoardRosterOption, StyleCapabilities } from '../../api/board';
 import type { PredefinedTeams } from '../TeamCard';
 import type { LinksSectionLinks } from './LinksSection';
+import type { LinkedRosters } from './useRosterChoice';
 
 export interface ConfigOptions {
   /** Teams offered by the selected group's picker. */
@@ -20,6 +22,12 @@ export interface ConfigOptions {
   styles: string[];
   styleCaps: Record<string, StyleCapabilities>;
   links: LinksSectionLinks | null;
+  /** The owner's player rosters this board can use. */
+  rosters: BoardRosterOption[];
+  /** The roster each team uses now. */
+  linkedRosters: LinkedRosters;
+  /** Note what was just saved, without another request. */
+  setLinkedRosters: (rosters: LinkedRosters) => void;
   /** True while the first (or a retried) load is in flight. */
   loading: boolean;
   /**
@@ -36,8 +44,9 @@ function warn(what: string, reason: unknown): void {
 }
 
 /**
- * The four remote lookups the config panel's dropdowns are built from
- * (team groups, output links, overlay styles, per-style capabilities) plus
+ * The five remote lookups the config panel's dropdowns are built from
+ * (team groups, output links, overlay styles, per-style capabilities, player
+ * rosters) plus
  * the group-scoped team list that depends on the remembered selection.
  *
  * These used to be five bare `.catch(console.warn)` calls, which left the
@@ -55,6 +64,8 @@ export function useConfigOptions(oid: string): ConfigOptions {
   const [styles, setStyles] = useState<string[]>([]);
   const [styleCaps, setStyleCaps] = useState<Record<string, StyleCapabilities>>({});
   const [links, setLinks] = useState<LinksSectionLinks | null>(null);
+  const [rosters, setRosters] = useState<BoardRosterOption[]>([]);
+  const [linkedRosters, setLinkedRosters] = useState<LinkedRosters>({ 1: null, 2: null });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   // Bumped by `reload` to re-run both effects without changing `oid`.
@@ -68,12 +79,13 @@ export function useConfigOptions(oid: string): ConfigOptions {
     setLoading(true);
     setFailed(false);
     void (async () => {
-      // allSettled, not all: one dead lookup must not blank the other three.
-      const [groupsRes, linksRes, stylesRes, capsRes] = await Promise.allSettled([
+      // allSettled, not all: one dead lookup must not blank the others.
+      const [groupsRes, linksRes, stylesRes, capsRes, rostersRes] = await Promise.allSettled([
         getBoardGroups(oid),
         getLinks(oid),
         getStyles(oid),
         getStyleCapabilities(oid),
+        getBoardRosters(oid),
       ]);
       if (cancelled) return;
       if (groupsRes.status === 'fulfilled') {
@@ -89,7 +101,17 @@ export function useConfigOptions(oid: string): ConfigOptions {
       if (capsRes.status === 'fulfilled') setStyleCaps(capsRes.value);
       else warn('the style capabilities', capsRes.reason);
 
-      setFailed([groupsRes, linksRes, stylesRes, capsRes].some((r) => r.status === 'rejected'));
+      if (rostersRes.status === 'fulfilled') {
+        const { options, team_1, team_2 } = rostersRes.value;
+        setRosters(options);
+        setLinkedRosters({ 1: team_1 ?? null, 2: team_2 ?? null });
+      } else {
+        warn('the player rosters', rostersRes.reason);
+      }
+
+      setFailed(
+        [groupsRes, linksRes, stylesRes, capsRes, rostersRes].some((r) => r.status === 'rejected'),
+      );
       setLoading(false);
       // Only unblock the team fetch when the remembered selection is real;
       // otherwise it would run against a default that isn't the operator's.
@@ -139,6 +161,9 @@ export function useConfigOptions(oid: string): ConfigOptions {
     styles,
     styleCaps,
     links,
+    rosters,
+    linkedRosters,
+    setLinkedRosters,
     loading,
     failed,
     reload,

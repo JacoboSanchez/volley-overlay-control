@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useI18n, type Translate } from '../i18n';
 import type { AuditFeed } from '../hooks/useAuditFeed';
-import type { AuditRecord } from '../api/board';
+import { POINT_TYPES, type AuditRecord } from '../api/board';
 import ActionChip from './ActionChip';
 import { classifyChip } from '../utils/chipCatalogue';
 
@@ -44,6 +44,16 @@ function safeNumber(value: unknown, fallback: string | number = '?'): string | n
   return fallback;
 }
 
+/** The player a point was recorded for, as saved with the point. The type
+ *  goes with it: for an opponent error it is a player of the other team. */
+function playerSuffix(params: Record<string, unknown>, t: Translate): string {
+  const player = params.player as { number?: unknown; name?: unknown } | undefined;
+  if (typeof player?.name !== 'string') return '';
+  const type = POINT_TYPES.find((pt) => pt === params.point_type);
+  const label = type ? `${t(`pointType.${type}`)}: ` : '';
+  return ` · ${label}${safeNumber(player.number)} ${player.name}`;
+}
+
 function actionLabel(record: AuditRecord, t: Translate): string {
   const params = record.params ?? {};
   const team = teamLabel((params as Record<string, unknown>).team);
@@ -55,7 +65,7 @@ function actionLabel(record: AuditRecord, t: Translate): string {
   // through but read as if it were a fresh action.
   switch (record.action) {
     case 'add_point':
-      return t('history.action.point', { team }) + undoSuffix;
+      return t('history.action.point', { team }) + playerSuffix(params, t) + undoSuffix;
     case 'add_set':
       return t('history.action.set', { team }) + undoSuffix;
     case 'add_timeout':

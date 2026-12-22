@@ -125,6 +125,38 @@ class GameCustomizationService:
         session.persist_meta()
 
     @classmethod
+    def set_rosters(
+        cls, session: GameSession, roster_ids: dict[int, int | None],
+    ) -> ActionResponse:
+        """Choose the player roster of the teams in *roster_ids* (``None`` =
+        none). The caller has checked that they belong to the board's owner.
+
+        Broadcast so every control tab offers the same players. The overlay
+        output carries nothing about rosters."""
+        session.roster_ids.update(roster_ids)
+        session.persist_meta()
+        state_response = _service(cls).get_state(session)
+        _service(cls)._broadcast(session, state_response)
+        return ActionResponse(success=True, state=state_response)
+
+    @staticmethod
+    def _set_model(session: GameSession, model: dict[str, Any]) -> None:
+        """Replace the customization, taking the roster off a changed team.
+
+        A roster belongs to the team that was playing, not to its side."""
+        before = {team: session.customization.get_team_name(team) for team in (1, 2)}
+        session.customization.set_model(model)
+        changed = [
+            team for team, name in before.items()
+            if session.roster_ids[team] is not None
+            and session.customization.get_team_name(team) != name
+        ]
+        for team in changed:
+            session.roster_ids[team] = None
+        if changed:
+            session.persist_meta()
+
+    @classmethod
     def update_customization(
         cls,
         session: GameSession,
@@ -210,7 +242,7 @@ class GameCustomizationService:
         # (e.g. Team 1 Logo Fit, Color 3, Text Color 3)
         current = session.customization.get_model()
         merged = {**current, **filtered}
-        session.customization.set_model(merged)
+        cls._set_model(session, merged)
         session.backend.save_json_customization(merged)
         # A write just made the session's view authoritative — prime the
         # cache so the next refresh short-circuits instead of fetching
