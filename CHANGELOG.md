@@ -66,6 +66,11 @@ archive by hand.
   reattaches them by team name. Migration `0012_player_rosters` (two new
   tables) runs automatically on start.
 
+### Changed
+
+- Refreshed the README screenshot of the logo import, whose Teams page now
+  shows the player rosters.
+
 ### Fixed
 
 - The bars of the match report now show in a printout or PDF. Browsers left
