@@ -204,7 +204,7 @@ REPORT_TEMPLATE = """<!doctype html>
   .seg {{ flex: 0 0 0; min-width: 2px; }}
   /* Bars and dots are backgrounds, which browsers leave out of a printout
      unless told otherwise: without them these charts print empty. */
-  .seg, .dot, .fill, .track, .tp-cell, .tp-shade {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+  .seg, .dot, .fill, .pl-bar, .track, .tp-cell, .tp-shade {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .lead-legend, .legend {{ display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 14px; color: var(--muted); }}
   .lead-item {{ display: inline-flex; align-items: center; }}
   .lead-item b {{ margin-left: 6px; color: var(--fg); }}

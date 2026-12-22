@@ -213,3 +213,11 @@ def test_set_without_tags_distinguished_from_zero_errors(monkeypatch):
 def test_lead_shares_round_to_a_whole_match():
     html = render_lead_share(_data(["122"]))
     assert sum(map(int, re.findall(r"<b>([0-9]+)%</b>", html))) == 100
+
+
+def test_player_bars_are_printed():
+    # Browsers leave backgrounds out of a printout unless told otherwise.
+    rule = next(
+        line for line in REPORT_TEMPLATE.splitlines() if " print-color-adjust: exact" in line
+    )
+    assert ".pl-bar," in rule
