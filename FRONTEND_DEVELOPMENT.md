@@ -72,7 +72,9 @@ on boot to learn whether the visitor is authenticated. Two guards gate routes:
 | `/board` | RequireAuth | `App` (the scoreboard control screen) | Control a single overlay via `?oid=` |
 | `/` | RequireAuth | `AccountHome` | Account dashboard / landing |
 | `/overlays` | RequireAuth | `OverlaysPage` | Create overlays, copy OBS output URLs |
+| `/board?…&view=analyst` | same as `/board` | `AnalystView` | A second person tags each point's type and player; never changes the score |
 | `/teams` | RequireAuth | `TeamsPage` | Manage the caller's team catalog (DB-backed) |
+| `/teams/rosters/:rosterId` | RequireAuth | `RosterStatsPage` | A roster's statistics across its finished matches |
 | `/presets` | RequireAuth | `PresetsPage` | Manage saved customization presets |
 | `/reports` | RequireAuth | `ReportsPage` | Per-overlay match reports |
 | `/account` | RequireAuth | `AccountSettingsPage` | Profile (display name, email) |
@@ -262,7 +264,7 @@ All endpoints are under the `/api/v1/` prefix. State-changing endpoints require 
 ### Paging the list endpoints
 
 Every listing whose size grows with usage takes `limit` and `offset`:
-`GET /teams/catalog`, `/my/groups`, `/overlays`, `/icons`,
+`GET /teams/catalog`, `/my/groups`, `/my/rosters`, `/overlays`, `/icons`,
 `/customization/presets`, `/admin/team-groups`, `/admin/presets` and
 `/admin/users`.
 
@@ -367,7 +369,7 @@ All game actions return an `ActionResponse`:
 {
   "success": true,
   "state": { ... },   // Full GameStateResponse
-  "message": null      // Error message if success=false
+  "message": null      // Error message if success=false; on add-point it can also be a notice with success=true
 }
 ```
 
@@ -386,7 +388,8 @@ Add or undo a point.
 - **Optional point classification** (ignored on undo): pass `point_type`
   (`ace` \| `kill` \| `block` \| `opp_error`) to tag how the rally was won. For
   opponent errors you may additionally pass `error_type` (`serve_error` \|
-  `attack_error` \| `reception_error` \| `ball_handling` \| `net_fault` \|
+  `attack_error` \| `reception_error` \| `set_error` \| `defense_error` \|
+  `ball_handling` \| `net_fault` \|
   `position_fault` \| `other`) — rejected with `422` unless `point_type` is
   `opp_error`. Both are optional; omitting them records an untyped point. The
   tags are aggregated per team in `/api/v1/matches/live/stats`
@@ -395,6 +398,36 @@ Add or undo a point.
   ```json
   {"team": 1, "point_type": "opp_error", "error_type": "serve_error"}
   ```
+
+- **Optional player** (ignored on undo): with a `point_type`, pass
+  `player_id`, a player of the roster in use (`GET /board/rosters`). For
+  `ace`, `kill` and `block` it is a player of `team`; for `opp_error`, the
+  player of the **other** team who made the error. `422` without a
+  `point_type`. If the player is not in that roster the point is recorded
+  without one and the successful response carries a `message`. The audit
+  record's params hold `player: {id, number, name, roster_id}`. Player data never
+  reaches the overlay or spectator output, but the match report and its CSV
+  name the players to whoever can open them.
+
+#### `POST /api/v1/game/amend-point?oid=<OID>`
+
+Correct how a recorded point was won, or by whom. The score does not change.
+
+```json
+{"ts": 1714508400.123, "point_type": "kill", "player_id": 12}
+```
+
+- `ts` is the `ts` of the point's `add_point` record in `GET /audit`.
+- `point_type` and `error_type` replace the recorded ones; left out, they are
+  cleared. The rules of `add-point` apply (`422` otherwise).
+- `player_id` works as in `add-point`; `null` unassigns the player. Left out,
+  the recorded player stays if the correction still concerns the same team.
+- `success: false` with a `message`, and nothing changed, when the point was
+  undone or the player is not in the roster in use.
+- It works until the board is reset. Once the match is over, its archived
+  report is corrected too.
+- `GET /audit` returns the point with the corrected tags, and clients get an
+  `audit_invalidate`.
 
 #### `POST /api/v1/game/add-set?oid=<OID>`
 
@@ -668,6 +701,56 @@ Responses:
 
 `X-Forwarded-For` is honoured for rate-limit bucketing when the app sits behind a reverse proxy. Configure uvicorn with `--proxy-headers` to also rewrite `request.client.host`.
 
+### Player rosters
+
+Owner-only (`vsession` cookie). A roster is a private list of players for a
+team: a global one or one of the caller's custom teams.
+
+| Method | Path | Body | Returns |
+|--------|------|------|---------|
+| `GET` | `/api/v1/my/rosters` | — | `Roster[]` (paged) |
+| `POST` | `/api/v1/my/rosters` | `{team_id, category?, enabled?, players?}` | `201` `Roster` |
+| `PATCH` | `/api/v1/my/rosters/{id}` | `{team_id?, category?, enabled?, players?}` | `Roster` |
+| `DELETE` | `/api/v1/my/rosters/{id}` | — | `{ok: true}` |
+| `GET` | `/api/v1/my/rosters/{id}/stats` | — | `RosterStats` |
+
+`Roster` is `{id, team_id, team_name, category, enabled, players: [{id,
+number, name, position, available}]}`, players sorted by number. `position`
+is `setter`, `outside`, `opposite`, `middle`, `libero` or `null`. `team_id`
+is `null` once the team was deleted; `team_name` is then its last name, and
+`PATCH` with a `team_id` moves the roster to another team. `PATCH`'s
+`players` is the **complete list** (≤60): an entry with an `id` edits that
+player, one without adds a player, and a player left out is removed. A
+repeated number is a `400`; a second roster for the same team with the same
+category (case-insensitive) is a `409`.
+
+`RosterStats` is `{team_name, category, players, matches, omitted,
+tournaments}`: the archived matches the roster was used in, newest first (at
+most 500; `omitted` counts the older ones). Each match has its result from
+the roster's side and one line per player (`kill`, `ace`, `block`, `error`);
+the line with `player_id: null` is what nobody was given, and `untyped` the
+team's points without a type. Nothing is added up, so a client can filter by
+date or tournament without asking again. `players` also names those who left
+the roster since (`in_roster: false`). A match counts for the roster its team
+had when the match was archived; points of a player of another roster count
+as nobody's. A match with the roster on both sides is listed once per `team`.
+
+A board uses at most one roster per team, always of the board's owner:
+
+- `GET /api/v1/board/rosters?oid=<OID>` returns `{options: [{id, team_name,
+  category}], team_1: Roster | null, team_2: Roster | null}`. `options` are
+  the rosters with statistics on; `team_1` / `team_2` are the chosen ones,
+  with their players.
+- `PUT /api/v1/board/rosters?oid=<OID>` with `{team_1?, team_2?}` (a roster id
+  or `null`) changes the teams sent and returns an `ActionResponse`. It is a
+  board mutation, so it takes `X-Expected-State-Revision`.
+
+Changing a team's name through `PUT /customization` takes its roster off.
+`team_1.roster_id` / `team_2.roster_id` in the state tell every control client
+that another roster was chosen. They do not change when the owner edits,
+deletes or switches off the chosen one; `GET /board/rosters` then returns
+`null` for it.
+
 ### Tournaments
 
 Owner-only (`vsession` cookie). A tournament — an **Event** in the UI
@@ -886,7 +969,7 @@ Two message types, both carrying the log's mutation counter in
   `GET /audit` would return for it.
 - **`audit_invalidate`** — something changed that is not a simple append:
   an undo tombstone hid an earlier record, a rapid-pair recovery restored
-  one, the log was cleared at match reset, or rotation discarded history.
+  one, a point was corrected, the log was cleared at match reset, or rotation discarded history.
   Re-read `GET /audit`.
 
 **How a client is expected to consume this.** Hold the records you last
@@ -957,6 +1040,7 @@ This is the shape exposed by `/api/v1/state` and the WebSocket stream. It is **n
 | `timeouts_by_set` | object | Per-set timeout history: `{"set_1": 2, "set_2": 0, ...}`. The `timeouts` field above mirrors the current-set entry. |
 | `scores` | object | Per-set scores: `{"set_1": 5, "set_2": 0, ...}` |
 | `serving` | bool | Whether this team currently has serve |
+| `roster_id` | int \| null | The player roster chosen for this team |
 
 ### Customization Model
 

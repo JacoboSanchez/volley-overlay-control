@@ -3,6 +3,14 @@ import { useI18n, type Translate } from '../i18n';
 import type { AuditFeed } from '../hooks/useAuditFeed';
 import type { AuditRecord } from '../api/board';
 import ActionChip from './ActionChip';
+import {
+  isPoint,
+  missesPlayer,
+  runningScore,
+  safeNumber,
+  tagLabel,
+  type Squads,
+} from '../utils/auditPoints';
 import { classifyChip } from '../utils/chipCatalogue';
 
 export interface RecentAuditDrawerProps {
@@ -17,6 +25,15 @@ export interface RecentAuditDrawerProps {
   /** Maximum records shown in the drawer. */
   limit?: number | undefined;
   onClose: () => void;
+  /** Correct a recorded point. Without it the rows are plain text. */
+  onEditPoint?: ((record: AuditRecord) => void) | undefined;
+  /** Whether a point is being corrected in a dialog over the drawer. */
+  editing?: boolean | undefined;
+  /** The players each team can record points for. */
+  squads?: Squads | undefined;
+  /** Show the points of the match that miss their player instead. */
+  unassignedOnly?: boolean | undefined;
+  onUnassignedOnlyChange?: ((on: boolean) => void) | undefined;
 }
 
 function formatRelative(now: number, ts: number, t: Translate): string {
@@ -38,12 +55,6 @@ function teamLabel(team: unknown): string | number {
   return '?';
 }
 
-function safeNumber(value: unknown, fallback: string | number = '?'): string | number {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.trim() !== '') return value;
-  return fallback;
-}
-
 function actionLabel(record: AuditRecord, t: Translate): string {
   const params = record.params ?? {};
   const team = teamLabel((params as Record<string, unknown>).team);
@@ -55,7 +66,10 @@ function actionLabel(record: AuditRecord, t: Translate): string {
   // through but read as if it were a fresh action.
   switch (record.action) {
     case 'add_point':
-      return t('history.action.point', { team }) + undoSuffix;
+      return (
+        [t('history.action.point', { team }), tagLabel(params, t)].filter(Boolean).join(' · ') +
+        undoSuffix
+      );
     case 'add_set':
       return t('history.action.set', { team }) + undoSuffix;
     case 'add_timeout':
@@ -74,17 +88,6 @@ function actionLabel(record: AuditRecord, t: Translate): string {
   }
 }
 
-function runningScore(record: AuditRecord): string | null {
-  const result = record.result as Record<string, unknown> | undefined;
-  if (!result) return null;
-  const t1 = (result.team_1 as Record<string, unknown> | undefined)?.score;
-  const t2 = (result.team_2 as Record<string, unknown> | undefined)?.score;
-  if (typeof t1 === 'number' && typeof t2 === 'number') {
-    return `${t1}–${t2}`;
-  }
-  return null;
-}
-
 /**
  * Slide-in drawer that shows the most recent audit entries for the
  * current OID. Intentionally **not** a modal — the operator can
@@ -101,16 +104,27 @@ export default function RecentAuditDrawer({
   audit,
   limit = 20,
   onClose,
+  onEditPoint,
+  editing = false,
+  squads,
+  unassignedOnly = false,
+  onUnassignedOnlyChange,
 }: RecentAuditDrawerProps) {
   const { t } = useI18n();
   const { loading, error, refresh } = audit;
   // The feed keeps records oldest-first, as the API returns them; the
   // drawer reads newest-at-the-top. ``reverse`` on a copy is O(n) against
   // an already-ordered page, where a sort would be O(n log n).
+  const canAssign = !!onEditPoint && !!squads && (squads[1].length > 0 || squads[2].length > 0);
+  const showUnassigned = canAssign && unassignedOnly;
   const records = useMemo(
-    () => [...audit.records].reverse().slice(0, limit),
-    [audit.records, limit],
+    () =>
+      showUnassigned && squads
+        ? audit.records.filter((r) => missesPlayer(r, squads)).reverse()
+        : [...audit.records].reverse().slice(0, limit),
+    [audit.records, limit, showUnassigned, squads],
   );
+  const listRef = useRef<HTMLOListElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // Computed each render — formatRelative runs once per row and the
@@ -123,15 +137,51 @@ export default function RecentAuditDrawer({
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // The dialog over the drawer answers its own Escape.
+      if (e.key === 'Escape' && !editing) {
         e.stopPropagation();
         onClose();
       }
     };
     document.addEventListener('keydown', onKey);
-    setTimeout(() => closeBtnRef.current?.focus(), 30);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, editing]);
+
+  // Apart from the effect above, which runs again on every render of the
+  // board: that would take the focus from a row or from the dialog.
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = window.setTimeout(() => closeBtnRef.current?.focus(), 30);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  // Give the focus back after a correction: to its row or, once the row
+  // left the list, to the next one.
+  const editedTsRef = useRef<number | null>(null);
+  useEffect(() => {
+    const ts = editedTsRef.current;
+    if (!open || editing || ts === null || document.activeElement !== document.body) return;
+    const rows = [
+      ...(listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-ts]') ?? []),
+    ];
+    const row = rows.find((b) => Number(b.dataset.ts) <= ts) ?? rows.at(-1);
+    (row ?? closeBtnRef.current)?.focus();
+    if (Number(row?.dataset.ts) !== ts) editedTsRef.current = null;
+  }, [open, editing, records]);
+  // From the next tap or key on, the focus is the user's again.
+  useEffect(() => {
+    const disarm = () => {
+      editedTsRef.current = null;
+    };
+    if (!open) disarm();
+    if (!open || editing) return undefined;
+    document.addEventListener('pointerdown', disarm, true);
+    document.addEventListener('keydown', disarm, true);
+    return () => {
+      document.removeEventListener('pointerdown', disarm, true);
+      document.removeEventListener('keydown', disarm, true);
+    };
+  }, [open, editing]);
 
   if (!open) return null;
 
@@ -182,6 +232,18 @@ export default function RecentAuditDrawer({
         </header>
 
         <div className="recent-audit-body">
+          {canAssign && (
+            <button
+              type="button"
+              className="recent-audit-filter"
+              aria-pressed={showUnassigned}
+              onClick={() => onUnassignedOnlyChange?.(!showUnassigned)}
+              data-testid="recent-audit-unassigned"
+            >
+              {t('history.unassigned')}
+              {showUnassigned && !loading && ` (${records.length})`}
+            </button>
+          )}
           {error && (
             <div className="recent-audit-error" role="alert">
               {error}
@@ -191,10 +253,12 @@ export default function RecentAuditDrawer({
             <div className="recent-audit-empty">{t('history.loading')}</div>
           )}
           {!loading && !error && records.length === 0 && (
-            <div className="recent-audit-empty">{t('history.empty')}</div>
+            <div className="recent-audit-empty">
+              {t(showUnassigned ? 'history.unassignedEmpty' : 'history.empty')}
+            </div>
           )}
           {records.length > 0 && (
-            <ol className="recent-audit-list" data-testid="recent-audit-list">
+            <ol ref={listRef} className="recent-audit-list" data-testid="recent-audit-list">
               {records.map((record) => {
                 const params = record.params ?? {};
                 const team = params.team === 1 || params.team === 2 ? params.team : undefined;
@@ -203,15 +267,46 @@ export default function RecentAuditDrawer({
                 const label = actionLabel(record, t);
                 const score = runningScore(record);
                 const rel = formatRelative(now, record.ts, t);
+                const set = record.result?.score_set;
+                const content = (
+                  <>
+                    <ActionChip kind={kind} glyphOnly />
+                    <span className="recent-audit-row-label">{label}</span>
+                    {score && (
+                      <span className="recent-audit-row-score">
+                        {showUnassigned && typeof set === 'number'
+                          ? `${t('history.inSet', { set })} · ${score}`
+                          : score}
+                      </span>
+                    )}
+                    <span className="recent-audit-row-ts">{rel}</span>
+                  </>
+                );
+                const rowClass = `recent-audit-row recent-audit-row-${kind}${isUndo ? ' recent-audit-row-undo' : ''}`;
                 return (
                   <li
                     key={`${record.ts}:${record.action}:${team ?? '_'}`}
-                    className={`recent-audit-row recent-audit-row-${kind}${isUndo ? ' recent-audit-row-undo' : ''}`}
+                    className={onEditPoint && isPoint(record) ? undefined : rowClass}
                   >
-                    <ActionChip kind={kind} glyphOnly />
-                    <span className="recent-audit-row-label">{label}</span>
-                    {score && <span className="recent-audit-row-score">{score}</span>}
-                    <span className="recent-audit-row-ts">{rel}</span>
+                    {onEditPoint && isPoint(record) ? (
+                      <button
+                        type="button"
+                        className={`${rowClass} recent-audit-row-btn`}
+                        title={t('history.editPoint')}
+                        data-ts={record.ts}
+                        onClick={() => {
+                          editedTsRef.current = record.ts;
+                          onEditPoint(record);
+                        }}
+                      >
+                        {content}
+                        <span className="material-icons" aria-hidden="true">
+                          edit
+                        </span>
+                      </button>
+                    ) : (
+                      content
+                    )}
                   </li>
                 );
               })}

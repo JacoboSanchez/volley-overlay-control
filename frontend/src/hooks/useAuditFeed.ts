@@ -13,6 +13,9 @@ import type { AuditRecord } from '../api/board';
  */
 export const AUDIT_FEED_LIMIT = 60;
 
+/** The most ``GET /audit`` returns at once: more than any match records. */
+export const AUDIT_FULL_LIMIT = 1000;
+
 export interface AuditFeed {
   /** Records oldest-first, exactly as ``GET /audit`` returns them. */
   records: AuditRecord[];
@@ -45,7 +48,12 @@ export interface AuditFeed {
  * and for a reconnect. So the worst a bad frame costs is one extra fetch,
  * never a history that disagrees with the server.
  */
-export function useAuditFeed(oid: string | null, enabled: boolean): AuditFeed {
+export function useAuditFeed(oid: string | null, enabled: boolean, full = false): AuditFeed {
+  const limit = full ? AUDIT_FULL_LIMIT : AUDIT_FEED_LIMIT;
+  // For ``onAppend``, which must stay the same function: the board's
+  // connection depends on it and would be opened again.
+  const limitRef = useRef(limit);
+  limitRef.current = limit;
   const [records, setRecords] = useState<AuditRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +101,7 @@ export function useAuditFeed(oid: string | null, enabled: boolean): AuditFeed {
     setLoading(true);
 
     api
-      .getAudit(oid, AUDIT_FEED_LIMIT, controller.signal)
+      .getAudit(oid, limit, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
         setRecords(res.records ?? []);
@@ -115,7 +123,7 @@ export function useAuditFeed(oid: string | null, enabled: boolean): AuditFeed {
       controller.abort();
       if (abortRef.current === controller) abortRef.current = null;
     };
-  }, [oid, enabled, refreshTick]);
+  }, [oid, enabled, limit, refreshTick]);
 
   const onAppend = useCallback(
     (version: number, record: AuditRecord) => {
@@ -131,7 +139,7 @@ export function useAuditFeed(oid: string | null, enabled: boolean): AuditFeed {
         const next = [...prev, record];
         // Bounded like the fetch, so a long match can't grow this without
         // limit. Consumers slice their own window off the tail.
-        return next.length > AUDIT_FEED_LIMIT ? next.slice(-AUDIT_FEED_LIMIT) : next;
+        return next.length > limitRef.current ? next.slice(-limitRef.current) : next;
       });
     },
     [refresh],

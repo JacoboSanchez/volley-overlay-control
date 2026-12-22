@@ -16,6 +16,8 @@ vi.mock('../api/board', () => ({
   getCustomization: vi.fn(),
   getLinks: vi.fn(),
   addPoint: vi.fn(),
+  amendPoint: vi.fn(),
+  getAudit: vi.fn(),
   addSet: vi.fn(),
   addTimeout: vi.fn(),
   changeServe: vi.fn(),
@@ -25,6 +27,9 @@ vi.mock('../api/board', () => ({
   setVisibility: vi.fn(),
   setSimpleMode: vi.fn(),
   setSetSummary: vi.fn(),
+  POINT_TYPES: ['ace', 'kill', 'block', 'opp_error'],
+  ERROR_TYPES: ['other'],
+  getBoardRosters: vi.fn().mockResolvedValue({ options: [], team_1: null, team_2: null }),
   getBoardGroups: vi.fn().mockResolvedValue({ groups: [], selected_id: null }),
   getBoardGroupTeams: vi.fn().mockResolvedValue({}),
   setBoardSelectedGroup: vi.fn().mockResolvedValue({ ok: true, selected_id: null }),
@@ -126,6 +131,118 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByTestId('team-1-sets')).toBeInTheDocument();
       expect(screen.getByTestId('team-2-sets')).toBeInTheDocument();
+    });
+  });
+
+  describe('with a player roster', () => {
+    beforeEach(() => {
+      localStorage.setItem('volley_keyboardShortcuts', 'true');
+      localStorage.setItem('volley_gestureTourSeen', 'true');
+    });
+    afterEach(() => localStorage.clear());
+
+    const roster = {
+      id: 1,
+      team_name: 'Home',
+      category: '',
+      players: [{ id: 5, number: 7, name: 'Marta Ruiz', position: null, available: true }],
+    };
+
+    async function openBoard() {
+      vi.mocked(boardApi.initSession).mockResolvedValue({
+        success: true,
+        state: { ...mockGameState, team_1: { ...mockGameState.team_1, roster_id: 1 } },
+      });
+      vi.mocked(boardApi.getBoardRosters).mockResolvedValue({
+        options: [],
+        team_1: roster,
+        team_2: null,
+      } as unknown as boardApi.BoardRosters);
+      vi.mocked(boardApi.addPoint).mockResolvedValue({ success: true });
+      renderWithI18n(<App />);
+      const input = screen.getByPlaceholderText('my-overlay');
+      fireEvent.change(input, { target: { value: 'oid' } });
+      fireEvent.submit(input.closest('form')!);
+      await screen.findByTestId('team-1-score');
+      await waitFor(() => expect(boardApi.getBoardRosters).toHaveBeenCalled());
+      await act(async () => {});
+    }
+
+    it('asks for the player, and ignores shortcuts meanwhile', async () => {
+      await openBoard();
+      fireEvent.keyDown(document, { key: 'a' });
+      fireEvent.click(await screen.findByTestId('point-picker-kill'));
+      // B would otherwise reopen the picker for the other team, half answered.
+      fireEvent.keyDown(document, { key: 'b' });
+      fireEvent.click(screen.getByTestId('point-picker-player-7'));
+      await waitFor(() => expect(boardApi.addPoint).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(boardApi.addPoint).mock.calls[0]).toEqual([
+        'oid',
+        1,
+        false,
+        'kill',
+        undefined,
+        mockGameState.revision,
+        5,
+      ]);
+    });
+
+    it('corrects a recorded point from the history', async () => {
+      const point = (ts: number, point_type: string) => ({
+        ts,
+        action: 'add_point',
+        params: { team: 1 as const, undo: false, point_type },
+      });
+      const records = [point(1, 'kill'), point(2, 'opp_error')];
+      vi.mocked(boardApi.getAudit).mockResolvedValue({
+        oid: 'oid',
+        count: 2,
+        version: 1,
+        records,
+      } as unknown as boardApi.AuditResponse);
+      vi.mocked(boardApi.amendPoint).mockResolvedValue({ success: false });
+      await openBoard();
+      fireEvent.click(screen.getByRole('button', { name: 'History' }));
+      const row = (type: string) => screen.findByRole('button', { name: new RegExp(type) });
+
+      // Loading the whole match must not start the session again.
+      fireEvent.click(screen.getByTestId('recent-audit-unassigned'));
+      await waitFor(() =>
+        expect(boardApi.getAudit).toHaveBeenLastCalledWith('oid', 1000, expect.anything()),
+      );
+      expect(boardApi.initSession).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId('recent-audit-unassigned'));
+
+      fireEvent.click(await row('Kill'));
+      fireEvent.click(screen.getByTestId('point-picker-unassigned'));
+      await waitFor(() => expect(boardApi.amendPoint).toHaveBeenCalledTimes(1));
+      const { revision } = mockGameState;
+      expect(boardApi.amendPoint).toHaveBeenLastCalledWith(
+        'oid',
+        1,
+        { pointType: 'kill', errorType: undefined, playerId: null },
+        revision,
+      );
+      // It failed: the roster may have changed, so it is read again.
+      await waitFor(() => expect(boardApi.getBoardRosters).toHaveBeenCalledTimes(2));
+
+      // The other team has no players here: say nothing about its player.
+      fireEvent.click(await row('Opponent error'));
+      fireEvent.click(screen.getByTestId('point-picker-opp_error'));
+      await waitFor(() => expect(boardApi.amendPoint).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(boardApi.amendPoint).mock.calls[1]![2].playerId).toBeUndefined();
+    });
+
+    it('scores at once on a device that does not record players', async () => {
+      localStorage.setItem('volley_trackPlayers', 'false');
+      try {
+        await openBoard();
+        fireEvent.keyDown(document, { key: 'a' });
+        await waitFor(() => expect(boardApi.addPoint).toHaveBeenCalledTimes(1));
+        expect(screen.queryByTestId('point-picker-kill')).toBeNull();
+      } finally {
+        localStorage.removeItem('volley_trackPlayers');
+      }
     });
   });
 

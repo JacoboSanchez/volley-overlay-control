@@ -71,7 +71,10 @@ export interface GameActions {
     undo?: boolean,
     pointType?: api.PointType,
     errorType?: api.ErrorType,
+    playerId?: number,
   ) => Promise<ActionResponse>;
+  /** Correct how the point recorded at ``ts`` was won, or by whom. */
+  amendPoint: (ts: number, tags: api.PointTags) => Promise<ActionResponse>;
   addSet: (team: Team, undo?: boolean) => Promise<ActionResponse>;
   addTimeout: (team: Team, undo?: boolean) => Promise<ActionResponse>;
   changeServe: (team: Team) => Promise<ActionResponse>;
@@ -122,6 +125,8 @@ export interface GameActions {
    * twice and lose whichever reached the server second.
    */
   saveCustomization: (data: Customization) => Promise<ActionResponse>;
+  /** Choose the player roster of both teams (``null`` = none). */
+  setRosters: (choice: api.BoardRosterChoice) => Promise<ActionResponse>;
 }
 
 export interface UseGameStateOptions {
@@ -133,6 +138,8 @@ export interface UseGameStateOptions {
    * off drops the records.
    */
   auditEnabled?: boolean | undefined;
+  /** Mirror the whole match instead of its latest records. */
+  auditFull?: boolean | undefined;
 }
 
 export interface UseGameStateResult {
@@ -177,7 +184,7 @@ export interface UseGameStateResult {
  */
 export function useGameState(
   oid: string | null,
-  { auditEnabled = false }: UseGameStateOptions = {},
+  { auditEnabled = false, auditFull = false }: UseGameStateOptions = {},
 ): UseGameStateResult {
   const [state, setState] = useState<GameState | null>(null);
   const [confirmedState, setConfirmedState] = useState<GameState | null>(null);
@@ -202,7 +209,7 @@ export function useGameState(
   // the current state and apply an optimistic update without relying on an
   // impure setState updater. Updated eagerly on every state write.
   const stateRef = useRef<GameState | null>(null);
-  const audit = useAuditFeed(oid, auditEnabled);
+  const audit = useAuditFeed(oid, auditEnabled, auditFull);
   const { onAppend: onAuditAppend, onInvalidate: onAuditInvalidate, onResync } = audit;
 
   const applyState = useCallback((next: GameState | null, confirmed: boolean = true) => {
@@ -498,11 +505,16 @@ export function useGameState(
 
   const actions = useMemo<GameActions>(
     () => ({
-      addPoint: (team, undo = false, pointType, errorType) =>
+      addPoint: (team, undo = false, pointType, errorType, playerId) =>
         handleAction(
-          (id, revision) => api.addPoint(id, team, undo, pointType, errorType, revision),
+          (id, revision) => api.addPoint(id, team, undo, pointType, errorType, revision, playerId),
           undo ? undefined : (prev) => optimisticAddPoint(prev, team),
         ),
+      // Names its point, so a score that moved meanwhile does not matter.
+      amendPoint: (ts, tags) =>
+        handleAction((id, revision) => api.amendPoint(id, ts, tags, revision), undefined, {
+          conflictRetries: 2,
+        }),
       addSet: (team, undo = false) =>
         handleAction((id, revision) => api.addSet(id, team, undo, revision)),
       addTimeout: (team, undo = false) =>
@@ -528,6 +540,8 @@ export function useGameState(
       setAutoSwapSides: (enabled) =>
         handleAction((id, revision) => api.setAutoSwapSides(id, enabled, revision)),
       setRules: (payload) => handleAction((id, revision) => api.setRules(id, payload, revision)),
+      setRosters: (choice) =>
+        handleAction((id, revision) => api.setBoardRosters(id, choice, revision)),
       saveCustomization: (data) =>
         handleAction((id, revision) => api.updateCustomization(id, data, revision)),
       syncOverlayLocale: (locale) =>

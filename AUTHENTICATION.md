@@ -90,7 +90,7 @@ credential can ever reach an overlay it was not issued for.
 | # | Credential | Carried as | Grants | Guessable? | Revoke by |
 | :-- | :--- | :--- | :--- | :--- | :--- |
 | 1 | **Owner session** — `vsession` cookie | HttpOnly cookie (§2.1) | Full control of every overlay the user owns, plus account/admin surfaces | No | Logout (this session), self password change (**every other** session), admin password reset or account delete (**all** sessions) — see below |
-| 2 | **`control_token`** — shareable operator link | `?c=<token>` query or `X-Control-Token` header | Full control of **that one** overlay, with no login | No — `secrets.token_urlsafe(18)`, unique per overlay | `POST /api/v1/overlays/{oid}/regenerate-control-token` (mints a new token; every previously-shared link dies instantly) |
+| 2 | **`control_token`** — shareable operator link | `?c=<token>` query or `X-Control-Token` header | Full control of **that one** overlay, with no login | No — `secrets.token_urlsafe(18)`, unique per overlay. The analyst link (`&view=analyst`) is this same credential, not a lesser one | `POST /api/v1/overlays/{oid}/regenerate-control-token` (mints a new token; every previously-shared link dies instantly) |
 | 3 | **Public bookmark** — `public_control` | `?u=<username>&oid=<oid>` query | Full control of that one overlay, with no login | **Yes — by design** (see below) | `PATCH /api/v1/overlays/{oid}` with `{"public_control": false}` |
 | 4 | **`public_token`** — OBS output | Path segment (`/overlay/{token}`) | Read-only render feed; no control (§2.5) | No — same 24-char url-safe shape | Not revocable independently; delete/recreate the overlay |
 
@@ -229,6 +229,7 @@ board and cannot touch the owner's account.
 | `GET` | `/matches/live/stats` | B | Live stats for the *active* board session, computed from its audit log — not an archived match. |
 | `POST` | `/session/rules` | B | Update the board's match rules (mode, points, sets). |
 | `POST` | `/game/add-point` | B | |
+| `POST` | `/game/amend-point` | B | Corrects a point of the current match, and the match's report once it is over. |
 | `POST` | `/game/add-set` | B | |
 | `POST` | `/game/add-timeout` | B | |
 | `POST` | `/game/change-serve` | B | |
@@ -248,6 +249,7 @@ board and cannot touch the owner's account.
 | `GET` | `/styles`, `/style-capabilities` | B | |
 | `GET` | `/board/team-groups`, `/board/team-groups/{group_key}/teams` | B | Team pickers for the board UI, so a no-login operator can set team names. |
 | `PUT` | `/board/selected-group` | B | |
+| `GET` / `PUT` | `/board/rosters` | B | The player rosters of the board **owner** that a board can use, and the one each team uses. Anyone who can run the board can choose any of those rosters and so read its players' names, a public bookmark (`public_control`) included. |
 | `GET` | `/overlays` | Y | Scoped to the caller's overlays. Response includes each overlay's `control_token` / `control_url` and `public_control` flag (§1.2) — it is the owner's own credential list, so it is owner-only by cookie. |
 | `POST` | `/overlays` | Y | Mints `public_token` **and** `control_token`. |
 | `PATCH` | `/overlays/{oid}` | Y | Owner-only; this is where `public_control` is toggled. |
@@ -261,6 +263,9 @@ board and cannot touch the owner's account.
 | `PATCH` / `DELETE` | `/my/groups/{id}` | Y | |
 | `POST` | `/my/groups/{group_id}/teams` | Y | Add a team to one of the caller's groups. |
 | `DELETE` | `/my/groups/{group_id}/teams/{team_id}` | Y | Remove one. |
+| `GET` / `POST` | `/my/rosters` | Y | The caller's own player rosters. A roster may list a global team or one of the caller's custom teams (`404` otherwise). |
+| `PATCH` / `DELETE` | `/my/rosters/{roster_id}` | Y | Owner-only (`404` otherwise). |
+| `GET` | `/my/rosters/{roster_id}/stats` | Y | Owner-only (`404` otherwise). Reads the caller's own archived matches. |
 | `GET` / `POST` | `/customization/presets` | Y | The caller's saved theme presets. |
 | `DELETE` | `/customization/presets/{slug}` | Y | |
 | `GET` | `/matches` | Y | Lists only the caller's archived matches; filtering, sorting and paging remain owner-scoped. `not_in_tournament` and `tournament_id` (both also on `/matches/days`) must name one of the caller's own tournaments (`404` otherwise). |

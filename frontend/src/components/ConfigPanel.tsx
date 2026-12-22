@@ -3,7 +3,12 @@ import { useI18n } from '../i18n';
 import { useSettings, type ThemePreference } from '../hooks/useSettings';
 import { useOrientation } from '../hooks/useOrientation';
 import { useAsyncAction } from '../hooks/useAsyncAction';
-import type { ActionResponse, SetRulesPayload, SetSummaryStyle } from '../api/board';
+import type {
+  ActionResponse,
+  BoardRosterChoice,
+  SetRulesPayload,
+  SetSummaryStyle,
+} from '../api/board';
 import ConfirmDialog from './ConfirmDialog';
 import ConfigBottomBar from './config/ConfigBottomBar';
 import ConfigErrorBanner from './config/ConfigErrorBanner';
@@ -12,6 +17,7 @@ import ConfigSectionNav from './config/ConfigSectionNav';
 import ConfigTopBar from './config/ConfigTopBar';
 import { CONFIG_SECTIONS, type SectionId } from './config/sections';
 import { useConfigModel } from './config/useConfigModel';
+import { useRosterChoice } from './config/useRosterChoice';
 import { useConfigOptions } from './config/useConfigOptions';
 import { useUnsavedChangesGuard } from './config/useUnsavedChangesGuard';
 import type { ConfigModel } from './TeamCard';
@@ -36,6 +42,10 @@ export interface ConfigPanelProps {
    * display/rule action still in flight and lose one of them to a 409.
    */
   saveCustomization: (data: ConfigModel) => Promise<ActionResponse>;
+  /** Queued choice of each team's player roster. */
+  setRosters: (choice: BoardRosterChoice) => Promise<ActionResponse>;
+  /** Whether the board has players to record points for right now. */
+  hasPlayers?: boolean;
   onBack: () => void;
   onLogout: () => void;
   /** Operator (shareable-link) mode: hide the owner-only Sign out control,
@@ -89,6 +99,8 @@ export default function ConfigPanel({
   setRules,
   setAutoSwapSides,
   saveCustomization,
+  setRosters,
+  hasPlayers = false,
   onBack,
   onLogout,
   operator = false,
@@ -106,9 +118,17 @@ export default function ConfigPanel({
   const { settings, setSetting } = useSettings();
   const { isPortrait } = useOrientation();
 
-  const { model, isDirty, justSaved, updateField, applyPatch, markSaved } =
-    useConfigModel(customization);
+  const {
+    model,
+    isDirty: modelDirty,
+    justSaved,
+    updateField,
+    applyPatch,
+    markSaved,
+  } = useConfigModel(customization);
   const options = useConfigOptions(oid);
+  const rosters = useRosterChoice(model, customization, options.rosters, options.linkedRosters);
+  const isDirty = modelDirty || rosters.isDirty;
   const guardExit = useUnsavedChangesGuard(isDirty, onBack);
 
   // ``teams`` matches the deliberate CONFIG_SECTIONS ordering — the team
@@ -135,6 +155,39 @@ export default function ConfigPanel({
     window.history.back();
   }, []);
 
+  /** Save the roster of the sides the operator changed. It goes after the
+   *  customization, because the server takes a roster off with its team. */
+  const saveRosters = async (state: ActionResponse['state']) => {
+    const { linkedRosters, setLinkedRosters, reload } = options;
+    const inUse = (team: 1 | 2): number | null =>
+      state
+        ? ((team === 1 ? state.team_1 : state.team_2).roster_id ?? null)
+        : (linkedRosters[team]?.id ?? null);
+
+    const choice: BoardRosterChoice = {};
+    if (rosters.touched[1] && rosters.chosen[1] !== inUse(1)) choice.team_1 = rosters.chosen[1];
+    if (rosters.touched[2] && rosters.chosen[2] !== inUse(2)) choice.team_2 = rosters.chosen[2];
+    // Boards that use no rosters send nothing.
+    if (Object.keys(choice).length > 0) {
+      const res = await setRosters(choice);
+      if (!res.success) {
+        // The roster may be gone: offer the ones there are now.
+        reload();
+        throw new Error(res.message || t('config.failedToSave'));
+      }
+    }
+
+    const now = (team: 1 | 2) =>
+      rosters.touched[team]
+        ? (rosters.options[team].find((r) => r.id === rosters.chosen[team]) ?? null)
+        : linkedRosters[team];
+    setLinkedRosters({ 1: now(1), 2: now(2) });
+    // Another device changed a side this one left alone: show what it has.
+    const stale = (team: 1 | 2) =>
+      !rosters.touched[team] && linkedRosters[team] && linkedRosters[team].id !== inUse(team);
+    if (stale(1) || stale(2)) reload();
+  };
+
   const {
     run: handleSave,
     pending: saving,
@@ -147,6 +200,7 @@ export default function ConfigPanel({
       // surface it rather than marking the panel clean on a save the server
       // never applied.
       if (!res.success) throw new Error(res.message || t('config.failedToSave'));
+      await saveRosters(res.state);
       // Before awaiting the refresh below: the panel must commit clean as
       // early as possible so an immediate Back press doesn't prompt.
       // Staying in the panel is deliberate — the "Saved ✓" status is the
@@ -167,6 +221,10 @@ export default function ConfigPanel({
         updateField={updateField}
         onApplyPatch={applyPatch}
         options={options}
+        rosters={rosters}
+        hasPlayers={hasPlayers}
+        oid={oid}
+        operator={operator}
         settings={settings}
         setSetting={setSetting}
         gameConfig={gameConfig}
@@ -183,6 +241,10 @@ export default function ConfigPanel({
       updateField,
       applyPatch,
       options,
+      rosters,
+      hasPlayers,
+      oid,
+      operator,
       settings,
       setSetting,
       gameConfig,

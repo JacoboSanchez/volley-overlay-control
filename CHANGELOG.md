@@ -14,6 +14,111 @@ archive by hand.
 
 ## [Unreleased]
 
+### Added
+
+- **Player rosters.** The Teams page has a new **Player rosters** block with
+  optional lists of players (number, name, position, available or not) for
+  your own teams and for global ones. Only you see them. A team can have one
+  per category, players can be pasted as a list ("7 Marta Ruiz" per line), and
+  **Collect player statistics** turns a roster off without deleting it. If the
+  team is deleted the roster stays, marked **Team deleted**, and can be moved
+  to another team.
+- **Record who scored each point.** When a team on the board has a player
+  roster, its settings card offers it (**Player roster**), picked for you when
+  the team has only one. From then on, after the point type the board asks
+  which player scored, or which rival made the error if that team has a
+  roster too. **Unassigned** and **Quick point** are always there. **Record
+  the player**, in the Stats section, turns the question off on one device.
+  Boards without a roster work as before.
+- **Correct points already recorded.** When the board records point types or
+  players, tap a point in **History** to change its type or player; the score
+  stays. **Points without a player** lists every point of the match still
+  waiting for one, so they can be filled in during a timeout or once the
+  match is over: until the board is reset, its report is corrected too. Also
+  as `POST /api/v1/game/amend-point`.
+- **More charts in the match report.** A new **Teams in detail** section
+  compares both teams by set and by stretch of the set: points per set by how
+  they were won, points at the start, middle and end of the sets, reception
+  efficiency per set, and own errors by cause. Each chart appears only when
+  the match recorded what it needs.
+- **Top players in the match report.** For each team with recorded players:
+  who led in points, kills, aces, blocks, balance and the end of the sets, how
+  the top scorers added up their points through the match, and every scorer's
+  points by set.
+- **Player statistics in the match report.** A new **Players** section has one
+  table per team with recorded players: points, kills, aces, blocks, errors and
+  balance, for the match or for one set, with what was left unassigned. The
+  timeline names the player of each point, and the CSV gains `player_number`
+  and `player_name`. The match keeps its own copy of the names, so editing the
+  roster later does not change it. Matches without players look as before.
+- **Choose a roster on the board (API).** `GET /api/v1/board/rosters` lists the
+  owner's rosters a board can use and `PUT /api/v1/board/rosters` sets the one
+  of each team, or none. It works with the shared control link, so whoever
+  runs the board can read the players of the owner's rosters. Changing a team's name
+  takes its roster off. The board state carries `team_1.roster_id` and
+  `team_2.roster_id`; the overlay output carries nothing about rosters.
+- **Record who played the point (API).** `POST /api/v1/game/add-point` accepts
+  `player_id` with a `point_type`: the player who won the point or, for
+  `opp_error`, the opponent who made the error. The audit log keeps the
+  player's number and name, so later roster edits do not change recorded
+  matches. If the player is no longer in the roster the point still counts,
+  without a player.
+- **Analyst screen.** A second person can record how each point was won and by
+  whom from another device while someone else keeps the score. It asks about
+  one point at a time, on one screen with large buttons, lists the points
+  still to fill in and corrects the latest ones; it cannot change the score.
+  In the **Statistics** settings of a board with a player roster, share its
+  link through the device's own menu, copy it or show it as a QR code; it is
+  also in **My overlays → Advanced**. It needs no login and carries the same
+  key as the control link. On the scoreboard, turn **Record the player**
+  off to keep tapping points without being asked.
+- **Season statistics per player.** Each roster on the Teams page has a new
+  **Statistics** page that adds up every finished match it was used in:
+  matches, points, points per match, kills, aces, blocks, errors and balance
+  of each player. Filter by event or by dates, sort by any column, and choose
+  a player to follow match by match, in a chart and in a table with links to
+  the reports. Players who left the roster keep their numbers.
+- **Statistics of a roster across matches (API).**
+  `GET /api/v1/my/rosters/{id}/stats` returns the archived matches a roster
+  was used in, with what each player did in every one and the tournaments they
+  belong to. Correcting a point or deleting a match shows there at once.
+- **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
+  `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
+  (number, name, position, available) for any team the user can see, global
+  catalog teams included. Rosters are private to their owner. A team can have
+  several, told apart by a category label. Deleting a team keeps its rosters,
+  which can then be moved to another team, and replacing the global catalog
+  reattaches them by team name. Migration `0012_player_rosters` (two new
+  tables) runs automatically on start.
+- **Setting and defense errors.** Two new causes of an opponent error,
+  **Setting error** and **Defense error**, on the board, the analyst screen,
+  the spectator page and the match report; also as `error_type` `set_error`
+  and `defense_error` in `POST /api/v1/game/add-point` and
+  `POST /api/v1/game/amend-point`. Points already recorded keep their cause.
+
+### Changed
+
+- The question about the cause of an error now explains when a failed
+  reception is an ace: when the serve caused it.
+- Added a README screenshot of the causes of an opponent error.
+- **Frontend (runtime):** added `uqr` `0.1.3`, a QR code encoder without
+  dependencies, downloaded only when a code is shown.
+- The README screenshot of **My overlays** shows the sharing and OBS links
+  again.
+- Added README screenshots of the season statistics of a roster and of the
+  analyst screen.
+- Refreshed the README screenshot of the logo import, whose Teams page now
+  shows the player rosters.
+- The demo names in the README screenshots of the Administration page and the
+  Duna scoreboard are now English, like the rest.
+
+### Fixed
+
+- The bars of the match report now show in a printout or PDF. Browsers left
+  them out unless background graphics were turned on.
+- Keyboard shortcuts no longer act behind the point-type picker. Pressing the
+  other team's key there scored the half-answered point for that team.
+
 ## [7.8.0] - 2026-12-19
 
 ### Added

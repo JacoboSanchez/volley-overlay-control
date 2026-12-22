@@ -19,6 +19,7 @@ from app.api.routes import (
     live_stats,
     matches,
     overlays,
+    rosters,
     session,
     state,
     teams,
@@ -41,6 +42,7 @@ api_router.include_router(display.router)
 api_router.include_router(customization.router)
 api_router.include_router(overlays.router)
 api_router.include_router(teams.router)
+api_router.include_router(rosters.router)
 api_router.include_router(icons.router)
 api_router.include_router(websocket.router)
 api_router.include_router(client_log.router)

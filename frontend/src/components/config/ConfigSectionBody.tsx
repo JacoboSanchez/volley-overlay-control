@@ -6,6 +6,7 @@ import { asString } from '../../utils/coerce';
 import type { ConfigModel } from '../TeamCard';
 import type { SectionId } from './sections';
 import type { ConfigOptions } from './useConfigOptions';
+import type { RosterChoice } from './useRosterChoice';
 
 const TeamsSection = lazy(() => import('./TeamsSection'));
 const OverlaySection = lazy(() => import('./OverlaySection'));
@@ -25,6 +26,10 @@ export interface ConfigSectionBodyProps {
   updateField: (key: string, value: unknown) => void;
   onApplyPatch: (patch: ConfigModel) => void;
   options: ConfigOptions;
+  rosters: RosterChoice;
+  hasPlayers: boolean;
+  oid: string;
+  operator: boolean;
   settings: Settings;
   setSetting: SetSetting;
   /** Live ``state.config`` from useGameState; ``null`` while connecting. */
@@ -46,6 +51,10 @@ export default function ConfigSectionBody({
   updateField,
   onApplyPatch,
   options,
+  rosters,
+  hasPlayers,
+  oid,
+  operator,
   settings,
   setSetting,
   gameConfig,
@@ -68,6 +77,7 @@ export default function ConfigSectionBody({
           groups={options.groups}
           selectedGroupId={options.selectedGroupId}
           onSelectGroup={options.selectGroup}
+          rosters={rosters}
         />
       );
     case 'overlay':
@@ -91,7 +101,15 @@ export default function ConfigSectionBody({
     case 'display':
       return <DisplaySection settings={settings} setSetting={setSetting} />;
     case 'stats':
-      return <StatsSection settings={settings} setSetting={setSetting} />;
+      return (
+        <StatsSection
+          settings={settings}
+          setSetting={setSetting}
+          hasPlayers={hasPlayers}
+          oid={oid}
+          operator={operator}
+        />
+      );
     case 'recap':
       return (
         <RecapSection

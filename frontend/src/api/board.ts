@@ -25,6 +25,8 @@ export const ERROR_TYPES = [
   'serve_error',
   'attack_error',
   'reception_error',
+  'set_error',
+  'defense_error',
   'ball_handling',
   'net_fault',
   'position_fault',
@@ -89,13 +91,37 @@ export function addPoint(
   pointType?: PointType,
   errorType?: ErrorType,
   expectedRevision?: number,
+  playerId?: number,
 ): Promise<ActionResponse> {
   const body: Record<string, unknown> = { team, undo };
   // Scouting tags are optional; only send them when set so an untyped
   // point posts the same minimal body as before.
   if (pointType) body.point_type = pointType;
   if (errorType) body.error_type = errorType;
+  if (playerId !== undefined) body.player_id = playerId;
   return mutate<ActionResponse>('POST', `/game/add-point${withOid(oid)}`, body, expectedRevision);
+}
+
+/** Tags to leave on a recorded point. A type left out is cleared; a player
+ *  left out stays if the point still concerns the same team, ``null``
+ *  unassigns them. */
+export interface PointTags {
+  pointType?: PointType | undefined;
+  errorType?: ErrorType | undefined;
+  playerId?: number | null | undefined;
+}
+
+export function amendPoint(
+  oid: string,
+  ts: number,
+  { pointType, errorType, playerId }: PointTags,
+  expectedRevision?: number,
+): Promise<ActionResponse> {
+  const body: Record<string, unknown> = { ts };
+  if (pointType) body.point_type = pointType;
+  if (errorType) body.error_type = errorType;
+  if (playerId !== undefined) body.player_id = playerId;
+  return mutate<ActionResponse>('POST', `/game/amend-point${withOid(oid)}`, body, expectedRevision);
 }
 
 export function addSet(
@@ -337,6 +363,30 @@ export function setBoardSelectedGroup(
   groupId: number | null,
 ): Promise<{ ok: boolean; selected_id: number | null }> {
   return request('PUT', `/board/selected-group${withOid(oid)}`, { group_id: groupId });
+}
+
+// ---- Player rosters --------------------------------------------------------
+
+export type BoardRoster = Schemas['RosterOut'];
+export type BoardRosterOption = Schemas['BoardRosterOption'];
+export type BoardRosters = Schemas['BoardRostersOut'];
+/** ``null`` = none; a side left out keeps the roster it has. */
+export interface BoardRosterChoice {
+  team_1?: number | null;
+  team_2?: number | null;
+}
+
+/** The owner's rosters this board can use, and the chosen ones' players. */
+export function getBoardRosters(oid: string): Promise<BoardRosters> {
+  return request<BoardRosters>('GET', `/board/rosters${withOid(oid)}`);
+}
+
+export function setBoardRosters(
+  oid: string,
+  choice: BoardRosterChoice,
+  expectedRevision?: number,
+): Promise<ActionResponse> {
+  return mutate<ActionResponse>('PUT', `/board/rosters${withOid(oid)}`, choice, expectedRevision);
 }
 
 // ---- Board links, styles and style capabilities ----------------------------

@@ -2454,6 +2454,19 @@ body {
   width: 100%;
 }
 
+.config-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
+}
+.config-roster .config-select {
+  width: 100%;
+}
+.config-roster .config-hint {
+  margin: 0;
+}
+
 .config-separator {
   border-top: 1px solid var(--border);
   margin: 0.75rem 0;
@@ -2677,6 +2690,56 @@ body {
 .config-overlay-style,
 .config-overlay-theme {
   margin-top: 0.75rem;
+}
+
+a.config-inline-btn {
+  text-decoration: none;
+}
+
+/* ── The analyst's link ─────────────────────────────────────────────── */
+
+.analyst-share {
+  margin: 0.25rem 0 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.analyst-share h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.analyst-share > p,
+.qr-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.analyst-share-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+}
+
+.analyst-share-actions .config-inline-btn {
+  justify-content: center;
+}
+
+.qr-code {
+  display: block;
+  width: min(20rem, 70vw, 50vh);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.qr-hint {
+  max-width: 20rem;
+  margin: 0.6rem auto 0.75rem;
+  text-align: center;
 }
 
 /* ── Match-rules section ────────────────────────────────────────────── */
@@ -3049,7 +3112,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  /* Above the history drawer, which opens one to correct a point. */
+  z-index: 1800;
 }
 
 /*
@@ -3171,6 +3235,13 @@ body {
   margin: 0 0 1rem;
 }
 
+.point-picker-hint {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
 .point-picker-btn {
   justify-content: center;
   padding: 0.85rem 0.5rem;
@@ -3180,6 +3251,66 @@ body {
   text-transform: capitalize;
 }
 
+.point-picker-causes .point-picker-btn {
+  padding-inline: 0.3rem;
+  font-size: 0.9rem;
+}
+
+/* With height to spare, wrap the hint instead of widening the dialog. */
+@media (min-height: 501px) {
+  .point-picker-hint {
+    width: 0;
+    min-width: 100%;
+  }
+}
+
+/* A phone held sideways has no height for five rows of causes. */
+@media (max-height: 500px) {
+  .point-picker-causes {
+    grid-template-columns: repeat(3, 1fr);
+    margin-bottom: 0.5rem;
+  }
+  .point-picker-causes .point-picker-btn {
+    padding-block: 0.6rem;
+  }
+}
+
+.point-picker-players {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+  width: min(calc(90vw - 3rem), 26rem);
+  max-width: 100%;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.point-picker-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.6rem 0.25rem;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+  color: var(--text);
+}
+
+.point-picker-player b {
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+
+.point-picker-player span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+
 .point-picker-team-dot {
   display: inline-block;
   width: 0.8rem;
@@ -3187,6 +3318,18 @@ body {
   border-radius: 50%;
   margin-right: 0.5rem;
   vertical-align: middle;
+}
+
+.point-picker-current {
+  margin: 0 0 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.point-picker-btn[aria-current],
+.point-picker-player[aria-current] {
+  border-color: var(--blue, #2196f3);
+  box-shadow: inset 0 0 0 1px var(--blue, #2196f3);
 }
 
 /* ── Keyboard shortcuts help dialog ───────────────────────────────── */
@@ -3648,6 +3791,56 @@ body {
   font-size: 0.75rem;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.recent-audit-row-btn {
+  width: 100%;
+  border-width: 0 0 0 3px;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  text-align: left;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+/* The player comes last: wrap rather than cut the name off. */
+.recent-audit-row-btn .recent-audit-row-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.recent-audit-row-btn .material-icons {
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+
+.recent-audit-row-btn:hover .material-icons {
+  color: var(--text);
+}
+
+.recent-audit-row-btn:focus-visible,
+.recent-audit-filter:focus-visible {
+  outline: 2px solid var(--blue, #2196f3);
+  outline-offset: 1px;
+}
+
+.recent-audit-filter {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.recent-audit-filter[aria-pressed='true'] {
+  border-color: var(--blue, #2196f3);
+  background: rgba(33, 150, 243, 0.2);
 }
 
 /* ── Action chip primitive ─────────────────────────────────────────── */

@@ -373,7 +373,10 @@ describe('TournamentView', () => {
     vi.mocked(reportsApi.listReportFacets).mockResolvedValue({ modes: [], teams: [] });
     const onExit = vi.fn();
     renderWithToasts(<TournamentView id={1} overlays={overlays} onExit={onExit} />);
-    await screen.findByRole('heading', { name: d.name });
+    const heading = await screen.findByRole('heading', { name: d.name });
+    // The view focuses its heading in an effect, which can run just after the
+    // heading shows: wait, or it takes the focus from what a test does next.
+    await waitFor(() => expect(heading).toHaveFocus());
     return onExit;
   }
 

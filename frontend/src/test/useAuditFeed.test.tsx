@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { AUDIT_FEED_LIMIT, useAuditFeed } from '../hooks/useAuditFeed';
+import { AUDIT_FEED_LIMIT, AUDIT_FULL_LIMIT, useAuditFeed } from '../hooks/useAuditFeed';
 import * as apiClient from '../api/board';
 import type { AuditRecord } from '../api/board';
 
@@ -44,6 +44,19 @@ describe('useAuditFeed', () => {
     await waitFor(() => expect(result.current.records).toHaveLength(1));
     expect(getAudit).toHaveBeenCalledTimes(1);
     expect(getAudit).toHaveBeenCalledWith('oid', AUDIT_FEED_LIMIT, expect.anything());
+  });
+
+  it('reads the whole match on demand, keeping the rows meanwhile', async () => {
+    getAudit.mockResolvedValue(page([rec(1)], 5));
+    const { result, rerender } = renderHook(({ full }) => useAuditFeed('oid', true, full), {
+      initialProps: { full: false },
+    });
+    await waitFor(() => expect(result.current.records).toHaveLength(1));
+    getAudit.mockResolvedValue(page([rec(0), rec(1)], 5));
+    rerender({ full: true });
+    expect(result.current.records).toHaveLength(1);
+    await waitFor(() => expect(result.current.records).toHaveLength(2));
+    expect(getAudit).toHaveBeenLastCalledWith('oid', AUDIT_FULL_LIMIT, expect.anything());
   });
 
   it('applies a contiguous append without refetching', async () => {

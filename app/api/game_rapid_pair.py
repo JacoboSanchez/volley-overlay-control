@@ -21,10 +21,11 @@ def consume_rapid_pair(
     point_type: str | None = None,
     error_type: str | None = None,
     landing_set: int | None = None,
+    player_id: int | None = None,
 ) -> bool:
     """Return True when the incoming add_point collapses with a recent opposite action.
 
-    ``point_type`` / ``error_type`` are the classification tags of the
+    ``point_type`` / ``error_type`` / ``player_id`` are the tags of the
     *incoming* forward tap (``None`` on an undo). They gate the recovery
     branch: an undo→tap collapse only fires when the re-tap reproduces
     the same point, classification included — see the recovery comment
@@ -63,6 +64,7 @@ def consume_rapid_pair(
         if (
             cached.get("popped_point_type") != point_type
             or cached.get("popped_error_type") != error_type
+            or cached.get("popped_player_id") != player_id
         ):
             session.rapid_pair_cache.pop(team, None)
             return False
@@ -144,6 +146,7 @@ def record_rapid_pair_seed(
             popped_params = popped.get("params") or {}
             entry["popped_point_type"] = popped_params.get("point_type")
             entry["popped_error_type"] = popped_params.get("error_type")
+            entry["popped_player_id"] = (popped_params.get("player") or {}).get("id")
     session.rapid_pair_cache[team] = entry
 
 

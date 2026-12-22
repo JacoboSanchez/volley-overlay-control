@@ -10,21 +10,43 @@ board's asyncio lock across the hop, so mutations stay serialized.
 """
 
 from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app import rosters_service
+from app.api import action_log
 from app.api.dependencies import get_mutation_session
 from app.api.game_service import GameService
 from app.api.schemas import (
     ActionResponse,
     AddPointRequest,
+    AmendPointRequest,
+    PlayerTag,
     ServeRequest,
     SetScoreRequest,
     SetSetsRequest,
     TeamActionRequest,
 )
 from app.api.session_manager import GameSession
+from app.db.engine import get_db
+from app.overlay_key import split_skey
 
 router = APIRouter()
+
+PLAYER_NOT_RECORDED = "Player not found in the roster. The point was recorded without a player."
+PLAYER_NOT_FOUND = "Player not found in the roster. The point was not changed."
+POINT_NOT_FOUND = "That point is no longer in the match."
+
+
+def _tag_side(team: int, point_type: str | None) -> int:
+    """The team a tagged player belongs to: an error is made by the side that
+    loses the point."""
+    return 3 - team if point_type == "opp_error" else team
+
+
+def _player_tag(db: Session, session: GameSession, side: int, player_id: int) -> PlayerTag | None:
+    owner_id, _oid = split_skey(session.skey)
+    return rosters_service.player_tag(db, owner_id, session.roster_ids[side], player_id)
 
 
 @router.post(
@@ -32,12 +54,62 @@ router = APIRouter()
     response_model=ActionResponse,
 )
 async def add_point(req: AddPointRequest,
-                    session: GameSession = Depends(get_mutation_session)) -> ActionResponse:
-    return await run_in_threadpool(
-        GameService.add_point,
+                    session: GameSession = Depends(get_mutation_session),
+                    db: Session = Depends(get_db, scope="function")) -> ActionResponse:
+    return await run_in_threadpool(_add_point, req, session, db)
+
+
+def _add_point(req: AddPointRequest, session: GameSession, db: Session) -> ActionResponse:
+    player = None
+    if req.player_id is not None and not req.undo:
+        side = _tag_side(req.team, req.point_type)
+        player = _player_tag(db, session, side, req.player_id)
+    result = GameService.add_point(
         session, req.team, req.undo,
-        point_type=req.point_type, error_type=req.error_type,
+        point_type=req.point_type, error_type=req.error_type, player=player,
     )
+    # The rally was played either way: a player who has just left the roster
+    # must not cost the operator the point.
+    if result.success and req.player_id is not None and not req.undo and player is None:
+        result.message = PLAYER_NOT_RECORDED
+    return result
+
+
+@router.post(
+    "/game/amend-point",
+    response_model=ActionResponse,
+    summary="Correct how a recorded point was won, or by whom",
+)
+async def amend_point(req: AmendPointRequest,
+                      session: GameSession = Depends(get_mutation_session),
+                      db: Session = Depends(get_db, scope="function")) -> ActionResponse:
+    """Replace the tags of a point of the current match; the score stays.
+
+    Works until the board is reset, so also once the match is over: its
+    archived report is corrected too. Answers ``success: false`` and changes
+    nothing when the point was undone or the player is not in the roster.
+    """
+    return await run_in_threadpool(_amend_point, req, session, db)
+
+
+def _amend_point(req: AmendPointRequest, session: GameSession, db: Session) -> ActionResponse:
+    point = action_log.find_point(session.oid, req.ts)
+    if point is None:
+        return ActionResponse(success=False, message=POINT_NOT_FOUND)
+    params = point["params"]
+    side = _tag_side(params["team"], req.point_type)
+    player = None
+    if req.player_id is not None:
+        player = _player_tag(db, session, side, req.player_id)
+        if player is None:
+            return ActionResponse(success=False, message=PLAYER_NOT_FOUND)
+    elif (
+        "player_id" not in req.model_fields_set
+        and req.point_type is not None
+        and side == _tag_side(params["team"], params.get("point_type"))
+    ):
+        player = params.get("player")
+    return GameService.amend_point(session, req.ts, req.point_type, req.error_type, player)
 
 
 @router.post(

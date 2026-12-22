@@ -69,6 +69,7 @@ volley-overlay-control/
 │   │   ├── api/schema.d.ts    # Generated OpenAPI type definitions
 │   │   ├── components/        # UI components (TeamPanel, ConfigPanel, ScoreButton, etc.)
 │   │   ├── constants.ts       # Centralised tunable constants (timing, history cap)
+│   │   ├── analyst/           # Second person's screen (`/board?…&view=analyst`): tags points, never the score
 │   │   ├── hooks/             # React hooks (useGameState, useSettings, useDoubleTap, etc.)
 │   │   ├── i18n.tsx           # Internationalization
 │   │   ├── theme.ts           # Theme constants and font scales
@@ -95,6 +96,8 @@ volley-overlay-control/
 │   ├── overlay_key.py         # Storage-key helpers — make_skey/split_skey ("<user_id>:<oid>")
 │   ├── overlays_service.py    # Per-user overlay CRUD + public_token / skey resolution
 │   ├── tournaments_service.py # Tournaments: shareable sets of match reports, phases, auto-add
+│   ├── rosters_service.py     # Per-user player rosters for global or custom teams
+│   ├── roster_stats_service.py # A roster's tallies across its archived matches
 │   ├── teams_service.py       # DB-backed team lists, global catalog, groups, per-user custom teams + seeding
 │   ├── presets_service.py     # DB-backed overlay/theme presets
 │   ├── settings_service.py    # DB-backed app settings (env-seed-then-DB-override, e.g. REGISTRATION_OPEN)
@@ -317,12 +320,16 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/overlays/{oid}/regenerate-control-token` | `POST` — mint a fresh control token, revoking the previously-shared `/board?c=` link |
 | `/api/v1/admin/users`, `/api/v1/admin/registration` | Admin user management + registration toggle (`require_admin`) |
 | `/api/v1/matches/{match_id}/sign-url` | `POST` — owner mints an HMAC-signed (`MATCH_REPORT_SIGNING_SECRET`) capability URL for `/match/{id}/report` |
+| `/api/v1/my/rosters[/{id}]` | Owner CRUD for player rosters: private, optional player lists for a global or custom team. |
+| `/api/v1/my/rosters/{id}/stats` | The archived matches a roster was used in, with each player's tally |
+| `/api/v1/board/rosters?oid=X` | `GET` the rosters a board can use and the chosen ones with their players / `PUT` the roster of each team |
 | `/api/v1/tournaments[/{id}]`, `…/matches[/remove\|/phase]`, `…/regenerate-token` | Owner CRUD for tournaments (shown as **Events** in the UI and at `/event/{share_token}`; the API, database and code keep the name *tournament*) — named sets of match reports with a permanent share token, optional phases, auto-add overlays and the phase auto-added matches are filed under (`app/tournaments_service.py`). The owner UI is `frontend/src/pages/TournamentView.tsx` + `frontend/src/components/tournaments/` |
 | `/api/v1/session/rules?oid=X` | `POST` — update match rules (mode, points, sets) for the session |
 | `/api/v1/audit?oid=X[&limit=N]` | Most-recent records from the per-overlay action audit log |
 | `/api/v1/audit/consistency?oid=X` | Replay the audit log and report where it disagrees with live state (`app/api/audit_replay.py`) |
 | `/api/v1/matches[?oid=X]` | List archived match snapshots (newest first) |
 | `/api/v1/matches/{match_id}` | Full archived snapshot (final_state, customization, audit_log, config) |
+| `/api/v1/game/amend-point` | Correct the point type or player of a recorded point (and of its archived report) |
 | `/api/v1/game/undo` | Pop the last forward add_point/add_set/add_timeout and reverse it |
 | `/api/v1/ws?oid=X` | Control WebSocket for real-time state updates |
 | `/match/{match_id}/report` | Print-friendly HTML match report (gated: owner cookie, signed URL, tournament `?t=` token, or `MATCH_REPORT_PUBLIC=true`) |

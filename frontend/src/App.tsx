@@ -1,12 +1,19 @@
-import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
-import { setControlToken, setPublicUser } from './api/http';
-import type { AuditRecord } from './api/board';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  ERROR_TYPES,
+  POINT_TYPES,
+  type AuditRecord,
+  type ErrorType,
+  type PointType,
+} from './api/board';
 import { useI18n } from './i18n';
 import { useToast } from './components/Toast';
 import { useAppConfig } from './hooks/useAppConfig';
 import { useGameState } from './hooks/useGameState';
 import { useRecentEvents } from './hooks/useRecentEvents';
 import { useSettings } from './hooks/useSettings';
+import { useBoardCredential } from './hooks/useBoardCredential';
+import { useBoardRosters, type TeamPlayer } from './hooks/useBoardRosters';
 import { useOrientation } from './hooks/useOrientation';
 import { usePreview } from './hooks/usePreview';
 import { useSwipeNavigation } from './hooks/useSwipeNavigation';
@@ -31,12 +38,14 @@ import {
   type BoardStateValue,
   type BoardThemeValue,
 } from './board/BoardContexts';
+import BoardLinkError from './components/BoardLinkError';
 import InitScreen from './components/InitScreen';
 import ScoreboardView from './components/ScoreboardView';
 import ScoreboardSkeleton from './components/ScoreboardSkeleton';
 import ConfigPanel from './components/ConfigPanel';
 import ConnectionStatus from './components/ConnectionStatus';
 import AppDialogs from './components/AppDialogs';
+import { runningScore } from './utils/auditPoints';
 import PointTypePicker from './components/PointTypePicker';
 import ErrorBoundary from './components/ErrorBoundary';
 import { asString } from './utils/coerce';
@@ -45,20 +54,14 @@ import { setScopedItem, useStorageScope } from './storage/ScopedStorage';
 // Stable identity so the momentum strip's memo doesn't churn while the
 // preview is showing and the strip is not rendered at all.
 const EMPTY_AUDIT_RECORDS: AuditRecord[] = [];
+const EMPTY_PLAYERS: TeamPlayer[] = [];
 
 export default function App({
   controlToken,
   publicUser,
 }: { controlToken?: string | undefined; publicUser?: string | undefined } = {}) {
-  // Register the board capability (operator token or public username) before any
-  // request fires. ``useLayoutEffect`` runs before paint and before the passive
-  // session-init effect below, so the credential is set in time — without the
-  // side-effect-in-render smell (and StrictMode double-invoke) of ``useMemo``.
   const isCapabilityMode = !!controlToken || !!publicUser;
-  useLayoutEffect(() => {
-    setControlToken(controlToken ?? null);
-    setPublicUser(publicUser ?? null);
-  }, [controlToken, publicUser]);
+  useBoardCredential(controlToken, publicUser);
 
   const { t, lang } = useI18n();
   const { toast } = useToast();
@@ -111,6 +114,14 @@ export default function App({
   // the two things that decide whether the board mirrors the audit log at
   // all (see ``auditEnabled`` below).
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Its list of points without a player needs the log of the whole match.
+  const [unassignedOnly, setUnassignedOnly] = useState(false);
+  // The recorded point being corrected from the drawer.
+  const [editedPoint, setEditedPoint] = useState<AuditRecord | null>(null);
+  const closeHistory = useCallback(() => {
+    setHistoryOpen(false);
+    setUnassignedOnly(false);
+  }, []);
 
   // Mirror the action log only while something renders it: the momentum
   // strip (shown in place of a hidden preview) or the history drawer.
@@ -130,7 +141,7 @@ export default function App({
     actions,
     refreshCustomization,
     audit,
-  } = useGameState(oid, { auditEnabled });
+  } = useGameState(oid, { auditEnabled, auditFull: historyOpen && unassignedOnly });
 
   // Persist the chosen OID and (re)create the backend session. Lives
   // here rather than in useOidSession because ``initialize`` comes
@@ -266,6 +277,19 @@ export default function App({
     }
   }, [state, computeCurrentSet]);
 
+  // Per-player statistics: on while a team has a roster with players to
+  // offer, unless this device opted out.
+  const boardPlayers = useBoardRosters(oid, state);
+  const players1 = settings.trackPlayers ? boardPlayers[1] : EMPTY_PLAYERS;
+  const players2 = settings.trackPlayers ? boardPlayers[2] : EMPTY_PLAYERS;
+  const reloadPlayers = boardPlayers.reload;
+  const handlePlayerNotRecorded = useCallback(() => {
+    toast(t('playerPicker.notRecorded'), 'error');
+    reloadPlayers();
+  }, [toast, t, reloadPlayers]);
+  const classifyPoints = settings.trackPointTypes || players1.length > 0 || players2.length > 0;
+  const squads = useMemo(() => ({ 1: players1, 2: players2 }), [players1, players2]);
+
   const {
     commitPoint,
     handleAddPoint,
@@ -276,7 +300,15 @@ export default function App({
     handleDoubleTapTimeout,
     pointPickerTeam,
     setPointPickerTeam,
-  } = useScoreActions({ actions, settings, simpleMode, matchFinished, pulse });
+  } = useScoreActions({
+    actions,
+    settings,
+    classifyPoints,
+    onPlayerNotRecorded: handlePlayerNotRecorded,
+    simpleMode,
+    matchFinished,
+    pulse,
+  });
 
   const handleToggleVisibility = useCallback(() => {
     const currentState = stateRef.current;
@@ -366,6 +398,8 @@ export default function App({
   // the operator opted out via ``settings.keyboardShortcuts``.
   const anyModalOpen =
     dialog.open ||
+    pointPickerTeam !== null ||
+    editedPoint !== null ||
     resetConfirmOpen ||
     stalePromptOpen ||
     coachmarkOpen ||
@@ -385,6 +419,46 @@ export default function App({
 
   const { btnColorA, btnTextA, btnColorB, btnTextB, iconLogoA, iconLogoB, fontStyle } =
     useButtonTheme({ settings, customization });
+  const pickerSides = {
+    1: {
+      teamName: asString(customization?.['Team 1 Name']) || 'Team 1',
+      color: btnColorA,
+      textColor: btnTextA,
+      players: players1,
+    },
+    2: {
+      teamName: asString(customization?.['Team 2 Name']) || 'Team 2',
+      color: btnColorB,
+      textColor: btnTextB,
+      players: players2,
+    },
+  };
+  const editedTeam =
+    editedPoint?.params.team === 1 || editedPoint?.params.team === 2
+      ? editedPoint.params.team
+      : null;
+  const amendPoint = async (
+    ts: number,
+    team: 1 | 2,
+    pointType?: PointType,
+    errorType?: ErrorType,
+    playerId?: number,
+  ) => {
+    const side = pointType === 'opp_error' ? 3 - team : team;
+    // "Unassigned" takes the player off, but only if the players were
+    // offered: otherwise the recorded one stays.
+    const offered = squads[side as 1 | 2].length > 0;
+    const res = await actions.amendPoint(ts, {
+      pointType,
+      errorType,
+      playerId: offered ? (playerId ?? null) : undefined,
+    });
+    if (!res.success) {
+      toast(t('pointPicker.notAmended'), 'error');
+      reloadPlayers();
+      audit.refresh();
+    }
+  };
   const boardState = useMemo<BoardStateValue | null>(() => {
     if (!state) return null;
     return {
@@ -496,24 +570,9 @@ export default function App({
     // A failed capability link (revoked ?c= token, disabled ?u= bookmark)
     // must not fall back to the owner-only InitScreen: its overlay picker
     // calls the cookie-gated /overlays route, which just 401s for a
-    // no-login operator. Explain the failure and who can fix it instead —
-    // but only claim the link is dead when the server rejected the
-    // credential (401/403/404). A network failure or 5xx is a transient
-    // outage, where "ask the owner for a new link" would be wrong advice.
+    // no-login operator. Explain the failure and who can fix it instead.
     if (isCapabilityMode && error) {
-      const linkRejected = errorStatus === 401 || errorStatus === 403 || errorStatus === 404;
-      return (
-        <div className="init-screen" role="alert">
-          <h1 className="init-title">{appConfig.title}</h1>
-          <h2 className="init-label" style={{ fontSize: '1.1rem' }}>
-            {linkRejected ? t('board.invalidLink.title') : t('board.loadError.title')}
-          </h2>
-          <p className="init-error">{error}</p>
-          <p className="init-label">
-            {linkRejected ? t('board.invalidLink.body') : t('board.loadError.body')}
-          </p>
-        </div>
-      );
+      return <BoardLinkError title={appConfig.title} error={error} status={errorStatus} />;
     }
     return (
       <InitScreen
@@ -564,6 +623,8 @@ export default function App({
             setRules={actions.setRules}
             setAutoSwapSides={actions.setAutoSwapSides}
             saveCustomization={actions.saveCustomization}
+            setRosters={actions.setRosters}
+            hasPlayers={boardPlayers[1].length > 0 || boardPlayers[2].length > 0}
             onBack={() => setActiveTab('scoreboard')}
             onLogout={handleLogout}
             operator={isCapabilityMode}
@@ -613,7 +674,14 @@ export default function App({
         onShareClose={() => setShareOpen(false)}
         historyOpen={historyOpen}
         audit={audit}
-        onHistoryClose={() => setHistoryOpen(false)}
+        onHistoryClose={closeHistory}
+        historyEditing={{
+          onEditPoint: classifyPoints ? setEditedPoint : undefined,
+          editing: editedPoint !== null,
+          squads,
+          unassignedOnly,
+          onUnassignedOnlyChange: setUnassignedOnly,
+        }}
         coachmarkOpen={coachmarkOpen}
         onCoachmarkDismiss={handleCoachmarkDismiss}
         shortcutsHelpOpen={shortcutsHelpOpen}
@@ -623,19 +691,35 @@ export default function App({
       {pointPickerTeam !== null && (
         <PointTypePicker
           team={pointPickerTeam}
-          teamName={
-            pointPickerTeam === 1
-              ? asString(customization?.['Team 1 Name']) || 'Team 1'
-              : asString(customization?.['Team 2 Name']) || 'Team 2'
-          }
-          color={pointPickerTeam === 1 ? btnColorA : btnColorB}
-          textColor={pointPickerTeam === 1 ? btnTextA : btnTextB}
+          {...pickerSides[pointPickerTeam]}
+          rival={pickerSides[pointPickerTeam === 1 ? 2 : 1]}
           extendedErrors={settings.extendedErrorTracking}
-          onPick={(pt, et) => {
-            commitPoint(pointPickerTeam, pt, et);
+          onPick={(pt, et, playerId) => {
+            commitPoint(pointPickerTeam, pt, et, playerId);
             setPointPickerTeam(null);
           }}
           onClose={() => setPointPickerTeam(null)}
+        />
+      )}
+
+      {editedPoint !== null && editedTeam !== null && (
+        <PointTypePicker
+          key={editedPoint.ts}
+          team={editedTeam}
+          {...pickerSides[editedTeam]}
+          rival={pickerSides[editedTeam === 1 ? 2 : 1]}
+          extendedErrors={settings.extendedErrorTracking}
+          current={{
+            label: t('pointPicker.amending', { score: runningScore(editedPoint) ?? '' }),
+            pointType: POINT_TYPES.find((v) => v === editedPoint.params.point_type),
+            errorType: ERROR_TYPES.find((v) => v === editedPoint.params.error_type),
+            playerId: (editedPoint.params.player as { id?: number } | undefined)?.id,
+          }}
+          onPick={(pt, et, playerId) => {
+            void amendPoint(editedPoint.ts, editedTeam, pt, et, playerId);
+            setEditedPoint(null);
+          }}
+          onClose={() => setEditedPoint(null)}
         />
       )}
     </div>
