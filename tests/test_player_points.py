@@ -132,3 +132,137 @@ def test_public_output_never_names_players(board):
     assert "kill" in text  # the point itself did arrive
     assert "Marta" not in text
     assert '"player"' not in text and "roster" not in text
+
+
+# -- corrections ----------------------------------------------------------
+
+
+def _amend(board, record, **body):
+    r = board.client.post(
+        "/api/v1/game/amend-point?oid=liga", json={"ts": record["ts"], **body},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _last(board):
+    return action_log.read_all(board.skey)[-1]
+
+
+def test_a_point_is_corrected_without_touching_the_score(board):
+    marta, zoe = board.players
+    board.point(point_type="kill", player_id=marta)
+    first = _last(board)
+    state = board.point(team=2)["state"]
+    body = _amend(board, first, point_type="ace", player_id=zoe)
+    assert body["success"]
+    assert body["state"]["team_1"]["scores"] == state["team_1"]["scores"]
+    assert body["state"]["can_undo"]
+    got = action_log.read_all(board.skey)
+    assert [r["params"]["team"] for r in got] == [1, 2]
+    assert got[0]["params"]["point_type"] == "ace"
+    assert got[0]["params"]["player"]["name"] == "Zoe"
+    assert got[0]["result"] == first["result"]
+    # What clients read is the corrected record, after a restart as well.
+    action_log.evict_cache(board.skey)
+    page = board.client.get("/api/v1/audit?oid=liga").json()
+    assert page["records"] == got
+
+
+def test_a_player_is_added_later_and_taken_off_again(board):
+    board.point()
+    _amend(board, _last(board), point_type="block", player_id=board.players[0])
+    assert _last(board)["params"]["player"]["name"] == "Marta"
+    _amend(board, _last(board), point_type="block", player_id=None)
+    assert "player" not in _last(board)["params"]
+    _amend(board, _last(board))
+    assert "point_type" not in _last(board)["params"]
+
+
+def test_a_corrected_type_keeps_the_player_only_on_the_same_side(board):
+    board.point(point_type="kill", player_id=board.players[0])
+    # Even once the roster is gone.
+    board.client.delete(f"/api/v1/my/rosters/{board.roster}")
+    _amend(board, _last(board), point_type="ace")
+    assert _last(board)["params"]["player"]["name"] == "Marta"
+    _amend(board, _last(board), point_type="opp_error", error_type="net_fault")
+    assert _last(board)["params"]["error_type"] == "net_fault"
+    assert "player" not in _last(board)["params"]
+
+
+def test_a_correction_that_cannot_be_made_changes_nothing(board, monkeypatch):
+    monkeypatch.setattr("app.api.game_rapid_pair.RAPID_PAIR_WINDOW_S", -1)
+    board.point(point_type="kill", player_id=board.players[0])
+    point = _last(board)
+    # Team 2 has no roster, so nobody can have erred for it.
+    for body in ({"point_type": "ace", "player_id": 999},
+                 {"point_type": "opp_error", "player_id": board.players[0]}):
+        assert not _amend(board, point, **body)["success"]
+    assert _last(board) == point
+    board.client.post("/api/v1/game/undo?oid=liga")
+    assert not _amend(board, point, point_type="ace")["success"]
+    assert not _amend(board, _last(board), point_type="ace")["success"]
+    for body in ({"player_id": board.players[0]}, {"error_type": "other"}):
+        r = board.client.post(
+            "/api/v1/game/amend-point?oid=liga", json={"ts": point["ts"], **body},
+        )
+        assert r.status_code == 422
+
+
+def test_undo_and_restore_keep_the_correction(board):
+    marta, zoe = board.players
+    board.point(point_type="kill", player_id=marta)
+    _amend(board, _last(board), point_type="kill", player_id=zoe)
+    SessionManager.get(board.skey).rapid_pair_cache.clear()
+    board.point(undo=True)
+    # The same point as corrected: the record comes back.
+    board.point(point_type="kill", player_id=zoe)
+    assert [p["player"]["name"] for p in board.params()] == ["Zoe"]
+
+
+def test_correcting_after_the_match_updates_its_report(board):
+    board.client.post(
+        "/api/v1/session/rules?oid=liga",
+        json={"points_limit": 2, "points_limit_last_set": 2, "sets_limit": 1},
+    )
+    board.point()
+    first = _last(board)
+    match_id = board.point()["state"]["last_match_id"]
+    assert match_id
+    assert _amend(board, first, point_type="kill", player_id=board.players[1])["success"]
+    url = f"/api/v1/matches/{match_id}"
+    archived = board.client.get(url).json()["audit_log"]
+    assert [
+        r["params"].get("player", {}).get("name") for r in archived if r["action"] == "add_point"
+    ] == ["Zoe", None]
+    assert [r["ts"] for r in archived] == [r["ts"] for r in action_log.read_all(board.skey)]
+    # The next match on the board leaves that report alone.
+    board.client.post("/api/v1/game/reset?oid=liga")
+    assert not _amend(board, first, point_type="ace")["success"]
+    assert board.client.get(url).json()["audit_log"] == archived
+
+
+def test_a_match_point_scored_twice_is_corrected_in_both_reports(board):
+    board.client.post(
+        "/api/v1/session/rules?oid=liga",
+        json={"points_limit": 2, "points_limit_last_set": 2, "sets_limit": 1},
+    )
+    board.point()
+    first = _last(board)
+    ids = [board.point()["state"]["last_match_id"]]
+    board.point(undo=True)
+    ids.append(board.point()["state"]["last_match_id"])
+    assert len(set(ids)) == 2
+    _amend(board, first, point_type="ace")
+    for match_id in ids:
+        log = board.client.get(f"/api/v1/matches/{match_id}").json()["audit_log"]
+        assert [r["params"]["point_type"] for r in log if r["ts"] == first["ts"]] == ["ace"]
+
+
+def test_a_correction_reaches_the_live_stats_without_the_player(board):
+    board.point(point_type="kill")
+    _amend(board, _last(board), point_type="ace", player_id=board.players[0])
+    stats = board.client.get("/api/v1/matches/live/stats?oid=liga")
+    assert stats.status_code == 200, stats.text
+    assert stats.json()["last_point"]["point_type"] == "ace"
+    assert "Marta" not in stats.text

@@ -1084,6 +1084,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/game/amend-point": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct how a recorded point was won, or by whom
+         * @description Replace the tags of a point of the current match; the score stays.
+         *
+         *     Works until the board is reset, so also once the match is over: its
+         *     archived report is corrected too. Answers ``success: false`` and changes
+         *     nothing when the point was undone or the player is not in the roster.
+         */
+        post: operations["amend_point_api_v1_game_amend_point_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/game/change-serve": {
         parameters: {
             query?: never;
@@ -2339,6 +2363,26 @@ export interface components {
             is_active?: boolean | null;
             /** Role */
             role?: string | null;
+        };
+        /**
+         * AmendPointRequest
+         * @description Body for ``POST /api/v1/game/amend-point``.
+         *
+         *     ``ts`` is the timestamp of the point's audit record. ``point_type`` and
+         *     ``error_type`` replace the recorded ones, so leaving them out clears them.
+         *     ``player_id`` works as in :class:`AddPointRequest`, with ``null`` to
+         *     unassign the player; left out, the recorded player stays if the
+         *     correction still concerns the same team.
+         */
+        AmendPointRequest: {
+            /** Error Type */
+            error_type?: ("serve_error" | "attack_error" | "reception_error" | "ball_handling" | "net_fault" | "position_fault" | "other") | null;
+            /** Player Id */
+            player_id?: number | null;
+            /** Point Type */
+            point_type?: ("ace" | "kill" | "block" | "opp_error") | null;
+            /** Ts */
+            ts: number;
         };
         /** AppConfigResponse */
         AppConfigResponse: {
@@ -6215,6 +6259,59 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TeamActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    amend_point_api_v1_game_amend_point_post: {
+        parameters: {
+            query?: {
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
+                /** @description Username for a public ?u=&oid= board URL */
+                u?: string | null;
+                /** @description Control capability token (shareable board link) */
+                c?: string | null;
+            };
+            header?: {
+                /** @description Apply only when the current game-state revision matches. */
+                "X-Expected-State-Revision"?: number | null;
+                /** @description Ephemeral browser-tab id for audit attribution. */
+                "X-Client-ID"?: string | null;
+                /** @description Optional operator-supplied display label; never account identity. */
+                "X-Client-Label"?: string | null;
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AmendPointRequest"];
             };
         };
         responses: {

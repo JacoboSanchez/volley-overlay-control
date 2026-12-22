@@ -326,6 +326,7 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/audit/consistency?oid=X` | Replay the audit log and report where it disagrees with live state (`app/api/audit_replay.py`) |
 | `/api/v1/matches[?oid=X]` | List archived match snapshots (newest first) |
 | `/api/v1/matches/{match_id}` | Full archived snapshot (final_state, customization, audit_log, config) |
+| `/api/v1/game/amend-point` | Correct the point type or player of a recorded point (and of its archived report) |
 | `/api/v1/game/undo` | Pop the last forward add_point/add_set/add_timeout and reverse it |
 | `/api/v1/ws?oid=X` | Control WebSocket for real-time state updates |
 | `/match/{match_id}/report` | Print-friendly HTML match report (gated: owner cookie, signed URL, tournament `?t=` token, or `MATCH_REPORT_PUBLIC=true`) |

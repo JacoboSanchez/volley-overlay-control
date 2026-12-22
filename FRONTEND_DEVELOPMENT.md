@@ -406,6 +406,26 @@ Add or undo a point.
   reaches the overlay or spectator output, but the match report and its CSV
   name the players to whoever can open them.
 
+#### `POST /api/v1/game/amend-point?oid=<OID>`
+
+Correct how a recorded point was won, or by whom. The score does not change.
+
+```json
+{"ts": 1714508400.123, "point_type": "kill", "player_id": 12}
+```
+
+- `ts` is the `ts` of the point's `add_point` record in `GET /audit`.
+- `point_type` and `error_type` replace the recorded ones; left out, they are
+  cleared. The rules of `add-point` apply (`422` otherwise).
+- `player_id` works as in `add-point`; `null` unassigns the player. Left out,
+  the recorded player stays if the correction still concerns the same team.
+- `success: false` with a `message`, and nothing changed, when the point was
+  undone or the player is not in the roster in use.
+- It works until the board is reset. Once the match is over, its archived
+  report is corrected too.
+- `GET /audit` returns the point with the corrected tags, and clients get an
+  `audit_invalidate`.
+
 #### `POST /api/v1/game/add-set?oid=<OID>`
 
 Add or undo a set win.
@@ -934,7 +954,7 @@ Two message types, both carrying the log's mutation counter in
   `GET /audit` would return for it.
 - **`audit_invalidate`** — something changed that is not a simple append:
   an undo tombstone hid an earlier record, a rapid-pair recovery restored
-  one, the log was cleared at match reset, or rotation discarded history.
+  one, a point was corrected, the log was cleared at match reset, or rotation discarded history.
   Re-read `GET /audit`.
 
 **How a client is expected to consume this.** Hold the records you last

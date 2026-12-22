@@ -16,6 +16,8 @@ vi.mock('../api/board', () => ({
   getCustomization: vi.fn(),
   getLinks: vi.fn(),
   addPoint: vi.fn(),
+  amendPoint: vi.fn(),
+  getAudit: vi.fn(),
   addSet: vi.fn(),
   addTimeout: vi.fn(),
   changeServe: vi.fn(),
@@ -183,6 +185,52 @@ describe('App', () => {
         mockGameState.revision,
         5,
       ]);
+    });
+
+    it('corrects a recorded point from the history', async () => {
+      const point = (ts: number, point_type: string) => ({
+        ts,
+        action: 'add_point',
+        params: { team: 1 as const, undo: false, point_type },
+      });
+      const records = [point(1, 'kill'), point(2, 'opp_error')];
+      vi.mocked(boardApi.getAudit).mockResolvedValue({
+        oid: 'oid',
+        count: 2,
+        version: 1,
+        records,
+      } as unknown as boardApi.AuditResponse);
+      vi.mocked(boardApi.amendPoint).mockResolvedValue({ success: false });
+      await openBoard();
+      fireEvent.click(screen.getByRole('button', { name: 'History' }));
+      const row = (type: string) => screen.findByRole('button', { name: new RegExp(type) });
+
+      // Loading the whole match must not start the session again.
+      fireEvent.click(screen.getByTestId('recent-audit-unassigned'));
+      await waitFor(() =>
+        expect(boardApi.getAudit).toHaveBeenLastCalledWith('oid', 1000, expect.anything()),
+      );
+      expect(boardApi.initSession).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId('recent-audit-unassigned'));
+
+      fireEvent.click(await row('Kill'));
+      fireEvent.click(screen.getByTestId('point-picker-unassigned'));
+      await waitFor(() => expect(boardApi.amendPoint).toHaveBeenCalledTimes(1));
+      const { revision } = mockGameState;
+      expect(boardApi.amendPoint).toHaveBeenLastCalledWith(
+        'oid',
+        1,
+        { pointType: 'kill', errorType: undefined, playerId: null },
+        revision,
+      );
+      // It failed: the roster may have changed, so it is read again.
+      await waitFor(() => expect(boardApi.getBoardRosters).toHaveBeenCalledTimes(2));
+
+      // The other team has no players here: say nothing about its player.
+      fireEvent.click(await row('Opponent error'));
+      fireEvent.click(screen.getByTestId('point-picker-opp_error'));
+      await waitFor(() => expect(boardApi.amendPoint).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(boardApi.amendPoint).mock.calls[1]![2].playerId).toBeUndefined();
     });
 
     it('scores at once on a device that does not record players', async () => {

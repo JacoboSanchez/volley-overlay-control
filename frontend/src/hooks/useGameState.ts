@@ -73,6 +73,8 @@ export interface GameActions {
     errorType?: api.ErrorType,
     playerId?: number,
   ) => Promise<ActionResponse>;
+  /** Correct how the point recorded at ``ts`` was won, or by whom. */
+  amendPoint: (ts: number, tags: api.PointTags) => Promise<ActionResponse>;
   addSet: (team: Team, undo?: boolean) => Promise<ActionResponse>;
   addTimeout: (team: Team, undo?: boolean) => Promise<ActionResponse>;
   changeServe: (team: Team) => Promise<ActionResponse>;
@@ -136,6 +138,8 @@ export interface UseGameStateOptions {
    * off drops the records.
    */
   auditEnabled?: boolean | undefined;
+  /** Mirror the whole match instead of its latest records. */
+  auditFull?: boolean | undefined;
 }
 
 export interface UseGameStateResult {
@@ -180,7 +184,7 @@ export interface UseGameStateResult {
  */
 export function useGameState(
   oid: string | null,
-  { auditEnabled = false }: UseGameStateOptions = {},
+  { auditEnabled = false, auditFull = false }: UseGameStateOptions = {},
 ): UseGameStateResult {
   const [state, setState] = useState<GameState | null>(null);
   const [confirmedState, setConfirmedState] = useState<GameState | null>(null);
@@ -205,7 +209,7 @@ export function useGameState(
   // the current state and apply an optimistic update without relying on an
   // impure setState updater. Updated eagerly on every state write.
   const stateRef = useRef<GameState | null>(null);
-  const audit = useAuditFeed(oid, auditEnabled);
+  const audit = useAuditFeed(oid, auditEnabled, auditFull);
   const { onAppend: onAuditAppend, onInvalidate: onAuditInvalidate, onResync } = audit;
 
   const applyState = useCallback((next: GameState | null, confirmed: boolean = true) => {
@@ -506,6 +510,11 @@ export function useGameState(
           (id, revision) => api.addPoint(id, team, undo, pointType, errorType, revision, playerId),
           undo ? undefined : (prev) => optimisticAddPoint(prev, team),
         ),
+      // Names its point, so a score that moved meanwhile does not matter.
+      amendPoint: (ts, tags) =>
+        handleAction((id, revision) => api.amendPoint(id, ts, tags, revision), undefined, {
+          conflictRetries: 2,
+        }),
       addSet: (team, undo = false) =>
         handleAction((id, revision) => api.addSet(id, team, undo, revision)),
       addTimeout: (team, undo = false) =>
