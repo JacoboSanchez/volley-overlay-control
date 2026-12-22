@@ -224,7 +224,7 @@ def player_tag(
     roster = board_roster(db, user_id, roster_id)
     for p in roster.players if roster is not None else ():
         if p.id == player_id:
-            return PlayerTag(id=p.id, number=p.number, name=p.name)
+            return PlayerTag(id=p.id, number=p.number, name=p.name, roster_id=p.roster_id)
     return None
 
 

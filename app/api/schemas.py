@@ -125,6 +125,8 @@ class PlayerTag(TypedDict):
     id: int
     number: int
     name: str
+    # Tells whose player it was once the roster or the player is deleted.
+    roster_id: int
 
 
 class SetScoreRequest(BaseModel):

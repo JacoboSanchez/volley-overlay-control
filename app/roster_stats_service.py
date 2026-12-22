@@ -34,12 +34,18 @@ _TEAMS: tuple[Literal[1, 2], ...] = (1, 2)
 
 
 def _without(
-    lines: dict[int | None, PlayerLine], strangers: set[int],
+    lines: dict[int | None, PlayerLine], roster_id: int, strangers: set[int],
 ) -> dict[int | None, PlayerLine]:
-    """*lines* with what the *strangers* did moved to nobody's line."""
+    """*lines* with what players of other rosters did moved to nobody's line.
+
+    *strangers* are those known today, for points that do not say the roster.
+    """
     out: dict[int | None, PlayerLine] = {}
     for key, line in lines.items():
-        if key is not None and key not in strangers:
+        ours = (
+            key not in strangers if line.roster_id is None else line.roster_id == roster_id
+        )
+        if key is not None and ours:
             out[key] = line
             continue
         nobody = out.setdefault(None, PlayerLine())
@@ -94,7 +100,7 @@ def roster_stats(db: Session, user_id: int, roster_id: int) -> RosterStatsOut:
             if own.get("roster_id") != roster_id:
                 continue
             rival = state.get(f"team_{3 - team}") or {}
-            lines = _without(players[team].scopes.get(None, {}), strangers)
+            lines = _without(players[team].scopes.get(None, {}), roster_id, strangers)
             for key, line in lines.items():
                 if key is not None and line.number is not None:
                     recorded.setdefault(key, (line.number, line.name))

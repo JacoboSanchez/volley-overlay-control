@@ -31,6 +31,8 @@ class PlayerLine:
 
     number: int | None = None
     name: str = ""
+    #: The player's roster; ``None`` too for points recorded before it was kept.
+    roster_id: int | None = None
     counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_COLUMN_KEYS, 0))
 
     @property
@@ -113,6 +115,7 @@ def collect_players(audit: list[dict], *, named: bool = True) -> dict[int, TeamP
             for key, line in lines.items():
                 if key is not None:
                     line.number, line.name = labels[key]["number"], labels[key]["name"]
+                    line.roster_id = labels[key].get("roster_id")
         result[number] = data
     return result
 

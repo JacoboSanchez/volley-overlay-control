@@ -58,7 +58,9 @@ def board(db_session):
 def test_the_log_keeps_the_players_number_and_name(board):
     zoe = board.players[1]
     assert board.point(point_type="kill", player_id=zoe)["message"] is None
-    assert board.params()[-1]["player"] == {"id": zoe, "number": 8, "name": "Zoe"}
+    assert board.params()[-1]["player"] == {
+        "id": zoe, "number": 8, "name": "Zoe", "roster_id": board.roster,
+    }
     board.client.delete(f"/api/v1/my/rosters/{board.roster}")
     assert board.params()[-1]["player"]["name"] == "Zoe"
 

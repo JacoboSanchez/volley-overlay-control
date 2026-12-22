@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app import roster_stats_service
 from app.bootstrap import create_app
+from app.db.models.report import MatchReport
 from tests.conftest import login_client
 
 pytestmark = pytest.mark.usefixtures("clean_sessions")
@@ -26,7 +29,7 @@ class Club:
     def ok(self, method, path, body=None):
         r = getattr(self.client, method)(f"/api/v1{path}", **({"json": body} if body else {}))
         assert r.status_code < 300, r.text
-        return r.json()
+        return r.json() if r.content else None
 
     def roster(self, team, *names):
         team_id = self.ok("post", "/admin/teams", {"name": team})["id"]
@@ -119,7 +122,8 @@ def test_it_names_the_tournaments_and_caps_the_matches(club, monkeypatch):
     assert got["tournaments"] == []
 
 
-def test_points_of_another_roster_are_nobodys(club):
+@pytest.mark.parametrize("deleted", [False, True])
+def test_points_of_another_roster_are_nobodys(club, deleted):
     """The operator picked the wrong roster first."""
     emma, grace = club.wolves["players"][0]["id"], club.hawks["players"][0]["id"]
     club.ok("put", "/board/rosters?oid=liga", {"team_1": club.hawks["id"]})
@@ -127,9 +131,27 @@ def test_points_of_another_roster_are_nobodys(club):
         "team": 1, "point_type": "kill", "player_id": grace,
     })
     club.match((1, "kill", None), (1, "ace", emma), team_1=club.wolves["id"])
+    if deleted:
+        club.ok("delete", f"/my/rosters/{club.hawks['id']}")
     got = club.stats(club.wolves)
     assert _lines(got["matches"][0]) == {None: (2, 0, 0, 0), emma: (0, 1, 0, 0)}
     assert grace not in [p["id"] for p in got["players"]]
+
+
+def test_points_recorded_before_the_roster_was_kept(club, db_session):
+    emma, grace = club.wolves["players"][0]["id"], club.hawks["players"][0]["id"]
+    club.match(*[(1, "kill", emma)] * 3, team_1=club.wolves["id"])
+    report = db_session.query(MatchReport).one()
+    log = copy.deepcopy(report.audit_log)
+    tags = [r["params"]["player"] for r in log if (r.get("params") or {}).get("player")]
+    for tag in tags:
+        del tag["roster_id"]
+    tags[0].update(id=grace, name="Grace")
+    report.audit_log = log
+    db_session.commit()
+    assert _lines(club.stats(club.wolves)["matches"][0]) == {
+        emma: (2, 0, 0, 0), None: (1, 0, 0, 0),
+    }
 
 
 def test_a_practice_match_counts_for_both_sides(club):

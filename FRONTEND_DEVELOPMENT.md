@@ -404,7 +404,7 @@ Add or undo a point.
   player of the **other** team who made the error. `422` without a
   `point_type`. If the player is not in that roster the point is recorded
   without one and the successful response carries a `message`. The audit
-  record's params hold `player: {id, number, name}`. Player data never
+  record's params hold `player: {id, number, name, roster_id}`. Player data never
   reaches the overlay or spectator output, but the match report and its CSV
   name the players to whoever can open them.
 
