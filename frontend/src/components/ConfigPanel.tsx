@@ -224,6 +224,7 @@ export default function ConfigPanel({
         rosters={rosters}
         hasPlayers={hasPlayers}
         oid={oid}
+        operator={operator}
         settings={settings}
         setSetting={setSetting}
         gameConfig={gameConfig}
@@ -243,6 +244,7 @@ export default function ConfigPanel({
       rosters,
       hasPlayers,
       oid,
+      operator,
       settings,
       setSetting,
       gameConfig,

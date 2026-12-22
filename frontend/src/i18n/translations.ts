@@ -349,7 +349,15 @@ export const translations: Record<string, TranslationDict> = {
     'analyst.done': 'Latest points',
     'behavior.analyst.description':
       'Someone else can do this from another device while you keep the score: turn this off here and use the analyst screen there.',
-    'behavior.analyst.open': 'Open the analyst screen',
+    'behavior.analyst.title': 'Analyst screen',
+    'behavior.analyst.open': 'Open here',
+    'behavior.analyst.share': 'Share',
+    'behavior.analyst.copy': 'Copy link',
+    'behavior.analyst.qr': 'QR code',
+    'behavior.analyst.qrHint': "Scan it with the other device's camera to open the analyst screen.",
+    'behavior.analyst.warning': 'Whoever has this link can also control the scoreboard.',
+    'behavior.analyst.noLink':
+      'The link to share could not be loaded. It is also in My overlays, under Advanced.',
     'acc.overlays.analystLabel': 'Analyst link',
     'acc.overlays.analystHint':
       'Analyst link, for a second person who records how each point was won and by whom. It uses the same key as the link to share, so give it only to people you would let control the scoreboard.',
@@ -1575,7 +1583,16 @@ export const translations: Record<string, TranslationDict> = {
     'analyst.done': 'Últimos puntos',
     'behavior.analyst.description':
       'Otra persona puede hacerlo desde otro dispositivo mientras tú llevas el marcador: desactívalo aquí y usa allí la pantalla de analista.',
-    'behavior.analyst.open': 'Abrir la pantalla de analista',
+    'behavior.analyst.title': 'Pantalla de analista',
+    'behavior.analyst.open': 'Abrir aquí',
+    'behavior.analyst.share': 'Compartir',
+    'behavior.analyst.copy': 'Copiar enlace',
+    'behavior.analyst.qr': 'Código QR',
+    'behavior.analyst.qrHint':
+      'Escanéalo con la cámara del otro dispositivo para abrir la pantalla de analista.',
+    'behavior.analyst.warning': 'Quien tenga este enlace también puede controlar el marcador.',
+    'behavior.analyst.noLink':
+      'No se ha podido cargar el enlace para compartir. También está en Mis overlays, en Avanzado.',
     'acc.overlays.analystLabel': 'Enlace de analista',
     'acc.overlays.analystHint':
       'Enlace de analista, para una segunda persona que anota cómo se ganó cada punto y quién lo hizo. Usa la misma clave que el enlace para compartir, así que compártelo solo con quien dejarías controlar el marcador.',
@@ -2813,7 +2830,16 @@ export const translations: Record<string, TranslationDict> = {
     'analyst.done': 'Últimos pontos',
     'behavior.analyst.description':
       'Outra pessoa pode fazê-lo noutro dispositivo enquanto levas o marcador: desativa aqui e usa lá o ecrã de analista.',
-    'behavior.analyst.open': 'Abrir o ecrã de analista',
+    'behavior.analyst.title': 'Ecrã de analista',
+    'behavior.analyst.open': 'Abrir aqui',
+    'behavior.analyst.share': 'Partilhar',
+    'behavior.analyst.copy': 'Copiar link',
+    'behavior.analyst.qr': 'Código QR',
+    'behavior.analyst.qrHint':
+      'Lê-o com a câmara do outro dispositivo para abrir o ecrã de analista.',
+    'behavior.analyst.warning': 'Quem tiver este link também pode controlar o marcador.',
+    'behavior.analyst.noLink':
+      'Não foi possível carregar o link para partilhar. Também está em Os meus overlays, em Avançado.',
     'acc.overlays.analystLabel': 'Link de analista',
     'acc.overlays.analystHint':
       'Link de analista, para uma segunda pessoa que regista como se ganhou cada ponto e quem o fez. Usa a mesma chave do link para partilhar, por isso partilha-o só com quem deixarias controlar o marcador.',
@@ -4041,7 +4067,16 @@ export const translations: Record<string, TranslationDict> = {
     'analyst.done': 'Ultimi punti',
     'behavior.analyst.description':
       "Un'altra persona può farlo da un altro dispositivo mentre tieni il punteggio: disattivalo qui e usa lì la schermata analista.",
-    'behavior.analyst.open': 'Apri la schermata analista',
+    'behavior.analyst.title': 'Schermata analista',
+    'behavior.analyst.open': 'Apri qui',
+    'behavior.analyst.share': 'Condividi',
+    'behavior.analyst.copy': 'Copia link',
+    'behavior.analyst.qr': 'Codice QR',
+    'behavior.analyst.qrHint':
+      "Inquadralo con la fotocamera dell'altro dispositivo per aprire la schermata analista.",
+    'behavior.analyst.warning': 'Chi ha questo link può anche controllare il tabellone.',
+    'behavior.analyst.noLink':
+      'Impossibile caricare il link da condividere. Si trova anche in I miei overlay, in Avanzate.',
     'acc.overlays.analystLabel': 'Link analista',
     'acc.overlays.analystHint':
       'Link analista, per una seconda persona che registra come è stato vinto ogni punto e da chi. Usa la stessa chiave del link da condividere, quindi condividilo solo con chi lasceresti controllare il tabellone.',
@@ -5271,7 +5306,16 @@ export const translations: Record<string, TranslationDict> = {
     'analyst.done': 'Derniers points',
     'behavior.analyst.description':
       "Une autre personne peut le faire depuis un autre appareil pendant que vous tenez le score : désactivez-le ici et utilisez là-bas l'écran d'analyste.",
-    'behavior.analyst.open': "Ouvrir l'écran d'analyste",
+    'behavior.analyst.title': "Écran d'analyste",
+    'behavior.analyst.open': 'Ouvrir ici',
+    'behavior.analyst.share': 'Partager',
+    'behavior.analyst.copy': 'Copier le lien',
+    'behavior.analyst.qr': 'Code QR',
+    'behavior.analyst.qrHint':
+      "Scannez-le avec l'appareil photo de l'autre appareil pour ouvrir l'écran d'analyste.",
+    'behavior.analyst.warning': 'Toute personne ayant ce lien peut aussi contrôler le tableau.',
+    'behavior.analyst.noLink':
+      'Impossible de charger le lien à partager. Il se trouve aussi dans Mes overlays, sous Avancé.',
     'acc.overlays.analystLabel': "Lien d'analyste",
     'acc.overlays.analystHint':
       "Lien d'analyste, pour une deuxième personne qui note comment chaque point a été gagné et par qui. Il utilise la même clé que le lien à partager : ne le partagez qu'avec des personnes à qui vous confieriez le tableau.",
@@ -6506,7 +6550,16 @@ export const translations: Record<string, TranslationDict> = {
     'analyst.done': 'Letzte Punkte',
     'behavior.analyst.description':
       'Eine andere Person kann das auf einem anderen Gerät tun, während du zählst: hier ausschalten und dort die Analyseansicht nutzen.',
-    'behavior.analyst.open': 'Analyseansicht öffnen',
+    'behavior.analyst.title': 'Analyseansicht',
+    'behavior.analyst.open': 'Hier öffnen',
+    'behavior.analyst.share': 'Teilen',
+    'behavior.analyst.copy': 'Link kopieren',
+    'behavior.analyst.qr': 'QR-Code',
+    'behavior.analyst.qrHint':
+      'Mit der Kamera des anderen Geräts scannen, um die Analyseansicht zu öffnen.',
+    'behavior.analyst.warning': 'Wer diesen Link hat, kann auch die Anzeigetafel steuern.',
+    'behavior.analyst.noLink':
+      'Der Link zum Teilen konnte nicht geladen werden. Du findest ihn auch in Meine Overlays unter Erweitert.',
     'acc.overlays.analystLabel': 'Analyse-Link',
     'acc.overlays.analystHint':
       'Analyse-Link für eine zweite Person, die erfasst, wie und von wem jeder Punkt gemacht wurde. Er nutzt denselben Schlüssel wie der Link zum Teilen, also teile ihn nur mit Personen, denen du die Anzeigetafel anvertrauen würdest.',

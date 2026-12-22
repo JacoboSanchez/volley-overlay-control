@@ -67,9 +67,10 @@ archive by hand.
   whom from another device while someone else keeps the score. It asks about
   one point at a time, on one screen with large buttons, lists the points
   still to fill in and corrects the latest ones; it cannot change the score.
-  Open it from the **Statistics** section of a board with a player roster, or share
-  the **Analyst link** in **My overlays → Advanced**. That link carries the
-  same key as the control link. On the scoreboard, turn **Record the player**
+  In the **Statistics** settings of a board with a player roster, share its
+  link through the device's own menu, copy it or show it as a QR code; it is
+  also in **My overlays → Advanced**. It needs no login and carries the same
+  key as the control link. On the scoreboard, turn **Record the player**
   off to keep tapping points without being asked.
 - **Season statistics per player.** Each roster on the Teams page has a new
   **Statistics** page that adds up every finished match it was used in:
@@ -92,6 +93,8 @@ archive by hand.
 
 ### Changed
 
+- **Frontend (runtime):** added `uqr` `0.1.3`, a QR code encoder without
+  dependencies, downloaded only when a code is shown.
 - The README screenshot of **My overlays** shows the sharing and OBS links
   again.
 - Added README screenshots of the season statistics of a roster and of the
