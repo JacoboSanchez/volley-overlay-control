@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 
 import pytest
 from sqlalchemy import select
@@ -297,3 +298,23 @@ class TestLegacyImport:
         import_legacy_runtime_files(str(directory))
         assert overlay_state_store.overlay_exists(key)
         assert overlay_state_store.get_state(key)["team_home"]["points"] == 11
+
+
+def test_a_rollback_on_another_thread_keeps_uncommitted_rows():
+    """The test engine must isolate sessions, as the production one does."""
+    def failing_write():
+        with pytest.raises(RuntimeError), runtime.runtime_session() as db:
+            db.execute(select(RuntimeSessionMeta)).all()
+            raise RuntimeError
+
+    other = threading.Thread(target=failing_write)
+    with runtime.runtime_session() as db:
+        db.add(RuntimeSessionMeta(store_key="mine", data={}, updated_at=1.0))
+        db.flush()
+        other.start()
+        # It ends here only if both sessions share one transaction.
+        other.join(timeout=0.3)
+    other.join(timeout=10)
+    assert not other.is_alive()
+    with runtime.runtime_session() as db:
+        assert db.get(RuntimeSessionMeta, "mine") is not None
