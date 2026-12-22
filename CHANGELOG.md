@@ -92,6 +92,8 @@ archive by hand.
 
 ### Changed
 
+- The README screenshot of **My overlays** shows the sharing and OBS links
+  again.
 - Added README screenshots of the season statistics of a roster and of the
   analyst screen.
 - Refreshed the README screenshot of the logo import, whose Teams page now
