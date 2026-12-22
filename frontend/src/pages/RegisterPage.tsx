@@ -9,6 +9,7 @@ import * as api from '../api/auth';
 import { ApiError } from '../api/http';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
+import AccountThemeButton from '../components/AccountThemeButton';
 import './account.css';
 
 export default function RegisterPage() {
@@ -30,6 +31,7 @@ export default function RegisterPage() {
     return (
       <div className="acc-shell">
         <div className="acc-auth">
+          <AccountThemeButton />
           <div className="acc-card">
             <h1>{t('acc.auth.register.disabledTitle')}</h1>
             <p className="acc-sub">
@@ -84,6 +86,7 @@ export default function RegisterPage() {
   return (
     <div className="acc-shell">
       <div className="acc-auth">
+        <AccountThemeButton />
         <form className="acc-card" onSubmit={onSubmit}>
           <h1>{t('acc.auth.register.title')}</h1>
           <p className="acc-sub">{t('acc.auth.brand')}</p>

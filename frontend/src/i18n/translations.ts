@@ -1094,6 +1094,12 @@ export const translations: Record<string, TranslationDict> = {
     'acc.account.preferences': 'Preferences',
     'acc.account.language': 'Language',
     'acc.account.languageDesc': 'Sets the language for the control board and these account pages.',
+    'acc.account.theme': 'Theme',
+    'acc.account.themeAuto': 'Automatic',
+    'acc.account.themeLight': 'Light',
+    'acc.account.themeDark': 'Dark',
+    'acc.account.themeDesc':
+      'Applies to the menu, sign-in and account pages on this device. The control board has its own theme.',
     'acc.account.danger': 'Danger zone',
     'acc.account.dangerDesc': 'Permanently delete your account and all its data.',
     'acc.account.deleteAccount': 'Delete my account',
@@ -2342,6 +2348,12 @@ export const translations: Record<string, TranslationDict> = {
     'acc.account.language': 'Idioma',
     'acc.account.languageDesc':
       'Define el idioma del panel de control y de estas páginas de cuenta.',
+    'acc.account.theme': 'Tema',
+    'acc.account.themeAuto': 'Automático',
+    'acc.account.themeLight': 'Claro',
+    'acc.account.themeDark': 'Oscuro',
+    'acc.account.themeDesc':
+      'Se aplica al menú, al inicio de sesión y a las páginas de cuenta en este dispositivo. El tablero de control tiene su propio tema.',
     'acc.account.danger': 'Zona de peligro',
     'acc.account.dangerDesc': 'Elimina permanentemente tu cuenta y todos sus datos.',
     'acc.account.deleteAccount': 'Eliminar mi cuenta',
@@ -3586,6 +3598,12 @@ export const translations: Record<string, TranslationDict> = {
     'acc.account.preferences': 'Preferências',
     'acc.account.language': 'Idioma',
     'acc.account.languageDesc': 'Define o idioma do painel de controlo e destas páginas de conta.',
+    'acc.account.theme': 'Tema',
+    'acc.account.themeAuto': 'Automático',
+    'acc.account.themeLight': 'Claro',
+    'acc.account.themeDark': 'Escuro',
+    'acc.account.themeDesc':
+      'Aplica-se ao menu, ao início de sessão e às páginas de conta neste dispositivo. O painel de controlo tem o seu próprio tema.',
     'acc.account.danger': 'Zona de perigo',
     'acc.account.dangerDesc': 'Eliminar permanentemente a sua conta e todos os respetivos dados.',
     'acc.account.deleteAccount': 'Eliminar a minha conta',
@@ -4828,6 +4846,12 @@ export const translations: Record<string, TranslationDict> = {
     'acc.account.language': 'Lingua',
     'acc.account.languageDesc':
       "Imposta la lingua per il pannello di controllo e per queste pagine dell'account.",
+    'acc.account.theme': 'Tema',
+    'acc.account.themeAuto': 'Automatico',
+    'acc.account.themeLight': 'Chiaro',
+    'acc.account.themeDark': 'Scuro',
+    'acc.account.themeDesc':
+      'Si applica al menu, all’accesso e alle pagine dell’account su questo dispositivo. Il pannello di controllo ha un tema proprio.',
     'acc.account.danger': 'Zona pericolosa',
     'acc.account.dangerDesc': 'Elimina definitivamente il tuo account e tutti i suoi dati.',
     'acc.account.deleteAccount': 'Elimina il mio account',
@@ -6074,6 +6098,12 @@ export const translations: Record<string, TranslationDict> = {
     'acc.account.language': 'Langue',
     'acc.account.languageDesc':
       'Définit la langue du tableau de contrôle et de ces pages de compte.',
+    'acc.account.theme': 'Thème',
+    'acc.account.themeAuto': 'Automatique',
+    'acc.account.themeLight': 'Clair',
+    'acc.account.themeDark': 'Sombre',
+    'acc.account.themeDesc':
+      'S’applique au menu, à la connexion et aux pages du compte sur cet appareil. Le tableau de contrôle a son propre thème.',
     'acc.account.danger': 'Zone de danger',
     'acc.account.dangerDesc': 'Supprimer définitivement votre compte et toutes ses données.',
     'acc.account.deleteAccount': 'Supprimer mon compte',
@@ -7319,6 +7349,12 @@ export const translations: Record<string, TranslationDict> = {
     'acc.account.language': 'Sprache',
     'acc.account.languageDesc':
       'Legt die Sprache für die Steuerungstafel und diese Kontoseiten fest.',
+    'acc.account.theme': 'Design',
+    'acc.account.themeAuto': 'Automatisch',
+    'acc.account.themeLight': 'Hell',
+    'acc.account.themeDark': 'Dunkel',
+    'acc.account.themeDesc':
+      'Gilt für Menü, Anmeldung und Kontoseiten auf diesem Gerät. Das Bedienfeld hat ein eigenes Design.',
     'acc.account.danger': 'Gefahrenzone',
     'acc.account.dangerDesc': 'Löschen Sie Ihr Konto und alle zugehörigen Daten dauerhaft.',
     'acc.account.deleteAccount': 'Mein Konto löschen',

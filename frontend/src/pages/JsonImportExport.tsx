@@ -110,7 +110,7 @@ export default function JsonImportExport({
   }
 
   return (
-    <div style={{ marginTop: 18, borderTop: '1px solid #232833', paddingTop: 12 }}>
+    <div style={{ marginTop: 18, borderTop: '1px solid var(--acc-line)', paddingTop: 12 }}>
       <button className="acc-link" onClick={() => setOpen((o) => !o)}>
         {open ? '▾' : '▸'} {t('acc.json.toggle', { label })}
       </button>

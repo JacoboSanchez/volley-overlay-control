@@ -5,7 +5,7 @@ import { useAuth } from './AuthContext';
 /** Neutral full-viewport placeholder shown while a route decides what to
  *  render (auth probe in flight, lazy chunk loading). */
 export function RouteLoading() {
-  return <div style={{ minHeight: '100vh', background: '#0f1115' }} />;
+  return <div style={{ minHeight: '100vh', background: 'var(--acc-bg, #0f1115)' }} />;
 }
 
 /** Gate that only renders its children for a signed-in, password-current

@@ -9,6 +9,7 @@ import * as api from '../api/auth';
 import { ApiError } from '../api/http';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
+import AccountThemeButton from '../components/AccountThemeButton';
 import './account.css';
 
 /** Forced/standalone password change. Reachable while ``must_change_password``
@@ -50,6 +51,7 @@ export default function ChangePasswordPage() {
   return (
     <div className="acc-shell">
       <div className="acc-auth">
+        <AccountThemeButton />
         <form className="acc-card" onSubmit={onSubmit}>
           <h1>{t('acc.auth.changePw.title')}</h1>
           <p className="acc-sub">{t('acc.auth.changePw.subtitle')}</p>

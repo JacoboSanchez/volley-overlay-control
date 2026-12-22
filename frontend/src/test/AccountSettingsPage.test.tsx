@@ -48,8 +48,8 @@ describe('AccountSettingsPage language preference', () => {
 
   it('switches the whole account UI to the chosen language and persists it', async () => {
     renderPage();
-    // Find the language selector (the only <select> on the page) and pick Spanish.
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    // Find the language selector and pick Spanish.
+    const select = screen.getByRole('combobox', { name: /Language/ }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'es' } });
 
     // Account-page strings now render in Spanish…
@@ -60,5 +60,14 @@ describe('AccountSettingsPage language preference', () => {
     expect(screen.getByText('Zona de peligro')).toBeInTheDocument();
     // …and the choice is saved for next time.
     expect(localStorage.getItem('volley_lang')).toBe('es');
+  });
+
+  it('saves the theme chosen for the menu and account pages', () => {
+    renderPage();
+    const select = screen.getByRole('combobox', { name: /Theme/ });
+    expect(select).toHaveValue('auto');
+    fireEvent.change(select, { target: { value: 'light' } });
+    expect(select).toHaveValue('light');
+    expect(localStorage.getItem('volley:account-theme')).toBe('light');
   });
 });

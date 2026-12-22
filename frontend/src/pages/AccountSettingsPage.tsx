@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useI18n, LANGUAGE_NAMES } from '../i18n';
+import { ACCOUNT_THEMES, setAccountTheme, useAccountTheme } from '../hooks/useAccountTheme';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { useToastAction } from '../hooks/useToastAction';
 
@@ -16,6 +17,7 @@ export default function AccountSettingsPage() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const user = ctx?.user;
+  const theme = useAccountTheme();
 
   const [displayName, setDisplayName] = useState(user?.display_name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -188,6 +190,21 @@ export default function AccountSettingsPage() {
             ))}
           </select>
           <small className="acc-muted">{t('acc.account.languageDesc')}</small>
+        </label>
+        <label className="acc-field">
+          <span>{t('acc.account.theme')}</span>
+          <select
+            className="acc-input"
+            value={theme}
+            onChange={(e) => setAccountTheme(e.target.value as typeof theme)}
+          >
+            {ACCOUNT_THEMES.map(({ value, labelKey }) => (
+              <option key={value} value={value}>
+                {t(labelKey)}
+              </option>
+            ))}
+          </select>
+          <small className="acc-muted">{t('acc.account.themeDesc')}</small>
         </label>
       </div>
 
