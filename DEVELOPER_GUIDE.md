@@ -50,6 +50,7 @@ dependency.
 | :--- | :--- |
 | `react` / `react-dom` | UI framework |
 | `react-colorful` | Color picker component |
+| `uqr` | QR code encoder, loaded on demand |
 | `vite` | Build tool and dev server |
 | `vite-plugin-pwa` | PWA support (service worker, manifest) |
 | `vitest` / `@testing-library/react` | Test suite |

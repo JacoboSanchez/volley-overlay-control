@@ -1,6 +1,6 @@
 import { useI18n } from '../../i18n';
 import type { SetSetting } from '../../hooks/useSettings';
-import { analystUrl } from '../../utils/links';
+import AnalystShare from './AnalystShare';
 import { ConfigSwitch, InstantHint } from './fields';
 
 const HELP_STYLE = { margin: '0 0 0.5rem', fontSize: '0.85em', opacity: 0.7 };
@@ -17,6 +17,8 @@ export interface StatsSectionProps {
   /** Whether the board has players to record points for right now. */
   hasPlayers?: boolean;
   oid?: string;
+  /** Opened through a no-login link rather than by the signed-in owner. */
+  operator?: boolean;
 }
 
 export default function StatsSection({
@@ -24,6 +26,7 @@ export default function StatsSection({
   setSetting,
   hasPlayers = false,
   oid,
+  operator = false,
 }: StatsSectionProps) {
   const { t } = useI18n();
   // The type of a point decides whose player it is, so recording players
@@ -42,12 +45,7 @@ export default function StatsSection({
           <p className="config-help-text config-suboption" style={HELP_STYLE}>
             {t('behavior.trackPlayers.description')}
           </p>
-          <p className="config-help-text config-suboption" style={HELP_STYLE}>
-            {t('behavior.analyst.description')}{' '}
-            <a href={analystUrl(window.location.href, oid)} target="_blank" rel="noreferrer">
-              {t('behavior.analyst.open')}
-            </a>
-          </p>
+          <AnalystShare oid={oid} operator={operator} />
         </>
       )}
       <ConfigSwitch

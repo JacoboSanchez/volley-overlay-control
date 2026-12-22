@@ -58,6 +58,7 @@ export const LITERAL_ICONS = [
   'open_in_new',
   'play_arrow',
   'podcasts',
+  'qr_code',
   'radio_button_unchecked',
   'refresh',
   'remove',

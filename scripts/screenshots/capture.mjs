@@ -612,7 +612,7 @@ async function captureOverlaysPage(page) {
   // Cards are collapsed by default; expand the first one so the screenshot
   // shows the full anatomy (output URL + control links) rather than just the
   // collapsed header list.
-  await page.click('.acc-overlay-toggle').catch(() => {});
+  await page.locator('.acc-overlay-details-toggle').first().click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: resolve(OUT_DIR, '05-manage-page.png'), fullPage: false });
   await page.setViewportSize(MOBILE_LANDSCAPE_VIEWPORT);
@@ -624,7 +624,8 @@ async function captureStyleGalleries(page) {
       const frames = [...document.querySelectorAll('.style-picker-modal iframe')];
       return frames.length > 1 && frames.every(frame => {
         const doc = frame.contentDocument;
-        return doc?.documentElement.style.getPropertyValue('--home-primary') === color &&
+        // A frame that is still loading has no root element yet.
+        return doc?.documentElement?.style.getPropertyValue('--home-primary') === color &&
           (!doc.getElementById('home-name') || doc.getElementById('home-name').textContent === name);
       });
     }, { name: TEAM_1.name, color: TEAM_1.color });

@@ -29,6 +29,7 @@ export interface ConfigSectionBodyProps {
   rosters: RosterChoice;
   hasPlayers: boolean;
   oid: string;
+  operator: boolean;
   settings: Settings;
   setSetting: SetSetting;
   /** Live ``state.config`` from useGameState; ``null`` while connecting. */
@@ -53,6 +54,7 @@ export default function ConfigSectionBody({
   rosters,
   hasPlayers,
   oid,
+  operator,
   settings,
   setSetting,
   gameConfig,
@@ -105,6 +107,7 @@ export default function ConfigSectionBody({
           setSetting={setSetting}
           hasPlayers={hasPlayers}
           oid={oid}
+          operator={operator}
         />
       );
     case 'recap':

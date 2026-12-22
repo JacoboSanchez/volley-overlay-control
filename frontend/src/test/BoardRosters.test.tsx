@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, act, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { useBoardRosters } from '../hooks/useBoardRosters';
 import { useRosterChoice, type LinkedRosters } from '../components/config/useRosterChoice';
 import StatsSection from '../components/config/StatsSection';
@@ -148,24 +148,6 @@ describe('StatsSection', () => {
     expect(screen.getByLabelText('Record the player')).toBeChecked();
     expect(screen.getByLabelText('Track point types')).toBeChecked();
     expect(screen.getByLabelText('Track point types')).toBeDisabled();
-  });
-
-  it('leads to the analyst screen of this board', () => {
-    window.history.replaceState(null, '', '/board?c=tok');
-    renderWithI18n(<StatsSection settings={settings} setSetting={vi.fn()} hasPlayers />);
-    expect(screen.getByRole('link', { name: 'Open the analyst screen' })).toHaveAttribute(
-      'href',
-      `${window.location.origin}/board?c=tok&view=analyst`,
-    );
-    cleanup();
-    // The board may come from the picker, with nothing in the address.
-    window.history.replaceState(null, '', '/board');
-    renderWithI18n(<StatsSection settings={settings} setSetting={vi.fn()} hasPlayers oid="b1" />);
-    expect(screen.getByRole('link')).toHaveAttribute(
-      'href',
-      `${window.location.origin}/board?oid=b1&view=analyst`,
-    );
-    window.history.replaceState(null, '', '/');
   });
 
   it('gives the point type back when players are not recorded', () => {

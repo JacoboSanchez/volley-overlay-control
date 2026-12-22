@@ -2692,6 +2692,56 @@ body {
   margin-top: 0.75rem;
 }
 
+a.config-inline-btn {
+  text-decoration: none;
+}
+
+/* ── The analyst's link ─────────────────────────────────────────────── */
+
+.analyst-share {
+  margin: 0.25rem 0 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.analyst-share h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.analyst-share > p,
+.qr-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.analyst-share-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+}
+
+.analyst-share-actions .config-inline-btn {
+  justify-content: center;
+}
+
+.qr-code {
+  display: block;
+  width: min(20rem, 70vw, 50vh);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.qr-hint {
+  max-width: 20rem;
+  margin: 0.6rem auto 0.75rem;
+  text-align: center;
+}
+
 /* ── Match-rules section ────────────────────────────────────────────── */
 
 .config-mode-toggle {
