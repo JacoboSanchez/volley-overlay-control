@@ -4,6 +4,7 @@
 - ``POST /api/v1/my/rosters``       create one for a visible team
 - ``PATCH /api/v1/my/rosters/{id}`` edit it (``players`` replaces the list)
 - ``DELETE /api/v1/my/rosters/{id}``
+- ``GET  /api/v1/my/rosters/{id}/stats`` its matches, with who did what
 - ``GET  /api/v1/board/rosters``    what a board can choose, and what it uses
 - ``PUT  /api/v1/board/rosters``    choose the roster of each team (per overlay)
 """
@@ -13,7 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app import rosters_service
+from app import roster_stats_service, rosters_service
 from app.api.dependencies import get_mutation_session, get_session
 from app.api.pagination import PAGINATED_RESPONSES, Page, PageDep, with_total
 from app.api.schemas import (
@@ -23,6 +24,7 @@ from app.api.schemas import (
     BoardRostersRequest,
     RosterCreateRequest,
     RosterOut,
+    RosterStatsOut,
     RosterUpdateRequest,
     RowId,
 )
@@ -90,6 +92,16 @@ def delete_my_roster(
 ) -> dict[str, bool]:
     rosters_service.delete_roster(db, user.id, roster_id)
     return {"ok": True}
+
+
+@router.get("/my/rosters/{roster_id}/stats", response_model=RosterStatsOut)
+def my_roster_stats(
+    roster_id: RowId,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> RosterStatsOut:
+    """The archived matches the roster was used in, with each player's tally."""
+    return roster_stats_service.roster_stats(db, user.id, roster_id)
 
 
 # ---- board (any board credential; always the board owner's rosters) --------

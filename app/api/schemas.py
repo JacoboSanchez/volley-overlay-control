@@ -772,6 +772,62 @@ class RosterOut(BaseModel):
         )
 
 
+class RosterStatsPlayerOut(BaseModel):
+    id: int
+    number: int
+    name: str
+    # Off = no longer in the roster; number and name are the last recorded.
+    in_roster: bool
+
+
+class RosterStatsLineOut(BaseModel):
+    """What one player did in a match; without a player, what nobody was given."""
+
+    player_id: int | None
+    kill: int
+    ace: int
+    block: int
+    # Points lost by the player's own error.
+    error: int
+
+
+class RosterStatsMatchOut(BaseModel):
+    match_id: str
+    # The side that used the roster. A practice match may use it on both, and
+    # is then listed once for each.
+    team: Literal[1, 2]
+    ended_at: float | None
+    # ``None`` = unnamed.
+    rival_name: str | None
+    won: bool | None
+    sets_won: int
+    sets_lost: int
+    tournament_ids: list[int]
+    # Points of the team that were recorded without a type.
+    untyped: int
+    lines: list[RosterStatsLineOut]
+
+
+class RosterStatsTournamentOut(BaseModel):
+    id: int
+    name: str
+
+
+class RosterStatsOut(BaseModel):
+    """The matches a roster was used in, newest first, with who did what.
+
+    The client adds them up, so that it can filter without asking again.
+    """
+
+    team_name: str
+    category: str
+    players: list[RosterStatsPlayerOut]
+    matches: list[RosterStatsMatchOut]
+    # The oldest archived matches, when there are too many to read.
+    omitted: int
+    tournaments: list[RosterStatsTournamentOut]
+
+
 class BoardRosterOption(BaseModel):
     id: int
     team_name: str

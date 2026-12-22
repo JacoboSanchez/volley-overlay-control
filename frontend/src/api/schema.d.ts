@@ -1618,6 +1618,26 @@ export interface paths {
         patch: operations["update_my_roster_api_v1_my_rosters__roster_id__patch"];
         trace?: never;
     };
+    "/api/v1/my/rosters/{roster_id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Roster Stats
+         * @description The archived matches the roster was used in, with each player's tally.
+         */
+        get: operations["my_roster_stats_api_v1_my_rosters__roster_id__stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/overlays": {
         parameters: {
             query?: never;
@@ -3162,6 +3182,86 @@ export interface components {
             number: number;
             /** Position */
             position?: ("setter" | "outside" | "opposite" | "middle" | "libero") | null;
+        };
+        /**
+         * RosterStatsLineOut
+         * @description What one player did in a match; without a player, what nobody was given.
+         */
+        RosterStatsLineOut: {
+            /** Ace */
+            ace: number;
+            /** Block */
+            block: number;
+            /** Error */
+            error: number;
+            /** Kill */
+            kill: number;
+            /** Player Id */
+            player_id: number | null;
+        };
+        /** RosterStatsMatchOut */
+        RosterStatsMatchOut: {
+            /** Ended At */
+            ended_at: number | null;
+            /** Lines */
+            lines: components["schemas"]["RosterStatsLineOut"][];
+            /** Match Id */
+            match_id: string;
+            /** Rival Name */
+            rival_name: string | null;
+            /** Sets Lost */
+            sets_lost: number;
+            /** Sets Won */
+            sets_won: number;
+            /**
+             * Team
+             * @enum {integer}
+             */
+            team: 1 | 2;
+            /** Tournament Ids */
+            tournament_ids: number[];
+            /** Untyped */
+            untyped: number;
+            /** Won */
+            won: boolean | null;
+        };
+        /**
+         * RosterStatsOut
+         * @description The matches a roster was used in, newest first, with who did what.
+         *
+         *     The client adds them up, so that it can filter without asking again.
+         */
+        RosterStatsOut: {
+            /** Category */
+            category: string;
+            /** Matches */
+            matches: components["schemas"]["RosterStatsMatchOut"][];
+            /** Omitted */
+            omitted: number;
+            /** Players */
+            players: components["schemas"]["RosterStatsPlayerOut"][];
+            /** Team Name */
+            team_name: string;
+            /** Tournaments */
+            tournaments: components["schemas"]["RosterStatsTournamentOut"][];
+        };
+        /** RosterStatsPlayerOut */
+        RosterStatsPlayerOut: {
+            /** Id */
+            id: number;
+            /** In Roster */
+            in_roster: boolean;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number;
+        };
+        /** RosterStatsTournamentOut */
+        RosterStatsTournamentOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /**
          * RosterUpdateRequest
@@ -7576,6 +7676,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_roster_stats_api_v1_my_rosters__roster_id__stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roster_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterStatsOut"];
                 };
             };
             /** @description Validation Error */

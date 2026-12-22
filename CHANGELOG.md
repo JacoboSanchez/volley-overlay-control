@@ -63,6 +63,10 @@ archive by hand.
   player's number and name, so later roster edits do not change recorded
   matches. If the player is no longer in the roster the point still counts,
   without a player.
+- **Statistics of a roster across matches (API).**
+  `GET /api/v1/my/rosters/{id}/stats` returns the archived matches a roster
+  was used in, with what each player did in every one and the tournaments they
+  belong to. Correcting a point or deleting a match shows there at once.
 - **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
   `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
   (number, name, position, available) for any team the user can see, global

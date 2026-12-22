@@ -133,6 +133,10 @@ def count_rosters(db: Session, user_id: int) -> int:
     ).scalar_one())
 
 
+def get_roster(db: Session, user_id: int, roster_id: int) -> PlayerRoster:
+    return _owned(db, user_id, roster_id)
+
+
 def create_roster(
     db: Session,
     user_id: int,

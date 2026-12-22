@@ -709,6 +709,7 @@ team: a global one or one of the caller's custom teams.
 | `POST` | `/api/v1/my/rosters` | `{team_id, category?, enabled?, players?}` | `201` `Roster` |
 | `PATCH` | `/api/v1/my/rosters/{id}` | `{team_id?, category?, enabled?, players?}` | `Roster` |
 | `DELETE` | `/api/v1/my/rosters/{id}` | — | `{ok: true}` |
+| `GET` | `/api/v1/my/rosters/{id}/stats` | — | `RosterStats` |
 
 `Roster` is `{id, team_id, team_name, category, enabled, players: [{id,
 number, name, position, available}]}`, players sorted by number. `position`
@@ -719,6 +720,17 @@ is `null` once the team was deleted; `team_name` is then its last name, and
 player, one without adds a player, and a player left out is removed. A
 repeated number is a `400`; a second roster for the same team with the same
 category (case-insensitive) is a `409`.
+
+`RosterStats` is `{team_name, category, players, matches, omitted,
+tournaments}`: the archived matches the roster was used in, newest first (at
+most 500; `omitted` counts the older ones). Each match has its result from
+the roster's side and one line per player (`kill`, `ace`, `block`, `error`);
+the line with `player_id: null` is what nobody was given, and `untyped` the
+team's points without a type. Nothing is added up, so a client can filter by
+date or tournament without asking again. `players` also names those who left
+the roster since (`in_roster: false`). A match counts for the roster its team
+had when the match was archived; points of a player of another roster count
+as nobody's. A match with the roster on both sides is listed once per `team`.
 
 A board uses at most one roster per team, always of the board's owner:
 
