@@ -99,5 +99,13 @@ class TestLegacyAliasesPickUpReload:
         import app.api.session_manager as session_manager
         monkeypatch.setenv("SESSION_TTL_SECONDS", "120")
         reloaded_constants()
-        importlib.reload(session_manager)
-        assert session_manager.SESSION_TTL_SECONDS == 120
+        # Reloading puts a new ``SessionManager`` in the module while the rest
+        # of the app keeps the one it imported. Left like that, the
+        # ``clean_sessions`` fixture would clear the wrong one, and boards
+        # would carry their score into every later test of the run.
+        original = dict(vars(session_manager))
+        try:
+            importlib.reload(session_manager)
+            assert session_manager.SESSION_TTL_SECONDS == 120
+        finally:
+            vars(session_manager).update(original)
