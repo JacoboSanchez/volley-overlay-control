@@ -190,6 +190,28 @@ def archive_match(
     return match_id
 
 
+def amend_point(oid: str, ts: float, tags: dict) -> None:
+    """Correct a point's tags in the reports of *oid* that contain it.
+
+    None while the match is being played, normally one afterwards, and two
+    if the match point was undone and scored again.
+    """
+    user_id, raw_oid = split_skey(oid)
+    with session_scope() as db:
+        for report in db.scalars(
+            select(MatchReport).where(
+                MatchReport.user_id == user_id,
+                MatchReport.oid == raw_oid,
+                MatchReport.ended_at >= ts,
+            )
+        ):
+            # A new list: the JSON column does not notice changes in place.
+            report.audit_log = [
+                action_log.with_tags(r, tags) if r.get("ts") == ts else r
+                for r in report.audit_log or []
+            ]
+
+
 def _auto_add_to_tournaments(
     db: Session, user_id: int, raw_oid: str, report_id: int,
 ) -> None:

@@ -6,7 +6,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any, cast
 
-from app.api import action_log
+from app.api import action_log, match_archive
 from app.api import game_audit_hooks as _audit_hooks
 from app.api import game_broadcast as _broadcast
 from app.api import game_rapid_pair as _rapid_pair
@@ -403,6 +403,41 @@ class GameActions:
                 )
             _service(cls)._fire_serve_change_if_changed(session, serve_before, state_response)
 
+        return ActionResponse(success=True, state=state_response)
+
+    @classmethod
+    def amend_point(
+        cls,
+        session: GameSession,
+        ts: float,
+        point_type: str | None = None,
+        error_type: str | None = None,
+        player: PlayerTag | None = None,
+    ) -> ActionResponse:
+        """Replace the scouting tags of the point stamped *ts*.
+
+        The caller has checked that the point is in the log. No score
+        changes, so the undo stack and the rapid-pair cache stay valid.
+        """
+        tags: dict[str, Any] = {}
+        if point_type:
+            tags["point_type"] = point_type
+        if error_type:
+            tags["error_type"] = error_type
+        if player:
+            tags["player"] = dict(player)
+        by = {
+            "client_id": session.mutation_client_id,
+            "client_label": session.mutation_client_label,
+        }
+        # Two databases: if either write fails the request fails, and
+        # repeating it is safe.
+        match_archive.amend_point(session.oid, ts, tags)
+        if not action_log.amend_point(session.oid, ts, tags, {k: v for k, v in by.items() if v}):
+            return ActionResponse(success=False, message="The point could not be changed.")
+        # The overlay and the spectator page show how points were won.
+        state_response = _service(cls).get_state(session)
+        _service(cls)._save_and_broadcast(session, state_response)
         return ActionResponse(success=True, state=state_response)
 
     @classmethod

@@ -229,6 +229,7 @@ board and cannot touch the owner's account.
 | `GET` | `/matches/live/stats` | B | Live stats for the *active* board session, computed from its audit log — not an archived match. |
 | `POST` | `/session/rules` | B | Update the board's match rules (mode, points, sets). |
 | `POST` | `/game/add-point` | B | |
+| `POST` | `/game/amend-point` | B | Corrects a point of the current match, and the match's report once it is over. |
 | `POST` | `/game/add-set` | B | |
 | `POST` | `/game/add-timeout` | B | |
 | `POST` | `/game/change-serve` | B | |

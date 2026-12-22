@@ -516,6 +516,7 @@ Because whatever answers gets to set most of this app's configuration — includ
 | `/api/v1/tournaments[/{id}]` | `GET`/`POST`/`PATCH`/`DELETE` — the user's events (called *tournaments* in the API): named sets of their match reports with a permanent share link, optional phases, auto-add scoreboards and the phase automatically added matches are filed under. `POST` can create the phases in the same request. |
 | `/api/v1/tournaments/{id}/matches[/remove\|/phase]` | `POST` — add matches (optionally under a `phase_id`), remove them, or file them under a phase. |
 | `/api/v1/tournaments/{id}/regenerate-token` | `POST` — mint a new share link, revoking the old one. |
+| `/api/v1/game/amend-point` | `POST` — correct how a recorded point was won, or by whom, until the board is reset. Body: `{"ts", "point_type"?, "error_type"?, "player_id"?}`. The score does not change; a finished match's report is corrected too. |
 | `/api/v1/game/undo` | `POST` — pop the last forward `add_point`/`add_set`/`add_timeout` from the audit log and reverse it. Returns 200 with `success=false` and `message="Nothing to undo."` when the log is empty. |
 | `/match/{match_id}/report` | `GET` — print-friendly HTML match report. Reachable by the owner's session cookie, an owner-minted signed URL, an event share link, or by anyone when `MATCH_REPORT_PUBLIC=true`. |
 | `/event/{share_token}` | `GET` — public event page: the event's matches grouped by phase (filterable by phase, day and team), group-stage standings and the champion / leader, with links to the reports. |

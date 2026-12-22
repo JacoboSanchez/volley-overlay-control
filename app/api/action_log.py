@@ -32,6 +32,10 @@ Pops are tombstone-based: instead of deleting or rewriting history,
 tombstones and the records they reference. ``clear`` deletes the OID's rows
 at match reset, so tombstone churn does not accumulate across matches.
 
+A correction to a point's tags works the same way: ``amend_point`` appends an
+``_amend`` record naming the point, and read paths return the point with the
+corrected tags.
+
 Retention: the OID's rows are capped at ``AUDIT_LOG_MAX_BYTES *
 AUDIT_LOG_MAX_FILES`` serialized bytes — the same total the rotated file set
 could hold. Crossing it drops the oldest ``AUDIT_LOG_MAX_BYTES`` worth of
@@ -77,6 +81,12 @@ _POP_TOMBSTONE_ACTION = "_pop"
 # the rapid-pair recovery path so an undo that gets reverted within
 # the 5 s window leaves no trace in the audit log.
 _RESTORE_TOMBSTONE_ACTION = "_restore"
+
+# Sentinel ``action`` value for corrections to the tags of a recorded point.
+_AMEND_ACTION = "_amend"
+
+# The params of an ``add_point`` record that a correction replaces.
+POINT_TAGS = ("point_type", "error_type", "player")
 
 # Per-OID writers serialize through a fixed-size pool of locks keyed
 # by hash(oid). A pool gives bounded memory without the eviction
@@ -503,8 +513,12 @@ def _apply_tombstones(raw: list[dict]) -> list[dict]:
     again. Restores are processed in document order so a later
     ``_pop`` for the same ``ref_ts`` (e.g. a fresh undo of the
     same forward) wins over the prior cancellation.
+
+    Corrections (``_AMEND_ACTION``) are folded into a copy of the point
+    they name; the last one wins.
     """
     tombstoned_ts: set = set()
+    amended_tags: dict = {}
     has_tombstone = False
     for r in raw:
         action = r.get("action")
@@ -518,15 +532,25 @@ def _apply_tombstones(raw: list[dict]) -> list[dict]:
             ref_ts = r.get("ref_ts")
             if ref_ts is not None:
                 tombstoned_ts.discard(ref_ts)
+        elif action == _AMEND_ACTION:
+            has_tombstone = True
+            amended_tags[r.get("ref_ts")] = r.get("tags") or {}
     if not has_tombstone:
         return raw
     return [
-        r for r in raw
+        with_tags(r, amended_tags[r.get("ts")]) if r.get("ts") in amended_tags else r
+        for r in raw
         if r.get("action") not in (
-            _POP_TOMBSTONE_ACTION, _RESTORE_TOMBSTONE_ACTION,
+            _POP_TOMBSTONE_ACTION, _RESTORE_TOMBSTONE_ACTION, _AMEND_ACTION,
         )
         and r.get("ts") not in tombstoned_ts
     ]
+
+
+def with_tags(record: dict, tags: dict) -> dict:
+    """A copy of a point's *record* whose tags are exactly *tags*."""
+    params = {k: v for k, v in (record.get("params") or {}).items() if k not in POINT_TAGS}
+    return {**record, "params": {**params, **tags}}
 
 
 def read_all(oid: str) -> list[dict]:
@@ -842,6 +866,31 @@ def restore_popped(oid: str, ref_ts: float) -> bool:
         oid,
         {"action": _RESTORE_TOMBSTONE_ACTION, "ref_ts": ref_ts},
         "Failed to restore popped record for %r: %s",
+    )
+    return written is not None
+
+
+def find_point(oid: str, ts: float) -> dict | None:
+    """The visible, not undone ``add_point`` record stamped *ts*, if any."""
+    for record in reversed(read_all(oid)):
+        if record.get("ts") == ts:
+            is_point = record.get("action") == "add_point"
+            return record if is_point and not (record.get("params") or {}).get("undo") else None
+    return None
+
+
+def amend_point(oid: str, ts: float, tags: dict, by: dict | None = None) -> bool:
+    """Replace the tags of the point stamped *ts* with *tags*.
+
+    *tags* holds only :data:`POINT_TAGS` keys; one left out is removed from
+    the point. *by* says who made the correction and stays in the raw row.
+    The caller checks that the point exists (:func:`find_point`). Returns
+    ``False`` when the write fails.
+    """
+    written = _append_log_line(
+        oid,
+        {"action": _AMEND_ACTION, "ref_ts": ts, "tags": tags, **(by or {})},
+        "Failed to amend a point for %r: %s",
     )
     return written is not None
 

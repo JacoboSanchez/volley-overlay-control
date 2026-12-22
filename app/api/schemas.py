@@ -91,6 +91,30 @@ class AddPointRequest(TeamActionRequest):
         return self
 
 
+class AmendPointRequest(BaseModel):
+    """Body for ``POST /api/v1/game/amend-point``.
+
+    ``ts`` is the timestamp of the point's audit record. ``point_type`` and
+    ``error_type`` replace the recorded ones, so leaving them out clears them.
+    ``player_id`` works as in :class:`AddPointRequest`, with ``null`` to
+    unassign the player; left out, the recorded player stays if the
+    correction still concerns the same team.
+    """
+
+    ts: float
+    point_type: PointType | None = None
+    error_type: ErrorType | None = None
+    player_id: RowId | None = None
+
+    @model_validator(mode="after")
+    def _tags_need_their_point_type(self) -> AmendPointRequest:
+        if self.error_type is not None and self.point_type != "opp_error":
+            raise ValueError("error_type is only valid when point_type == 'opp_error'.")
+        if self.player_id is not None and self.point_type is None:
+            raise ValueError("player_id is only valid with a point_type.")
+        return self
+
+
 class PlayerTag(TypedDict):
     """The player a point is recorded for, as written to the audit log.
 
