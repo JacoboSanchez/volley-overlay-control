@@ -242,19 +242,17 @@ def _player_card(team: int, data: TeamPlayers, scope: int | None, name: str, loc
         _t(locale, "assignedActions", n=assigned, total=total)
         if assigned else _t(locale, "noPlayerTags")
     )
+    details = _table(lines, data.untyped.get(scope, 0), locale, widest) + _error_list(lines, locale)
     if not assigned:
         # Keep the original unassigned totals accessible without suggesting
         # individual statistics exist or showing an empty table by default.
         return (
             f'<details class="unassigned-team"><summary>{_esc(name)} · {_esc(coverage)}</summary>'
-            f'{_table(lines, data.untyped.get(scope, 0), locale, widest)}'
-            f'{_error_list(lines, locale)}</details>'
+            f'{details}</details>'
         )
     return (
         f'<div class="card pad pl-team" data-team="{team}"><h3><span class="dot t{team}"></span>'
-        f'{_esc(name)} <small>{_esc(coverage)}</small></h3>'
-        f'{_table(lines, data.untyped.get(scope, 0), locale, widest)}'
-        f'{_error_list(lines, locale)}</div>'
+        f'{_esc(name)} <small>{_esc(coverage)}</small></h3>{details}</div>'
     )
 
 

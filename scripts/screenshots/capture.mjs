@@ -370,6 +370,17 @@ async function driveMatchState() {
   await oidPost('/api/v1/game/change-serve', DEMO_OID, { team: 2 });
 }
 
+const RANDOM_MODULUS = 2147483647;
+
+/** Whole numbers below RANDOM_MODULUS, the same ones on every run. */
+function seededIntegers(multiplier) {
+  let seed = 7;
+  return () => {
+    seed = (seed * multiplier) % RANDOM_MODULUS;
+    return seed;
+  };
+}
+
 async function seedFinishedMatchForReport() {
   await createOverlay(REPORT_OID);
   await initSession(REPORT_OID);
@@ -380,14 +391,13 @@ async function seedFinishedMatchForReport() {
 
   // Rally winners in a fixed shuffled order, so every run draws the same match.
   // The set winner takes the last rally; ``start`` goes first, as given.
-  let seed = 7;
+  const nextInteger = seededIntegers(48271);
   function rallies(winner, winnerEnd, loserEnd, start = []) {
     const left = { [winner]: winnerEnd - 1, [3 - winner]: loserEnd };
     for (const team of start) left[team] -= 1;
     const rest = [1, 2].flatMap((team) => Array(left[team]).fill(team));
     for (let i = rest.length - 1; i > 0; i--) {
-      seed = (seed * 48271) % 2147483647;
-      const j = seed % (i + 1);
+      const j = nextInteger() % (i + 1);
       [rest[i], rest[j]] = [rest[j], rest[i]];
     }
     return [...start, ...rest, winner];
@@ -458,11 +468,8 @@ async function seedPlayerStats() {
   });
 
   // The same season on every run.
-  let seed = 7;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
+  const nextInteger = seededIntegers(16807);
+  const random = () => nextInteger() / RANDOM_MODULUS;
   const pick = (weights) => {
     let left = random() * weights.reduce((a, b) => a + b, 0);
     return weights.findIndex((w) => (left -= w) < 0);

@@ -314,12 +314,13 @@ REPORT_TEMPLATE = """<!doctype html>
   .pl-table tfoot th, .pl-table tfoot td {{ border-bottom: 0; font-weight: 700; }}
   .pl-table .pl-pts {{ font-weight: 700; }}
   .pl-short {{ display: none; text-decoration: none; }}
-  @media (max-width: 560px) {{
+  .pl-team .pl-scroll, .unassigned-team .pl-scroll {{ container-type: inline-size; }}
+  @container (max-width: 520px) {{
     .pl-full {{ display: none; }}
     .pl-short {{ display: inline; }}
     .pl-table th, .pl-table td {{ padding: 7px 3px; font-size: 13px; }}
     .pl-table thead th {{ font-size: 11px; }}
-    .pl-table th:first-child {{ width: auto; min-width: 84px; overflow-wrap: anywhere; }}
+    .pl-table th:first-child {{ width: auto; min-width: 60px; overflow-wrap: anywhere; }}
   }}
   .pl-num {{ display: inline-block; min-width: 1.6em; font-weight: 700; }}
   .pl-bar {{ background: var(--club); height: 5px; margin-top: 4px; border-radius: 3px; }}
@@ -574,14 +575,6 @@ REPORT_TEMPLATE = """<!doctype html>
   .pl-team h3, .pl-team .pl-pts, .pl-num {{ color: var(--club); }}
   .pl-team h3 small {{ font-size: 12px; font-weight: 400; color: var(--muted); }}
   .pl-team h4 {{ margin: 16px 0 10px; }}
-  .pl-team .pl-scroll {{ container-type: inline-size; }}
-  @container (max-width: 520px) {{
-    .pl-table .pl-full {{ display: none; }}
-    .pl-table .pl-short {{ display: inline; }}
-    .pl-table th, .pl-table td {{ padding: 7px 3px; font-size: 13px; }}
-    .pl-table thead th {{ font-size: 11px; }}
-    .pl-table th:first-child {{ width: auto; min-width: 60px; overflow-wrap: anywhere; }}
-  }}
   .player-error {{ border-top: 1px solid var(--border); font-size: 14px; }}
   .player-error summary {{ padding: 10px 0; color: var(--fg); }}
   .player-error ol {{ list-style: none; padding: 0 0 8px 18px; margin: 0; color: var(--muted); }}
