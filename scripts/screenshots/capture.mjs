@@ -546,10 +546,11 @@ async function capturePointTypePicker(page) {
   await gotoBoard(page, DEMO_OID, 'domcontentloaded');
   // Settings belong to the signed-in account, not the old guest namespace.
   const user = await (await apiFetch('/api/v1/auth/me')).json();
-  const key = `volley:user:${user.storage_namespace}:trackPointTypes`;
-  await page.evaluate((storageKey) => {
-    localStorage.setItem(storageKey, JSON.stringify(true));
-  }, key);
+  const keys = ['trackPointTypes', 'extendedErrorTracking']
+    .map((name) => `volley:user:${user.storage_namespace}:${name}`);
+  await page.evaluate((storageKeys) => {
+    for (const key of storageKeys) localStorage.setItem(key, JSON.stringify(true));
+  }, keys);
   await page.reload({ waitUntil: 'networkidle' });
   await dismissPwaPrompt(page);
   await page.waitForSelector('[data-testid="team-1-score"]', { timeout: 5000 });
@@ -557,8 +558,14 @@ async function capturePointTypePicker(page) {
   await page.waitForSelector('[data-testid="point-picker-ace"]', { timeout: 5000 });
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(OUT_DIR, '11-point-type-picker.png'), fullPage: false });
+  await page.click('[data-testid="point-picker-opp_error"]');
+  await page.waitForSelector('[data-testid="point-picker-error-set_error"]', { timeout: 5000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: resolve(OUT_DIR, '20-error-cause-picker.png'), fullPage: false });
   await page.keyboard.press('Escape').catch(() => {});
-  await page.evaluate((storageKey) => localStorage.removeItem(storageKey), key);
+  await page.evaluate((storageKeys) => {
+    for (const key of storageKeys) localStorage.removeItem(key);
+  }, keys);
 }
 
 async function captureConfigPanel(page, capture = true) {
@@ -953,7 +960,7 @@ async function main() {
 
     await step('02 scoreboard', () => captureScoreboard(page));
     await step('03 scoreboard-phone', () => captureScoreboardPhone(page));
-    await step('11 point-type-picker', () => capturePointTypePicker(page));
+    await step('11, 20 point-type-picker', () => capturePointTypePicker(page));
     await step('04 config-panel', () => captureConfigPanel(page));
     await step('15–16 style galleries', () => captureStyleGalleries(page));
     await step('05 overlays-page', () => captureOverlaysPage(page));

@@ -33,6 +33,8 @@ _ET_LABEL_KEYS = {
     "serve_error": "errorTypeServe",
     "attack_error": "errorTypeAttack",
     "reception_error": "errorTypeReception",
+    "set_error": "errorTypeSet",
+    "defense_error": "errorTypeDefense",
     "ball_handling": "errorTypeBallHandling",
     "net_fault": "errorTypeNet",
     "position_fault": "errorTypePosition",

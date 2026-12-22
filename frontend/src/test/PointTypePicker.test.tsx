@@ -49,6 +49,14 @@ describe('PointTypePicker', () => {
     expect(onPick).toHaveBeenCalledWith('opp_error', 'serve_error');
   });
 
+  it.each(['set_error', 'defense_error'])('offers %s as a cause', (cause) => {
+    const { onPick } = setup(true);
+    fireEvent.click(screen.getByTestId('point-picker-opp_error'));
+    expect(screen.getByText(/record an ace instead/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(`point-picker-error-${cause}`));
+    expect(onPick).toHaveBeenCalledWith('opp_error', cause);
+  });
+
   it('"Other" covers the no-specific-cause case', () => {
     const { onPick } = setup(true);
     fireEvent.click(screen.getByTestId('point-picker-opp_error'));

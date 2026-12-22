@@ -25,6 +25,8 @@ export const ERROR_TYPES = [
   'serve_error',
   'attack_error',
   'reception_error',
+  'set_error',
+  'defense_error',
   'ball_handling',
   'net_fault',
   'position_fault',

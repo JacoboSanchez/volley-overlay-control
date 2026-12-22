@@ -103,8 +103,8 @@ export interface Settings {
   /**
    * When ``trackPointTypes`` is on, expand "opponent error" into a
    * second step that classifies the specific cause (serve / attack /
-   * reception / ball-handling / net / position / other). No effect
-   * while ``trackPointTypes`` is off. Default OFF.
+   * reception / setting / defense / ball-handling / net / position /
+   * other). No effect while ``trackPointTypes`` is off. Default OFF.
    */
   extendedErrorTracking: boolean;
   /**
