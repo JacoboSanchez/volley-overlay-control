@@ -92,6 +92,8 @@ archive by hand.
 
 ### Changed
 
+- Added README screenshots of the season statistics of a roster and of the
+  analyst screen.
 - Refreshed the README screenshot of the logo import, whose Teams page now
   shows the player rosters.
 - The demo names in the README screenshots of the Administration page and the

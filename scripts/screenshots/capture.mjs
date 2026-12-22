@@ -33,6 +33,7 @@ const ADMIN_PW = process.env.SCREENSHOT_ADMIN_PASSWORD || 'demo-password';
 const BOOTSTRAP_TOKEN = process.env.ADMIN_BOOTSTRAP_TOKEN || '';
 const DEMO_OID = process.env.SCREENSHOT_DEMO_OID || 'centercourt';
 const REPORT_OID = 'practice-hall';
+const STATS_OID = 'season-court';
 
 // The session cookie ("vsession=<token>") captured at bootstrap and replayed
 // on every REST call + injected into the browser context.
@@ -421,6 +422,71 @@ async function setSimpleMode(enabled) {
   if (!res.ok) throw new Error(`simple-mode toggle failed: ${res.status} ${await res.text()}`);
 }
 
+// Invented players, by shirt number.
+const PLAYERS = [
+  [4, 'Emma Clark'], [7, 'Olivia Reed'], [9, 'Grace Turner'],
+  [10, 'Chloe Bennett'], [12, 'Hannah Price'], [15, 'Lucy Morgan'],
+];
+const RIVALS = ['Ridge Foxes', 'Bay Orcas', 'Iron Bears', 'Coast Sharks', 'Pine Owls', 'City Volley'];
+
+/** A season of a roster, then a match in play with points nobody tagged yet. */
+async function seedPlayerStats() {
+  const call = async (method, path, body) => {
+    const res = await apiFetch(path, { method, body });
+    if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+    return res.json();
+  };
+  const game = (path, body) => call('POST', `/api/v1/${path}?oid=${STATS_OID}`, body);
+  await createOverlay(STATS_OID);
+  await initSession(STATS_OID);
+  await game('session/rules', { points_limit: 12, points_limit_last_set: 12, sets_limit: 3 });
+  const team = await call('POST', '/api/v1/teams/mine/custom', {
+    name: TEAM_1.name, icon: TEAM_1.logo, color: TEAM_1.color,
+  });
+  const roster = await call('POST', '/api/v1/my/rosters', {
+    team_id: team.id,
+    category: 'Senior',
+    players: PLAYERS.map(([number, name]) => ({ number, name })),
+  });
+
+  // The same season on every run.
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const pick = (weights) => {
+    let left = random() * weights.reduce((a, b) => a + b, 0);
+    return weights.findIndex((w) => (left -= w) < 0);
+  };
+  const point = async () => {
+    const side = random() < 0.56 ? 1 : 2;
+    const type = ['kill', 'ace', 'block', 'opp_error'][pick([46, 12, 14, 28])];
+    const ours = (side === 1) !== (type === 'opp_error');
+    const player = ours ? roster.players[pick([6, 9, 5, 3, 2, 1])].id : null;
+    return (await game('game/add-point', {
+      team: side, point_type: type, player_id: player,
+    })).state;
+  };
+  const start = async (rival) => {
+    await putCustomization(STATS_OID, {
+      ...CUSTOMIZATION, 'Team 2 Name': rival, 'Team 2 Text Name': rival, 'Team 2 Logo': '',
+    });
+    await call('PUT', `/api/v1/board/rosters?oid=${STATS_OID}`, { team_1: roster.id });
+  };
+  for (const rival of RIVALS) {
+    await start(rival);
+    let state;
+    do { state = await point(); } while (!state.match_finished);
+    await game('game/reset', null);
+  }
+
+  await start(TEAM_2.name);
+  for (let i = 0; i < 6; i++) await point();
+  for (const side of [2, 1, 1]) await game('game/add-point', { team: side });
+  return roster.id;
+}
+
 // ---------------------------------------------------------------------------
 // Page captures
 // ---------------------------------------------------------------------------
@@ -648,6 +714,27 @@ async function captureMatchReport(page, matchId) {
   await page.waitForSelector('svg', { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(400);
   await page.screenshot({ path: resolve(OUT_DIR, '08-match-report.png'), fullPage: false });
+  await page.setViewportSize(MOBILE_LANDSCAPE_VIEWPORT);
+}
+
+async function captureRosterStats(page, rosterId) {
+  await page.setViewportSize(REPORT_VIEWPORT);
+  await page.goto(`${BASE}/teams/rosters/${rosterId}`, { waitUntil: 'networkidle' });
+  await dismissPwaPrompt(page);
+  await page.getByRole('table').first().waitFor({ timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: resolve(OUT_DIR, '18-roster-statistics.png'), fullPage: false });
+  await page.setViewportSize(MOBILE_LANDSCAPE_VIEWPORT);
+}
+
+async function captureAnalyst(page) {
+  await page.setViewportSize(PHONE_VIEWPORT);
+  await page.goto(`${BASE}/board?oid=${STATS_OID}&view=analyst`, { waitUntil: 'networkidle' });
+  await dismissPwaPrompt(page);
+  await page.click('[data-testid="analyst-type-kill"]');
+  await page.waitForSelector('[data-testid="analyst-player-7"]', { timeout: 8000 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: resolve(OUT_DIR, '19-analyst-screen.png'), fullPage: false });
   await page.setViewportSize(MOBILE_LANDSCAPE_VIEWPORT);
 }
 
@@ -882,6 +969,11 @@ async function main() {
     await step('17 beach-duna', () => captureDuna(page));
     await step('08 match-report', () => captureMatchReport(page, reportMatchId));
     await step('09 spectator', () => captureSpectator(page));
+    // Last: its board and team must not show up in the shots above.
+    await step('18–19 player statistics', async () => {
+      await captureRosterStats(page, await seedPlayerStats());
+      await captureAnalyst(page);
+    });
   } finally {
     await context.close();
     await browser.close();

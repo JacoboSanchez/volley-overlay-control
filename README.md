@@ -32,6 +32,10 @@ It includes 31 overlay style templates served **in-process** directly to OBS bro
 |---|---|
 | ![Account overlays page listing the signed-in user's overlays with copyable OBS output URLs](docs/screenshots/05-manage-page.png) | <p align="center"><img src="docs/screenshots/08-match-report.png" alt="Match report: result hero with per-set scores, who led the scoreboard, and the head-to-head table" width="65%"></p> |
 
+| Season statistics of a roster (`/teams/rosters/{id}`) | Analyst screen, for a second person |
+|---|---|
+| ![Statistics of a team's players across its finished matches, with a chart by match](docs/screenshots/18-roster-statistics.png) | <p align="center"><img src="docs/screenshots/19-analyst-screen.png" alt="Analyst screen on a phone: how the point was won, which player scored it, and the points still to fill in" width="60%"></p> |
+
 | Hosted icon library (`/teams`) | Batch logo import |
 |---|---|
 | ![Icon library picker open over the teams page — global and personal hosted team logos with search, quota and inline upload](docs/screenshots/13-icon-library.png) | ![Import team logos dialog listing teams with external logo URLs, pre-selected for conversion into hosted library icons](docs/screenshots/14-icon-batch-import.png) |
