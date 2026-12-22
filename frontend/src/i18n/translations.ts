@@ -333,6 +333,26 @@ export const translations: Record<string, TranslationDict> = {
     'teams.rosterNone': 'None',
     'teams.rosterNoCategory': 'No category',
     'teams.rosterHint': 'With a roster, each point asks which player scored it or made the error.',
+    'analyst.title': 'Match analysis',
+    'analyst.sets': 'Sets',
+    'analyst.pointFor': 'Point for {team}',
+    'analyst.cause': 'What was the error? (optional)',
+    'analyst.noPlayer': 'Save without a player',
+    'analyst.noCause': 'Save without the cause',
+    'analyst.skip': 'Skip',
+    'analyst.idle': 'All caught up. The next point will show up here.',
+    'analyst.finished':
+      'The match is over and nothing is left to fill in. Tap a point to correct it.',
+    'analyst.noRoster':
+      'No team has a player roster on this scoreboard, so only the type of each point is recorded. Rosters are chosen in the settings of the scoreboard.',
+    'analyst.waiting': 'Still to fill in ({n})',
+    'analyst.done': 'Latest points',
+    'behavior.analyst.description':
+      'Someone else can do this from another device while you keep the score: turn this off here and use the analyst screen there.',
+    'behavior.analyst.open': 'Open the analyst screen',
+    'acc.overlays.analystLabel': 'Analyst link',
+    'acc.overlays.analystHint':
+      'Analyst link, for a second person who records how each point was won and by whom. It uses the same key as the link to share, so give it only to people you would let control the scoreboard.',
     'behavior.trackPlayers': 'Record the player',
     'behavior.trackPlayers.description':
       'A team on this scoreboard has a player roster. After the point type, choose the player. Turn it off to skip that step on this device.',
@@ -518,7 +538,7 @@ export const translations: Record<string, TranslationDict> = {
       'Copy this no-login link for whoever will keep score. You can revoke it by regenerating it.',
     'acc.overlays.shareLabel': 'Link to share (no login)',
     'acc.overlays.chipBookmark': 'Permanent link on',
-    'acc.overlays.advancedTitle': 'Advanced: permanent bookmark link',
+    'acc.overlays.advancedTitle': 'Advanced: analyst and bookmark links',
     'acc.overlays.bookmarkConfirmTitle': 'Enable bookmark link',
     'acc.overlays.bookmarkConfirmMsg':
       'Enable a permanent no-login control URL for this board? The link is based on your username and this overlay id, so it is guessable — anyone who works it out could control this scoreboard. Use it as your own bookmark; share the operator link instead.',
@@ -1539,6 +1559,26 @@ export const translations: Record<string, TranslationDict> = {
     'teams.rosterNoCategory': 'Sin categoría',
     'teams.rosterHint':
       'Con una plantilla, en cada punto se pregunta qué jugador lo consiguió o cometió el error.',
+    'analyst.title': 'Análisis del partido',
+    'analyst.sets': 'Sets',
+    'analyst.pointFor': 'Punto de {team}',
+    'analyst.cause': '¿Cuál fue el error? (opcional)',
+    'analyst.noPlayer': 'Guardar sin jugador',
+    'analyst.noCause': 'Guardar sin la causa',
+    'analyst.skip': 'Saltar',
+    'analyst.idle': 'Todo al día. El próximo punto aparecerá aquí.',
+    'analyst.finished':
+      'El partido ha terminado y no queda nada por completar. Toca un punto para corregirlo.',
+    'analyst.noRoster':
+      'Ningún equipo tiene plantilla en este marcador, así que solo se anota el tipo de cada punto. Las plantillas se eligen en los ajustes del marcador.',
+    'analyst.waiting': 'Por completar ({n})',
+    'analyst.done': 'Últimos puntos',
+    'behavior.analyst.description':
+      'Otra persona puede hacerlo desde otro dispositivo mientras tú llevas el marcador: desactívalo aquí y usa allí la pantalla de analista.',
+    'behavior.analyst.open': 'Abrir la pantalla de analista',
+    'acc.overlays.analystLabel': 'Enlace de analista',
+    'acc.overlays.analystHint':
+      'Enlace de analista, para una segunda persona que anota cómo se ganó cada punto y quién lo hizo. Usa la misma clave que el enlace para compartir, así que compártelo solo con quien dejarías controlar el marcador.',
     'behavior.trackPlayers': 'Anotar jugador',
     'behavior.trackPlayers.description':
       'Un equipo de este marcador tiene plantilla. Tras el tipo de punto se elige el jugador. Desactívalo para saltar ese paso en este dispositivo.',
@@ -1726,7 +1766,7 @@ export const translations: Record<string, TranslationDict> = {
       'Copia este enlace sin login para quien lleve el marcador. Puedes revocarlo regenerándolo.',
     'acc.overlays.shareLabel': 'Enlace para compartir (sin login)',
     'acc.overlays.chipBookmark': 'Enlace permanente activo',
-    'acc.overlays.advancedTitle': 'Avanzado: enlace fijo (usuario + id)',
+    'acc.overlays.advancedTitle': 'Avanzado: enlaces de analista y fijo',
     'acc.overlays.bookmarkConfirmTitle': 'Activar enlace permanente',
     'acc.overlays.bookmarkConfirmMsg':
       '¿Activar una URL de control permanente y sin inicio de sesión para este marcador? El enlace se basa en tu usuario y el id de este overlay, así que es adivinable: cualquiera que lo deduzca podría controlar este marcador. Úsalo como tu propio marcador; comparte el enlace de operador en su lugar.',
@@ -2757,6 +2797,26 @@ export const translations: Record<string, TranslationDict> = {
     'teams.rosterNoCategory': 'Sem categoria',
     'teams.rosterHint':
       'Com um plantel, em cada ponto é perguntado que jogador o marcou ou cometeu o erro.',
+    'analyst.title': 'Análise do jogo',
+    'analyst.sets': 'Sets',
+    'analyst.pointFor': 'Ponto de {team}',
+    'analyst.cause': 'Qual foi o erro? (opcional)',
+    'analyst.noPlayer': 'Guardar sem jogador',
+    'analyst.noCause': 'Guardar sem a causa',
+    'analyst.skip': 'Saltar',
+    'analyst.idle': 'Tudo em dia. O próximo ponto aparece aqui.',
+    'analyst.finished':
+      'O jogo terminou e não falta preencher nada. Toca num ponto para o corrigir.',
+    'analyst.noRoster':
+      'Nenhuma equipa tem plantel neste marcador, por isso só se regista o tipo de cada ponto. Os plantéis escolhem-se nas definições do marcador.',
+    'analyst.waiting': 'Por preencher ({n})',
+    'analyst.done': 'Últimos pontos',
+    'behavior.analyst.description':
+      'Outra pessoa pode fazê-lo noutro dispositivo enquanto levas o marcador: desativa aqui e usa lá o ecrã de analista.',
+    'behavior.analyst.open': 'Abrir o ecrã de analista',
+    'acc.overlays.analystLabel': 'Link de analista',
+    'acc.overlays.analystHint':
+      'Link de analista, para uma segunda pessoa que regista como se ganhou cada ponto e quem o fez. Usa a mesma chave do link para partilhar, por isso partilha-o só com quem deixarias controlar o marcador.',
     'behavior.trackPlayers': 'Registar o jogador',
     'behavior.trackPlayers.description':
       'Uma equipa deste marcador tem plantel. Depois do tipo de ponto escolhe-se o jogador. Desativa para saltar esse passo neste dispositivo.',
@@ -2943,7 +3003,7 @@ export const translations: Record<string, TranslationDict> = {
       'Copie esta ligação sem login para quem marcar o jogo. Pode revogá-la ao gerar outra.',
     'acc.overlays.shareLabel': 'Link para partilhar (sem login)',
     'acc.overlays.chipBookmark': 'Ligação permanente ativa',
-    'acc.overlays.advancedTitle': 'Avançado: link fixo (utilizador + id)',
+    'acc.overlays.advancedTitle': 'Avançado: links de analista e fixo',
     'acc.overlays.bookmarkConfirmTitle': 'Ativar ligação de marcador',
     'acc.overlays.bookmarkConfirmMsg':
       'Ativar um URL de controlo permanente sem início de sessão para este marcador? A ligação baseia-se no seu nome de utilizador e neste id do overlay, por isso é adivinhável — qualquer pessoa que a descubra poderá controlar este marcador. Use-a como o seu próprio favorito; partilhe antes a ligação do operador.',
@@ -3965,6 +4025,26 @@ export const translations: Record<string, TranslationDict> = {
     'teams.rosterNoCategory': 'Senza categoria',
     'teams.rosterHint':
       "Con una rosa, a ogni punto viene chiesto quale giocatore lo ha segnato o ha commesso l'errore.",
+    'analyst.title': 'Analisi della partita',
+    'analyst.sets': 'Set',
+    'analyst.pointFor': 'Punto di {team}',
+    'analyst.cause': "Qual è stato l'errore? (facoltativo)",
+    'analyst.noPlayer': 'Salva senza giocatore',
+    'analyst.noCause': 'Salva senza la causa',
+    'analyst.skip': 'Salta',
+    'analyst.idle': 'Tutto aggiornato. Il prossimo punto apparirà qui.',
+    'analyst.finished':
+      'La partita è finita e non resta nulla da completare. Tocca un punto per correggerlo.',
+    'analyst.noRoster':
+      'Nessuna squadra ha una rosa su questo tabellone, quindi si registra solo il tipo di ogni punto. Le rose si scelgono nelle impostazioni del tabellone.',
+    'analyst.waiting': 'Da completare ({n})',
+    'analyst.done': 'Ultimi punti',
+    'behavior.analyst.description':
+      "Un'altra persona può farlo da un altro dispositivo mentre tieni il punteggio: disattivalo qui e usa lì la schermata analista.",
+    'behavior.analyst.open': 'Apri la schermata analista',
+    'acc.overlays.analystLabel': 'Link analista',
+    'acc.overlays.analystHint':
+      'Link analista, per una seconda persona che registra come è stato vinto ogni punto e da chi. Usa la stessa chiave del link da condividere, quindi condividilo solo con chi lasceresti controllare il tabellone.',
     'behavior.trackPlayers': 'Registra il giocatore',
     'behavior.trackPlayers.description':
       'Una squadra di questo tabellone ha una rosa. Dopo il tipo di punto si sceglie il giocatore. Disattiva per saltare il passaggio su questo dispositivo.',
@@ -4150,7 +4230,7 @@ export const translations: Record<string, TranslationDict> = {
       'Copia questo link senza login per chi terrà il punteggio. Puoi revocarlo rigenerandolo.',
     'acc.overlays.shareLabel': 'Link da condividere (senza login)',
     'acc.overlays.chipBookmark': 'Link permanente attivo',
-    'acc.overlays.advancedTitle': 'Avanzato: link fisso (utente + id)',
+    'acc.overlays.advancedTitle': 'Avanzate: link analista e fisso',
     'acc.overlays.bookmarkConfirmTitle': 'Abilita link da preferiti',
     'acc.overlays.bookmarkConfirmMsg':
       'Abilitare un URL di controllo permanente senza login per questo tabellone? Il link si basa sul tuo username e su questo id overlay, quindi è facile da indovinare — chiunque lo scopra potrebbe controllare questo tabellone. Usalo come tuo preferito personale; per condividere usa invece il link operatore.',
@@ -5175,6 +5255,26 @@ export const translations: Record<string, TranslationDict> = {
     'teams.rosterNoCategory': 'Sans catégorie',
     'teams.rosterHint':
       "Avec un effectif, chaque point demande quel joueur l'a marqué ou a commis la faute.",
+    'analyst.title': 'Analyse du match',
+    'analyst.sets': 'Sets',
+    'analyst.pointFor': 'Point pour {team}',
+    'analyst.cause': 'Quelle était la faute ? (facultatif)',
+    'analyst.noPlayer': 'Enregistrer sans joueur',
+    'analyst.noCause': 'Enregistrer sans la cause',
+    'analyst.skip': 'Passer',
+    'analyst.idle': "Tout est à jour. Le prochain point s'affichera ici.",
+    'analyst.finished':
+      'Le match est terminé et il ne reste rien à compléter. Touchez un point pour le corriger.',
+    'analyst.noRoster':
+      "Aucune équipe n'a d'effectif sur ce tableau : seul le type de chaque point est noté. Les effectifs se choisissent dans les réglages du tableau.",
+    'analyst.waiting': 'À compléter ({n})',
+    'analyst.done': 'Derniers points',
+    'behavior.analyst.description':
+      "Une autre personne peut le faire depuis un autre appareil pendant que vous tenez le score : désactivez-le ici et utilisez là-bas l'écran d'analyste.",
+    'behavior.analyst.open': "Ouvrir l'écran d'analyste",
+    'acc.overlays.analystLabel': "Lien d'analyste",
+    'acc.overlays.analystHint':
+      "Lien d'analyste, pour une deuxième personne qui note comment chaque point a été gagné et par qui. Il utilise la même clé que le lien à partager : ne le partagez qu'avec des personnes à qui vous confieriez le tableau.",
     'behavior.trackPlayers': 'Noter le joueur',
     'behavior.trackPlayers.description':
       'Une équipe de ce tableau a un effectif. Après le type de point, choisissez le joueur. Désactivez pour sauter cette étape sur cet appareil.',
@@ -5362,7 +5462,7 @@ export const translations: Record<string, TranslationDict> = {
       'Copiez ce lien sans connexion pour la personne qui saisira le score. Vous pouvez le révoquer en le régénérant.',
     'acc.overlays.shareLabel': 'Lien à partager (sans connexion)',
     'acc.overlays.chipBookmark': 'Lien permanent activé',
-    'acc.overlays.advancedTitle': 'Avancé : lien favori permanent (utilisateur + id)',
+    'acc.overlays.advancedTitle': "Avancé : liens d'analyste et favori permanent",
     'acc.overlays.bookmarkConfirmTitle': 'Activer le lien favori',
     'acc.overlays.bookmarkConfirmMsg':
       "Activer une URL de contrôle permanente et sans connexion pour ce tableau ? Le lien est basé sur votre nom d'utilisateur et cet id d'overlay, il est donc devinable — quiconque le découvre pourrait contrôler ce tableau de score. Utilisez-le comme votre propre favori ; partagez plutôt le lien opérateur.",
@@ -6390,6 +6490,26 @@ export const translations: Record<string, TranslationDict> = {
     'teams.rosterNoCategory': 'Ohne Kategorie',
     'teams.rosterHint':
       'Mit einem Kader wird bei jedem Punkt gefragt, wer ihn erzielt oder den Fehler gemacht hat.',
+    'analyst.title': 'Spielanalyse',
+    'analyst.sets': 'Sätze',
+    'analyst.pointFor': 'Punkt für {team}',
+    'analyst.cause': 'Was war der Fehler? (optional)',
+    'analyst.noPlayer': 'Ohne Spieler speichern',
+    'analyst.noCause': 'Ohne Ursache speichern',
+    'analyst.skip': 'Überspringen',
+    'analyst.idle': 'Alles erledigt. Der nächste Punkt erscheint hier.',
+    'analyst.finished':
+      'Das Spiel ist beendet und nichts ist mehr offen. Tippe auf einen Punkt, um ihn zu korrigieren.',
+    'analyst.noRoster':
+      'Kein Team hat auf dieser Anzeigetafel einen Kader, daher wird nur die Art jedes Punkts erfasst. Kader wählt man in den Einstellungen der Anzeigetafel.',
+    'analyst.waiting': 'Noch offen ({n})',
+    'analyst.done': 'Letzte Punkte',
+    'behavior.analyst.description':
+      'Eine andere Person kann das auf einem anderen Gerät tun, während du zählst: hier ausschalten und dort die Analyseansicht nutzen.',
+    'behavior.analyst.open': 'Analyseansicht öffnen',
+    'acc.overlays.analystLabel': 'Analyse-Link',
+    'acc.overlays.analystHint':
+      'Analyse-Link für eine zweite Person, die erfasst, wie und von wem jeder Punkt gemacht wurde. Er nutzt denselben Schlüssel wie der Link zum Teilen, also teile ihn nur mit Personen, denen du die Anzeigetafel anvertrauen würdest.',
     'behavior.trackPlayers': 'Spieler erfassen',
     'behavior.trackPlayers.description':
       'Ein Team dieser Anzeigetafel hat einen Kader. Nach der Punktart wird der Spieler gewählt. Ausschalten, um den Schritt auf diesem Gerät zu überspringen.',
@@ -6575,7 +6695,7 @@ export const translations: Record<string, TranslationDict> = {
       'Kopieren Sie diesen Link ohne Login für die Person, die zählt. Durch Neugenerieren können Sie ihn widerrufen.',
     'acc.overlays.shareLabel': 'Link zum Teilen (ohne Login)',
     'acc.overlays.chipBookmark': 'Permanenter Link aktiv',
-    'acc.overlays.advancedTitle': 'Erweitert: permanenter Lesezeichen-Link (Benutzer + id)',
+    'acc.overlays.advancedTitle': 'Erweitert: Analyse- und Lesezeichen-Link',
     'acc.overlays.bookmarkConfirmTitle': 'Lesezeichen-Link aktivieren',
     'acc.overlays.bookmarkConfirmMsg':
       'Eine permanente Steuerungs-URL ohne Login für diese Tafel aktivieren? Der Link basiert auf Ihrem Benutzernamen und dieser Overlay-id, ist also erratbar — jeder, der ihn herausfindet, könnte diese Anzeigetafel steuern. Nutzen Sie ihn als Ihr eigenes Lesezeichen; teilen Sie stattdessen den Operator-Link.',

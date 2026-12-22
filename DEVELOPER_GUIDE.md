@@ -79,6 +79,7 @@ dependency.
 │   │   ├── api/schema.d.ts  # Generated OpenAPI type definitions.
 │   │   ├── components/      # UI components (TeamPanel, ConfigPanel, etc.).
 │   │   ├── constants.ts     # Centralised tunable constants (timing, history cap).
+│   │   ├── analyst/         # Second person's screen (/board?…&view=analyst): tags points, never the score.
 │   │   ├── hooks/           # React hooks (useGameState, useSettings, useDoubleTap, etc.).
 │   │   ├── i18n.tsx         # Internationalization.
 │   │   ├── theme.ts         # Theme constants.

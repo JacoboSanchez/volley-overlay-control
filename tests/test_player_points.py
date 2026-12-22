@@ -158,6 +158,8 @@ def test_a_point_is_corrected_without_touching_the_score(board):
     assert body["success"]
     assert body["state"]["team_1"]["scores"] == state["team_1"]["scores"]
     assert body["state"]["can_undo"]
+    # Whoever keeps the score on another device is not sent back a conflict.
+    assert body["state"]["revision"] == state["revision"]
     got = action_log.read_all(board.skey)
     assert [r["params"]["team"] for r in got] == [1, 2]
     assert got[0]["params"]["point_type"] == "ace"

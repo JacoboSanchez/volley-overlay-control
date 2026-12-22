@@ -11,12 +11,19 @@ export interface BoardPlayers {
   /** The available players of each team's roster; empty without a roster. */
   1: TeamPlayer[];
   2: TeamPlayer[];
+  /** The board has a roster whose players are not known yet. */
+  loading: boolean;
   /** Read them again, e.g. after the server did not know one of them. */
   reload: () => void;
 }
 
 const RETRY_MS = 5000;
 const NONE: TeamPlayer[] = [];
+const UNKNOWN: { 1: TeamPlayer[]; 2: TeamPlayer[]; known: boolean } = {
+  1: NONE,
+  2: NONE,
+  known: false,
+};
 
 function available(roster: BoardRoster | null | undefined): TeamPlayer[] {
   return roster ? roster.players.filter((p) => p.available) : NONE;
@@ -34,10 +41,7 @@ export function useBoardRosters(oid: string | null, state: GameState | null): Bo
   const id1 = state?.team_1.roster_id ?? null;
   const id2 = state?.team_2.roster_id ?? null;
   const active = !!oid && (id1 !== null || id2 !== null);
-  const [players, setPlayers] = useState<{ 1: TeamPlayer[]; 2: TeamPlayer[] }>({
-    1: NONE,
-    2: NONE,
-  });
+  const [players, setPlayers] = useState(UNKNOWN);
   const requestRef = useRef(0);
   const retryRef = useRef<number | undefined>(undefined);
 
@@ -45,13 +49,13 @@ export function useBoardRosters(oid: string | null, state: GameState | null): Bo
     const request = ++requestRef.current;
     window.clearTimeout(retryRef.current);
     if (!active || !oid) {
-      setPlayers({ 1: NONE, 2: NONE });
+      setPlayers(UNKNOWN);
       return;
     }
     getBoardRosters(oid)
       .then((r) => {
         if (request !== requestRef.current) return;
-        setPlayers({ 1: available(r.team_1), 2: available(r.team_2) });
+        setPlayers({ 1: available(r.team_1), 2: available(r.team_2), known: true });
       })
       .catch((e: unknown) => {
         console.warn('Could not load the board rosters:', e);
@@ -63,7 +67,7 @@ export function useBoardRosters(oid: string | null, state: GameState | null): Bo
 
   useEffect(() => {
     // Another roster or board: never offer the previous one's players.
-    setPlayers({ 1: NONE, 2: NONE });
+    setPlayers(UNKNOWN);
     reload();
   }, [reload, id1, id2]);
 
@@ -84,5 +88,5 @@ export function useBoardRosters(oid: string | null, state: GameState | null): Bo
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [active, reload]);
 
-  return { 1: players[1], 2: players[2], reload };
+  return { 1: players[1], 2: players[2], loading: active && !players.known, reload };
 }

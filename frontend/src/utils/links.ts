@@ -30,6 +30,15 @@ export const LOCALE_AWARE_KEYS: ReadonlySet<keyof ShareLinks> = new Set([
   'match_history',
 ]);
 
+/** The analyst's screen of the board behind a control URL, whose own address
+ *  may not name the board: `oid` does, unless a control token already does. */
+export function analystUrl(controlUrl: string, oid?: string): string {
+  const url = new URL(controlUrl, window.location.origin);
+  if (oid && !url.searchParams.has('c')) url.searchParams.set('oid', oid);
+  url.searchParams.set('view', 'analyst');
+  return url.toString();
+}
+
 /** Append the operator's app locale as ``?lang=`` to a locale-aware URL. */
 export function withLang(url: string, lang: string): string {
   try {

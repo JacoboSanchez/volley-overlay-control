@@ -97,8 +97,10 @@ describe('OverlaysPage', () => {
     expect(screen.getByText('https://x/overlay/pub')).toBeInTheDocument();
     expect(screen.getByText('https://x/board?c=ctl')).toBeInTheDocument();
     // The guessable bookmark stays in a collapsed Advanced disclosure.
-    const advanced = screen.getByText('Advanced: permanent bookmark link').closest('details');
+    const advanced = screen.getByText('Advanced: analyst and bookmark links').closest('details');
     expect(advanced).not.toHaveAttribute('open');
+    // The analyst's link is there too: the same key, another screen.
+    expect(advanced).toHaveTextContent('https://x/board?c=ctl&view=analyst');
   });
 
   it('flags the bookmark with a chip in the collapsed header when enabled', async () => {
@@ -111,7 +113,7 @@ describe('OverlaysPage', () => {
     await waitFor(() => expect(screen.getByText('Permanent link on')).toBeInTheDocument());
     // Once expanded, the Advanced disclosure is open and shows the bookmark URL.
     fireEvent.click(screen.getByRole('button', { name: /links and settings/i }));
-    const advanced = screen.getByText('Advanced: permanent bookmark link').closest('details');
+    const advanced = screen.getByText('Advanced: analyst and bookmark links').closest('details');
     expect(advanced).toHaveAttribute('open');
     expect(screen.getByText('https://x/board?u=me&oid=liga')).toBeInTheDocument();
   });
@@ -425,7 +427,7 @@ describe('OverlaysPage flows', () => {
     // The disclosure that hosts the toggle stays open, so re-enabling the
     // bookmark is one click away instead of two.
     expect(
-      screen.getByText('Advanced: permanent bookmark link').closest('details'),
+      screen.getByText('Advanced: analyst and bookmark links').closest('details'),
     ).toHaveAttribute('open');
     expect(screen.getByRole('checkbox')).not.toBeChecked();
   });

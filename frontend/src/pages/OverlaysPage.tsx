@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api/overlays';
+import { analystUrl } from '../utils/links';
 import CopyField from '../components/CopyField';
 import EmptyState from '../components/EmptyState';
 import { useToast } from '../components/Toast';
@@ -659,7 +660,8 @@ function ShareControl({
 
 /** The permanent, guessable self-bookmark (`/board?u=<user>&oid=<id>`). It is a
  *  niche, opt-in alternative to the shareable link, kept in a collapsed
- *  "Advanced" disclosure so it is never confused with the link you hand out. */
+ *  "Advanced" disclosure so it is never confused with the link you hand out.
+ *  The analyst's link is there too: only boards that record players need it. */
 function BookmarkAdvanced({
   o,
   onMutated,
@@ -726,6 +728,16 @@ function BookmarkAdvanced({
               multiline
             />
           </div>
+        )}
+        {o.control_url && (
+          <>
+            <p className="acc-muted">{t('acc.overlays.analystHint')}</p>
+            <CopyField
+              value={analystUrl(o.control_url)}
+              label={t('acc.overlays.analystLabel')}
+              multiline
+            />
+          </>
         )}
       </div>
     </details>

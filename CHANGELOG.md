@@ -63,6 +63,14 @@ archive by hand.
   player's number and name, so later roster edits do not change recorded
   matches. If the player is no longer in the roster the point still counts,
   without a player.
+- **Analyst screen.** A second person can record how each point was won and by
+  whom from another device while someone else keeps the score. It asks about
+  one point at a time, on one screen with large buttons, lists the points
+  still to fill in and corrects the latest ones; it cannot change the score.
+  Open it from the **Statistics** section of a board with a player roster, or share
+  the **Analyst link** in **My overlays → Advanced**. That link carries the
+  same key as the control link. On the scoreboard, turn **Record the player**
+  off to keep tapping points without being asked.
 - **Season statistics per player.** Each roster on the Teams page has a new
   **Statistics** page that adds up every finished match it was used in:
   matches, points, points per match, kills, aces, blocks, errors and balance

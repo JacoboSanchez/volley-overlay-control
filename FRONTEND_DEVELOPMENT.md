@@ -72,6 +72,7 @@ on boot to learn whether the visitor is authenticated. Two guards gate routes:
 | `/board` | RequireAuth | `App` (the scoreboard control screen) | Control a single overlay via `?oid=` |
 | `/` | RequireAuth | `AccountHome` | Account dashboard / landing |
 | `/overlays` | RequireAuth | `OverlaysPage` | Create overlays, copy OBS output URLs |
+| `/board?…&view=analyst` | same as `/board` | `AnalystView` | A second person tags each point's type and player; never changes the score |
 | `/teams` | RequireAuth | `TeamsPage` | Manage the caller's team catalog (DB-backed) |
 | `/teams/rosters/:rosterId` | RequireAuth | `RosterStatsPage` | A roster's statistics across its finished matches |
 | `/presets` | RequireAuth | `PresetsPage` | Manage saved customization presets |
