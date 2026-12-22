@@ -55,10 +55,11 @@ describe('RecentAuditDrawer', () => {
   it('names the player a point was recorded for', () => {
     const point = record(Date.now() / 1000, 'add_point', {
       team: 1,
+      point_type: 'opp_error',
       player: { id: 1, number: 7, name: 'Marta Ruiz' },
     });
     renderWithI18n(<RecentAuditDrawer open={true} audit={feed([point])} onClose={vi.fn()} />);
-    expect(screen.getByText('Point — Team 1 · 7 Marta Ruiz')).toBeInTheDocument();
+    expect(screen.getByText('Point — Team 1 · Opponent error: 7 Marta Ruiz')).toBeInTheDocument();
   });
 
   it('lists records newest-first with action labels', () => {
