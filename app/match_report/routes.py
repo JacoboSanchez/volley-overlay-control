@@ -51,6 +51,7 @@ from app.match_report.color_utils import (
 from app.match_report.export import csv_filename, render_point_log_csv
 from app.match_report.i18n import pick_locale
 from app.match_report.i18n import t as _t
+from app.match_report.player_highlights import render_player_highlights
 from app.match_report.players import collect_players, render_players
 from app.match_report.render import (
     LOCAL_TIME_JS,
@@ -350,6 +351,7 @@ def match_report(
     moments = _render_highlights(
         stats, locale, team1_name=team1_name, team2_name=team2_name,
     )
+    players = collect_players(audit)
     sections_html = "".join((
         render_lead_share(data),
         render_head_to_head(data),
@@ -357,7 +359,8 @@ def match_report(
         render_set_cards(data),
         render_point_types(data),
         render_team_charts(data),
-        render_players(collect_players(audit), data.names, locale),
+        render_player_highlights(audit, players, data),
+        render_players(players, data.names, locale),
         (
             f'<section class="block"><h2>{html.escape(_t(locale, "keyMoments"))}</h2>'
             f'<div class="highlights">{moments}</div></section>'

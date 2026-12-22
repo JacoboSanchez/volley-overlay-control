@@ -204,7 +204,7 @@ REPORT_TEMPLATE = """<!doctype html>
   .seg {{ flex: 0 0 0; min-width: 2px; }}
   /* Bars and dots are backgrounds, which browsers leave out of a printout
      unless told otherwise: without them these charts print empty. */
-  .seg, .dot, .fill, .track {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+  .seg, .dot, .fill, .track, .tp-cell, .tp-shade {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .lead-legend, .legend {{ display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 14px; color: var(--muted); }}
   .lead-item {{ display: inline-flex; align-items: center; }}
   .lead-item b {{ margin-left: 6px; color: var(--fg); }}
@@ -326,6 +326,45 @@ REPORT_TEMPLATE = """<!doctype html>
   .pl-num {{ display: inline-block; min-width: 1.6em; font-weight: 700; }}
   .pl-bar {{ display: flex; gap: 1px; height: 5px; margin-top: 4px; border-radius: 3px; overflow: hidden; }}
   /* ---- key moments ---- */
+  /* ---- top players ---- */
+  .tp-team + .tp-team {{ margin-top: 14px; }}
+  .tp-team h3 {{ margin: 0 0 12px; }}
+  .tp-team .highlight {{ border-radius: 10px; background: var(--surface2); border-color: transparent; padding: 10px 12px; }}
+  .tp-team .highlight .value {{ font-size: 16px; }}
+  .tp-chart {{ margin-top: 18px; break-inside: avoid; }}
+  .tp-chart h4 {{ margin: 0 0 8px; font-size: 14px; }}
+  .race-chart {{ display: block; width: 100%; height: auto; }}
+  .race-narrow {{ display: none; }}
+  .race-grid {{ stroke: var(--chart-grid); stroke-width: 1; }}
+  .race-divider {{ stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 5 4; opacity: .5; }}
+  .race-axis {{ fill: var(--chart-axis); font-size: 13px; }}
+  .race-line {{ fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; opacity: .6; }}
+  .race-lead {{ fill: none; stroke: var(--chart-axis); stroke-width: 1; opacity: .6; }}
+  .race-end {{ fill: var(--muted); stroke: var(--surface); stroke-width: 2; }}
+  .race-name {{ fill: var(--fg); font-size: 14px; }}
+  .race-num, .race.t1 .race-name, .race.t2 .race-name {{ font-weight: 700; }}
+  .race.t1 .race-line {{ stroke: var(--t1-chart); stroke-width: 3; opacity: 1; }}
+  .race.t2 .race-line {{ stroke: var(--t2-chart); stroke-width: 3; opacity: 1; }}
+  .race.t1 .race-end {{ fill: var(--t1-chart); }}
+  .race.t2 .race-end {{ fill: var(--t2-chart); }}
+  @media screen and (max-width: 640px) {{
+    .race-wide {{ display: none; }}
+    .race-narrow {{ display: block; }}
+    .race-axis {{ font-size: 11px; }}
+    .race-name {{ font-size: 12px; }}
+    .tp-team .highlights {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
+    .tp-team .highlight .value {{ font-size: 15px; overflow-wrap: anywhere; }}
+  }}
+  .tp-map {{ width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 14px; }}
+  .tp-map th {{ padding: 4px 6px; font-weight: 500; text-align: center; font-size: 13px; }}
+  .tp-map thead th {{ color: var(--muted); }}
+  .tp-map th:first-child {{ width: 34%; padding-left: 0; text-align: left; overflow-wrap: anywhere; }}
+  .tp-map td {{ padding: 0; }}
+  .tp-cell {{ position: relative; display: block; padding: 6px; border-radius: 4px; background: var(--surface2); overflow: hidden; text-align: center; font-variant-numeric: tabular-nums; }}
+  .tp-cell b {{ position: relative; font-weight: 600; }}
+  .tp-shade {{ position: absolute; inset: 0; }}
+  .tp-shade.t1 {{ background: var(--t1-chart); }}
+  .tp-shade.t2 {{ background: var(--t2-chart); }}
   .highlights {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }}
   .highlight {{ border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--surface); break-inside: avoid; }}
   .highlight .label {{ font-size: 12px; color: var(--muted); margin-bottom: 4px; }}

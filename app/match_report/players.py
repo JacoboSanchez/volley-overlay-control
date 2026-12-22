@@ -17,7 +17,7 @@ from app.match_report.stats import _result_set
 _esc = html.escape
 
 #: Table columns, in order: the ways a player scores, then their errors.
-_SCORING = ("kill", "ace", "block")
+SCORING_TYPES = ("kill", "ace", "block")
 _COLUMN_KEYS = {
     "kill": "playersKill", "ace": "playersAce", "block": "playersBlock",
     "opp_error": "playersErrors",
@@ -35,7 +35,7 @@ class PlayerLine:
 
     @property
     def points(self) -> int:
-        return sum(self.counts[k] for k in _SCORING)
+        return sum(self.counts[k] for k in SCORING_TYPES)
 
     @property
     def errors(self) -> int:
@@ -59,7 +59,7 @@ def player_of(params: dict) -> dict | None:
     return None
 
 
-def _concerned_team(params: dict) -> int | None:
+def concerned_team(params: dict) -> int | None:
     """Whose player the point is about: the rival's for an opponent error."""
     team = params.get("team")
     if team not in (1, 2) or params.get("point_type") not in _COLUMN_KEYS:
@@ -89,7 +89,7 @@ def collect_players(audit: list[dict]) -> dict[int, TeamPlayers]:
         if record.get("action") != "add_point" or params.get("undo"):
             continue
         scopes = {None, _result_set(record)}
-        team = _concerned_team(params)
+        team = concerned_team(params)
         if team is None:
             if params.get("team") in (1, 2):
                 untyped = teams[params["team"]].untyped

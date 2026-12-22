@@ -42,6 +42,10 @@ archive by hand.
   they were won, points at the start, middle and end of the sets, reception
   efficiency per set, and own errors by cause. Each chart appears only when
   the match recorded what it needs.
+- **Top players in the match report.** For each team with recorded players:
+  who led in points, kills, aces, blocks, balance and the end of the sets, how
+  the top scorers added up their points through the match, and every scorer's
+  points by set.
 - **Player statistics in the match report.** A new **Players** section has one
   table per team with recorded players: points, kills, aces, blocks, errors and
   balance, for the match or for one set, with what was left unassigned. The

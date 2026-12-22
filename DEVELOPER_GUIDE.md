@@ -407,6 +407,7 @@ lead-share strip, head-to-head table, match-long lead chart, set cards and
 point-type breakdown; `team_charts.py` the per-set and per-stretch charts;
 `players.py` the per-player tables, from the player
 saved with each point (never from the roster, which may have changed);
+`player_highlights.py` the top-player cards and charts;
 `cards.py` the key-moments cards; `render.py` the
 action timeline. Sections that need a point-by-point log return `""` for a
 match archived without one, so the page never shows an empty block.
@@ -504,7 +505,7 @@ cd frontend && npm ci && npm test
 | `test_overlays_service.py` | Per-user overlay CRUD + `public_token` |
 | `test_teams.py` | DB-backed teams (catalog, groups, per-user lists) |
 | `test_rosters.py` / `test_board_rosters.py` / `test_player_points.py` | Per-user player rosters / the ones a board uses / points recorded for a player |
-| `test_match_archive.py` / `test_match_report.py` / `test_match_report_players.py` | Match archiving + print report + access gate |
+| `test_match_archive.py` / `test_match_report.py` / `test_match_report_players.py` / `test_match_report_team_charts.py` / `test_match_report_player_highlights.py` | Match archiving + print report + access gate |
 | `test_customization.py` | Team/color customization logic |
 | `test_env_vars_manager.py` | Environment variable loading + remote-config SSRF guard |
 | `test_env_typed_accessors.py` | Typed env accessors (bounds, enums, match-rule clamping) |
