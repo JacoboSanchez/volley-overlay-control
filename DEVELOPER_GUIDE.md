@@ -79,6 +79,7 @@ dependency.
 │   │   ├── api/schema.d.ts  # Generated OpenAPI type definitions.
 │   │   ├── components/      # UI components (TeamPanel, ConfigPanel, etc.).
 │   │   ├── constants.ts     # Centralised tunable constants (timing, history cap).
+│   │   ├── analyst/         # Second person's screen (/board?…&view=analyst): tags points, never the score.
 │   │   ├── hooks/           # React hooks (useGameState, useSettings, useDoubleTap, etc.).
 │   │   ├── i18n.tsx         # Internationalization.
 │   │   ├── theme.ts         # Theme constants.
@@ -119,6 +120,7 @@ dependency.
 │   │   ├── bootstrap.py     # First-admin claim flow (startup-logged token → claim-admin).
 │   │   └── schemas.py       # Pydantic auth request/response models.
 │   ├── rosters_service.py   # Per-user player rosters for global or custom teams.
+│   ├── roster_stats_service.py # A roster's tallies across its archived matches.
 │   ├── teams_service.py     # DB-backed teams (global catalog, admin team-groups, per-user groups).
 │   ├── presets_service.py   # DB-backed customization presets (global + per-user).
 │   ├── settings_service.py  # DB-backed settings (REGISTRATION_OPEN, admin-bootstrap-claimed): env-seed-then-DB-override.
@@ -504,6 +506,7 @@ cd frontend && npm ci && npm test
 | `test_db_migrations.py` | Alembic migrations |
 | `test_overlays_service.py` | Per-user overlay CRUD + `public_token` |
 | `test_teams.py` | DB-backed teams (catalog, groups, per-user lists) |
+| `test_roster_stats.py` | A roster's statistics across the matches it was used in |
 | `test_rosters.py` / `test_board_rosters.py` / `test_player_points.py` | Per-user player rosters / the ones a board uses / points recorded for a player |
 | `test_match_archive.py` / `test_match_report.py` / `test_match_report_players.py` / `test_match_report_team_charts.py` / `test_match_report_player_highlights.py` | Match archiving + print report + access gate |
 | `test_customization.py` | Team/color customization logic |

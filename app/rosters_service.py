@@ -133,6 +133,10 @@ def count_rosters(db: Session, user_id: int) -> int:
     ).scalar_one())
 
 
+def get_roster(db: Session, user_id: int, roster_id: int) -> PlayerRoster:
+    return _owned(db, user_id, roster_id)
+
+
 def create_roster(
     db: Session,
     user_id: int,
@@ -220,7 +224,7 @@ def player_tag(
     roster = board_roster(db, user_id, roster_id)
     for p in roster.players if roster is not None else ():
         if p.id == player_id:
-            return PlayerTag(id=p.id, number=p.number, name=p.name)
+            return PlayerTag(id=p.id, number=p.number, name=p.name, roster_id=p.roster_id)
     return None
 
 

@@ -292,6 +292,8 @@
 }
 
 .acc-main {
+  /* A wide table scrolls inside the page instead of widening it. */
+  min-width: 0;
   padding: 28px 32px;
   max-width: 960px;
 }
@@ -2034,6 +2036,12 @@
   min-height: 32px;
   padding: 4px 2px;
 }
+.acc-trn-crumbs a {
+  color: #79a8ff;
+  padding: 4px 2px;
+  text-decoration: none;
+}
+.acc-trn-crumbs a:hover,
 .acc-trn-crumbs button:hover {
   text-decoration: underline;
 }
@@ -2744,4 +2752,152 @@ button.acc-icon-chip:hover {
 .acc-icon-filter {
   margin-top: 4px;
   margin-bottom: 6px;
+}
+
+/* A roster's statistics across matches. */
+.acc-tcard a.acc-btn {
+  text-decoration: none;
+}
+.acc-ffield input[type='date'] {
+  color-scheme: dark;
+}
+.acc-rstats-summary {
+  font-weight: 600;
+  margin: 14px 0 4px;
+}
+.acc-rstats-scroll {
+  overflow-x: auto;
+}
+.acc-rstats-table {
+  border-collapse: collapse;
+  margin-top: 12px;
+  width: 100%;
+}
+.acc-rstats-table th,
+.acc-rstats-table td {
+  border-bottom: 1px solid #232833;
+  font-size: 0.9rem;
+  padding: 9px 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+.acc-rstats-table thead th {
+  color: #98a2b3;
+}
+.acc-rstats-table td {
+  font-variant-numeric: tabular-nums;
+}
+/* The names stay in sight while the numbers scroll. */
+.acc-rstats-table tr > :first-child {
+  background: #0f1115;
+  left: 0;
+  max-width: 40vw;
+  min-width: 7rem;
+  overflow-wrap: anywhere;
+  position: sticky;
+  text-align: left;
+  white-space: normal;
+}
+.acc-rstats-table tbody th {
+  color: #e7e9ee;
+  font-weight: 400;
+}
+.acc-rstats-table .acc-link {
+  text-align: left;
+}
+.acc-rstats-table tbody .acc-pill {
+  margin-left: 6px;
+}
+.acc-rstats-table tr.is-selected > * {
+  background: #1b2333;
+}
+.acc-rstats-table .acc-rstats-dim > * {
+  color: #98a2b3;
+}
+.acc-rstats-table tfoot > tr > * {
+  border-bottom: 0;
+  color: #e7e9ee;
+  font-weight: 700;
+}
+.acc-rstats-who {
+  margin-top: 8px;
+  max-width: 280px;
+}
+.acc-rchart {
+  --rs-kill: #4f8cf0;
+  --rs-ace: #d08416;
+  --rs-block: #2fa37b;
+  --rs-error: #e0635a;
+
+  background: #181b22;
+  border: 1px solid #262b35;
+  border-radius: 12px;
+  margin: 12px 0;
+  max-width: 100%;
+  min-width: min(100%, 460px);
+  padding: 12px;
+  width: fit-content;
+}
+/* As wide as the chart, not as its own text. */
+.acc-rchart figcaption {
+  min-width: 100%;
+  width: 0;
+  font-size: 0.85rem;
+  margin-top: 6px;
+  min-height: 2.6em;
+}
+.acc-rchart-scroll {
+  overflow-x: auto;
+}
+.acc-rchart-scroll svg {
+  display: block;
+}
+.acc-rchart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.acc-rchart-key {
+  border-radius: 3px;
+  display: inline-block;
+  height: 10px;
+  margin-right: 6px;
+  width: 10px;
+}
+.acc-rchart .is-kill {
+  background: var(--rs-kill);
+  fill: var(--rs-kill);
+}
+.acc-rchart .is-ace {
+  background: var(--rs-ace);
+  fill: var(--rs-ace);
+}
+.acc-rchart .is-block {
+  background: var(--rs-block);
+  fill: var(--rs-block);
+}
+.acc-rchart .is-error {
+  background: var(--rs-error);
+  fill: var(--rs-error);
+}
+.acc-rchart-grid {
+  stroke: #262b35;
+}
+.acc-rchart-axis {
+  stroke: #98a2b3;
+}
+.acc-rchart-tick {
+  fill: #98a2b3;
+  font-size: 11px;
+  text-anchor: end;
+}
+.acc-rchart-hit {
+  fill: transparent;
+}
+.acc-rchart-hit.is-active {
+  fill: rgb(255 255 255 / 8%);
 }

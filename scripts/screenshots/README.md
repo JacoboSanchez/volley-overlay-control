@@ -83,6 +83,8 @@ the account overlays page.)
 | `10-overlay-set-summary.png` | Set-summary recap overlay (Rallies / `brand_ledger` variant) using a scoreboard's native light palette at `/overlay/{public_token}`, at the canonical OBS browser-source size. | 1280×720 (overlay HD) |
 | `11-point-type-picker.png` | Control board with the opt-in per-point classification dialog open (ace / kill / block / opponent error / quick point), shown after tapping a team's score with "Track point types" enabled. | 844×390 (mobile-landscape) |
 | `12-admin-page.png` | Admin **Administration** page at `/admin` (admin-only) — the global configuration surface: the self-registration toggle plus user management (create / reset password / activate / delete). `seedDemoUsers()` seeds a small roster so the table is representative. | 1024×700 (compact desktop) |
+| `18-roster-statistics.png` | Season statistics of a roster at `/teams/rosters/{id}`, with six finished matches. `seedPlayerStats()` seeds them after every other shot, so its board and team appear in none. | 1024×1100 (compact desktop) |
+| `19-analyst-screen.png` | Analyst screen at `/board?oid=…&view=analyst` with the type chosen and the player still to pick. | 390×844 (mobile-portrait) |
 
 The control board shots default to **844×390** because the operator's
 primary use case is a phone held sideways during a match. The account pages

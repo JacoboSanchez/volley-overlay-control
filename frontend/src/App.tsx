@@ -1,5 +1,4 @@
-import { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
-import { setControlToken, setPublicUser } from './api/http';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   ERROR_TYPES,
   POINT_TYPES,
@@ -13,6 +12,7 @@ import { useAppConfig } from './hooks/useAppConfig';
 import { useGameState } from './hooks/useGameState';
 import { useRecentEvents } from './hooks/useRecentEvents';
 import { useSettings } from './hooks/useSettings';
+import { useBoardCredential } from './hooks/useBoardCredential';
 import { useBoardRosters, type TeamPlayer } from './hooks/useBoardRosters';
 import { useOrientation } from './hooks/useOrientation';
 import { usePreview } from './hooks/usePreview';
@@ -38,13 +38,14 @@ import {
   type BoardStateValue,
   type BoardThemeValue,
 } from './board/BoardContexts';
+import BoardLinkError from './components/BoardLinkError';
 import InitScreen from './components/InitScreen';
 import ScoreboardView from './components/ScoreboardView';
 import ScoreboardSkeleton from './components/ScoreboardSkeleton';
 import ConfigPanel from './components/ConfigPanel';
 import ConnectionStatus from './components/ConnectionStatus';
 import AppDialogs from './components/AppDialogs';
-import { runningScore } from './components/RecentAuditDrawer';
+import { runningScore } from './utils/auditPoints';
 import PointTypePicker from './components/PointTypePicker';
 import ErrorBoundary from './components/ErrorBoundary';
 import { asString } from './utils/coerce';
@@ -59,15 +60,8 @@ export default function App({
   controlToken,
   publicUser,
 }: { controlToken?: string | undefined; publicUser?: string | undefined } = {}) {
-  // Register the board capability (operator token or public username) before any
-  // request fires. ``useLayoutEffect`` runs before paint and before the passive
-  // session-init effect below, so the credential is set in time — without the
-  // side-effect-in-render smell (and StrictMode double-invoke) of ``useMemo``.
   const isCapabilityMode = !!controlToken || !!publicUser;
-  useLayoutEffect(() => {
-    setControlToken(controlToken ?? null);
-    setPublicUser(publicUser ?? null);
-  }, [controlToken, publicUser]);
+  useBoardCredential(controlToken, publicUser);
 
   const { t, lang } = useI18n();
   const { toast } = useToast();
@@ -576,24 +570,9 @@ export default function App({
     // A failed capability link (revoked ?c= token, disabled ?u= bookmark)
     // must not fall back to the owner-only InitScreen: its overlay picker
     // calls the cookie-gated /overlays route, which just 401s for a
-    // no-login operator. Explain the failure and who can fix it instead —
-    // but only claim the link is dead when the server rejected the
-    // credential (401/403/404). A network failure or 5xx is a transient
-    // outage, where "ask the owner for a new link" would be wrong advice.
+    // no-login operator. Explain the failure and who can fix it instead.
     if (isCapabilityMode && error) {
-      const linkRejected = errorStatus === 401 || errorStatus === 403 || errorStatus === 404;
-      return (
-        <div className="init-screen" role="alert">
-          <h1 className="init-title">{appConfig.title}</h1>
-          <h2 className="init-label" style={{ fontSize: '1.1rem' }}>
-            {linkRejected ? t('board.invalidLink.title') : t('board.loadError.title')}
-          </h2>
-          <p className="init-error">{error}</p>
-          <p className="init-label">
-            {linkRejected ? t('board.invalidLink.body') : t('board.loadError.body')}
-          </p>
-        </div>
-      );
+      return <BoardLinkError title={appConfig.title} error={error} status={errorStatus} />;
     }
     return (
       <InitScreen

@@ -72,7 +72,9 @@ on boot to learn whether the visitor is authenticated. Two guards gate routes:
 | `/board` | RequireAuth | `App` (the scoreboard control screen) | Control a single overlay via `?oid=` |
 | `/` | RequireAuth | `AccountHome` | Account dashboard / landing |
 | `/overlays` | RequireAuth | `OverlaysPage` | Create overlays, copy OBS output URLs |
+| `/board?…&view=analyst` | same as `/board` | `AnalystView` | A second person tags each point's type and player; never changes the score |
 | `/teams` | RequireAuth | `TeamsPage` | Manage the caller's team catalog (DB-backed) |
+| `/teams/rosters/:rosterId` | RequireAuth | `RosterStatsPage` | A roster's statistics across its finished matches |
 | `/presets` | RequireAuth | `PresetsPage` | Manage saved customization presets |
 | `/reports` | RequireAuth | `ReportsPage` | Per-overlay match reports |
 | `/account` | RequireAuth | `AccountSettingsPage` | Profile (display name, email) |
@@ -402,7 +404,7 @@ Add or undo a point.
   player of the **other** team who made the error. `422` without a
   `point_type`. If the player is not in that roster the point is recorded
   without one and the successful response carries a `message`. The audit
-  record's params hold `player: {id, number, name}`. Player data never
+  record's params hold `player: {id, number, name, roster_id}`. Player data never
   reaches the overlay or spectator output, but the match report and its CSV
   name the players to whoever can open them.
 
@@ -709,6 +711,7 @@ team: a global one or one of the caller's custom teams.
 | `POST` | `/api/v1/my/rosters` | `{team_id, category?, enabled?, players?}` | `201` `Roster` |
 | `PATCH` | `/api/v1/my/rosters/{id}` | `{team_id?, category?, enabled?, players?}` | `Roster` |
 | `DELETE` | `/api/v1/my/rosters/{id}` | — | `{ok: true}` |
+| `GET` | `/api/v1/my/rosters/{id}/stats` | — | `RosterStats` |
 
 `Roster` is `{id, team_id, team_name, category, enabled, players: [{id,
 number, name, position, available}]}`, players sorted by number. `position`
@@ -719,6 +722,17 @@ is `null` once the team was deleted; `team_name` is then its last name, and
 player, one without adds a player, and a player left out is removed. A
 repeated number is a `400`; a second roster for the same team with the same
 category (case-insensitive) is a `409`.
+
+`RosterStats` is `{team_name, category, players, matches, omitted,
+tournaments}`: the archived matches the roster was used in, newest first (at
+most 500; `omitted` counts the older ones). Each match has its result from
+the roster's side and one line per player (`kill`, `ace`, `block`, `error`);
+the line with `player_id: null` is what nobody was given, and `untyped` the
+team's points without a type. Nothing is added up, so a client can filter by
+date or tournament without asking again. `players` also names those who left
+the roster since (`in_roster: false`). A match counts for the roster its team
+had when the match was archived; points of a player of another roster count
+as nobody's. A match with the roster on both sides is listed once per `team`.
 
 A board uses at most one roster per team, always of the board's owner:
 

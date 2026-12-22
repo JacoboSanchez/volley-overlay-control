@@ -58,7 +58,9 @@ def board(db_session):
 def test_the_log_keeps_the_players_number_and_name(board):
     zoe = board.players[1]
     assert board.point(point_type="kill", player_id=zoe)["message"] is None
-    assert board.params()[-1]["player"] == {"id": zoe, "number": 8, "name": "Zoe"}
+    assert board.params()[-1]["player"] == {
+        "id": zoe, "number": 8, "name": "Zoe", "roster_id": board.roster,
+    }
     board.client.delete(f"/api/v1/my/rosters/{board.roster}")
     assert board.params()[-1]["player"]["name"] == "Zoe"
 
@@ -158,6 +160,8 @@ def test_a_point_is_corrected_without_touching_the_score(board):
     assert body["success"]
     assert body["state"]["team_1"]["scores"] == state["team_1"]["scores"]
     assert body["state"]["can_undo"]
+    # Whoever keeps the score on another device is not sent back a conflict.
+    assert body["state"]["revision"] == state["revision"]
     got = action_log.read_all(board.skey)
     assert [r["params"]["team"] for r in got] == [1, 2]
     assert got[0]["params"]["point_type"] == "ace"

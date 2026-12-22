@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useI18n, type Translate } from '../i18n';
 import type { AuditFeed } from '../hooks/useAuditFeed';
-import { POINT_TYPES, type AuditRecord } from '../api/board';
-import type { TeamPlayer } from '../hooks/useBoardRosters';
+import type { AuditRecord } from '../api/board';
 import ActionChip from './ActionChip';
+import {
+  isPoint,
+  missesPlayer,
+  runningScore,
+  safeNumber,
+  tagLabel,
+  type Squads,
+} from '../utils/auditPoints';
 import { classifyChip } from '../utils/chipCatalogue';
 
 export interface RecentAuditDrawerProps {
@@ -23,25 +30,10 @@ export interface RecentAuditDrawerProps {
   /** Whether a point is being corrected in a dialog over the drawer. */
   editing?: boolean | undefined;
   /** The players each team can record points for. */
-  squads?: { 1: TeamPlayer[]; 2: TeamPlayer[] } | undefined;
+  squads?: Squads | undefined;
   /** Show the points of the match that miss their player instead. */
   unassignedOnly?: boolean | undefined;
   onUnassignedOnlyChange?: ((on: boolean) => void) | undefined;
-}
-
-function isPoint(record: AuditRecord): boolean {
-  const { team, undo } = record.params ?? {};
-  return record.action === 'add_point' && undo !== true && (team === 1 || team === 2);
-}
-
-/** Whether a point misses a player that one of the teams could give it. */
-function missesPlayer(record: AuditRecord, squads: { 1: TeamPlayer[]; 2: TeamPlayer[] }): boolean {
-  if (!isPoint(record)) return false;
-  const params = record.params as Record<string, unknown>;
-  if (params.player) return false;
-  if (!params.point_type) return squads[1].length > 0 || squads[2].length > 0;
-  const own = params.point_type !== 'opp_error';
-  return squads[(params.team === 1) === own ? 1 : 2].length > 0;
 }
 
 function formatRelative(now: number, ts: number, t: Translate): string {
@@ -63,22 +55,6 @@ function teamLabel(team: unknown): string | number {
   return '?';
 }
 
-function safeNumber(value: unknown, fallback: string | number = '?'): string | number {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.trim() !== '') return value;
-  return fallback;
-}
-
-/** How a point was won and the player saved with it. The type goes first:
- *  for an opponent error it is a player of the other team. */
-function tagSuffix(params: Record<string, unknown>, t: Translate): string {
-  const player = params.player as { number?: unknown; name?: unknown } | undefined;
-  const type = POINT_TYPES.find((pt) => pt === params.point_type);
-  const who = typeof player?.name === 'string' ? `${safeNumber(player.number)} ${player.name}` : '';
-  const how = type ? t(`pointType.${type}`) : '';
-  return how || who ? ` · ${[how, who].filter(Boolean).join(': ')}` : '';
-}
-
 function actionLabel(record: AuditRecord, t: Translate): string {
   const params = record.params ?? {};
   const team = teamLabel((params as Record<string, unknown>).team);
@@ -90,7 +66,10 @@ function actionLabel(record: AuditRecord, t: Translate): string {
   // through but read as if it were a fresh action.
   switch (record.action) {
     case 'add_point':
-      return t('history.action.point', { team }) + tagSuffix(params, t) + undoSuffix;
+      return (
+        [t('history.action.point', { team }), tagLabel(params, t)].filter(Boolean).join(' · ') +
+        undoSuffix
+      );
     case 'add_set':
       return t('history.action.set', { team }) + undoSuffix;
     case 'add_timeout':
@@ -107,17 +86,6 @@ function actionLabel(record: AuditRecord, t: Translate): string {
     default:
       return (record.action || t('history.action.unknown')) + undoSuffix;
   }
-}
-
-export function runningScore(record: AuditRecord): string | null {
-  const result = record.result as Record<string, unknown> | undefined;
-  if (!result) return null;
-  const t1 = (result.team_1 as Record<string, unknown> | undefined)?.score;
-  const t2 = (result.team_2 as Record<string, unknown> | undefined)?.score;
-  if (typeof t1 === 'number' && typeof t2 === 'number') {
-    return `${t1}–${t2}`;
-  }
-  return null;
 }
 
 /**

@@ -19,6 +19,12 @@ vi.mock('../App', () => ({
   ),
 }));
 
+vi.mock('../analyst/AnalystView', () => ({
+  default: (props: { oid: string; controlToken?: string }) => (
+    <div data-testid="analyst" data-oid={props.oid} data-control-token={props.controlToken ?? ''} />
+  ),
+}));
+
 vi.mock('../api/auth', () => ({
   getAuthContext: vi.fn(),
 }));
@@ -144,6 +150,20 @@ describe('/board route', () => {
     // Installing from an operator link must reopen that same link — the
     // app-wide manifest would launch at "/" and ask for a login.
     expect(manifestLink().getAttribute('href')).toBe('/manifest.webmanifest?c=tok123');
+  });
+
+  it('opens the analyst screen with either credential, and never installs it', async () => {
+    vi.mocked(api.getAuthContext).mockResolvedValue(anonymous);
+    const view = renderBoard('/board?c=tok123&view=analyst');
+    const analyst = await screen.findByTestId('analyst');
+    expect(analyst.dataset.oid).toBe('tok123');
+    expect(analyst.dataset.controlToken).toBe('tok123');
+    expect(manifestLink().getAttribute('href')).toBe('/manifest.webmanifest');
+    view.unmount();
+
+    // Without a link of its own it needs the owner's login, like the board.
+    renderBoard('/board?oid=liga&view=analyst');
+    expect(await screen.findByTestId('login-page')).toBeInTheDocument();
   });
 
   it('restores the app-wide manifest when the board unmounts', async () => {

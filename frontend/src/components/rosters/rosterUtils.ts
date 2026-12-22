@@ -7,6 +7,10 @@ export const CATEGORY_MAX = 60;
 
 export const POSITIONS: PlayerPosition[] = ['setter', 'outside', 'opposite', 'middle', 'libero'];
 
+export function rosterLabel(roster: { team_name: string; category: string }): string {
+  return roster.category ? `${roster.team_name} · ${roster.category}` : roster.team_name;
+}
+
 /** One editable row. `key` is the React key; `id` is set for saved players and
  *  must travel back, since recorded points refer to it. */
 export interface PlayerDraft {

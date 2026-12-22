@@ -63,6 +63,24 @@ archive by hand.
   player's number and name, so later roster edits do not change recorded
   matches. If the player is no longer in the roster the point still counts,
   without a player.
+- **Analyst screen.** A second person can record how each point was won and by
+  whom from another device while someone else keeps the score. It asks about
+  one point at a time, on one screen with large buttons, lists the points
+  still to fill in and corrects the latest ones; it cannot change the score.
+  Open it from the **Statistics** section of a board with a player roster, or share
+  the **Analyst link** in **My overlays → Advanced**. That link carries the
+  same key as the control link. On the scoreboard, turn **Record the player**
+  off to keep tapping points without being asked.
+- **Season statistics per player.** Each roster on the Teams page has a new
+  **Statistics** page that adds up every finished match it was used in:
+  matches, points, points per match, kills, aces, blocks, errors and balance
+  of each player. Filter by event or by dates, sort by any column, and choose
+  a player to follow match by match, in a chart and in a table with links to
+  the reports. Players who left the roster keep their numbers.
+- **Statistics of a roster across matches (API).**
+  `GET /api/v1/my/rosters/{id}/stats` returns the archived matches a roster
+  was used in, with what each player did in every one and the tournaments they
+  belong to. Correcting a point or deleting a match shows there at once.
 - **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
   `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
   (number, name, position, available) for any team the user can see, global
@@ -74,6 +92,8 @@ archive by hand.
 
 ### Changed
 
+- Added README screenshots of the season statistics of a roster and of the
+  analyst screen.
 - Refreshed the README screenshot of the logo import, whose Teams page now
   shows the player rosters.
 - The demo names in the README screenshots of the Administration page and the

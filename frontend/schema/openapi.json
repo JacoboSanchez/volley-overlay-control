@@ -2480,6 +2480,230 @@
         "title": "RosterPlayerOut",
         "type": "object"
       },
+      "RosterStatsLineOut": {
+        "description": "What one player did in a match; without a player, what nobody was given.",
+        "properties": {
+          "ace": {
+            "title": "Ace",
+            "type": "integer"
+          },
+          "block": {
+            "title": "Block",
+            "type": "integer"
+          },
+          "error": {
+            "title": "Error",
+            "type": "integer"
+          },
+          "kill": {
+            "title": "Kill",
+            "type": "integer"
+          },
+          "player_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player Id"
+          }
+        },
+        "required": [
+          "player_id",
+          "kill",
+          "ace",
+          "block",
+          "error"
+        ],
+        "title": "RosterStatsLineOut",
+        "type": "object"
+      },
+      "RosterStatsMatchOut": {
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RosterStatsLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "match_id": {
+            "title": "Match Id",
+            "type": "string"
+          },
+          "rival_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rival Name"
+          },
+          "sets_lost": {
+            "title": "Sets Lost",
+            "type": "integer"
+          },
+          "sets_won": {
+            "title": "Sets Won",
+            "type": "integer"
+          },
+          "team": {
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Team",
+            "type": "integer"
+          },
+          "tournament_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Tournament Ids",
+            "type": "array"
+          },
+          "untyped": {
+            "title": "Untyped",
+            "type": "integer"
+          },
+          "won": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Won"
+          }
+        },
+        "required": [
+          "match_id",
+          "team",
+          "ended_at",
+          "rival_name",
+          "won",
+          "sets_won",
+          "sets_lost",
+          "tournament_ids",
+          "untyped",
+          "lines"
+        ],
+        "title": "RosterStatsMatchOut",
+        "type": "object"
+      },
+      "RosterStatsOut": {
+        "description": "The matches a roster was used in, newest first, with who did what.\n\nThe client adds them up, so that it can filter without asking again.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/RosterStatsMatchOut"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "omitted": {
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/RosterStatsPlayerOut"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "team_name": {
+            "title": "Team Name",
+            "type": "string"
+          },
+          "tournaments": {
+            "items": {
+              "$ref": "#/components/schemas/RosterStatsTournamentOut"
+            },
+            "title": "Tournaments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "team_name",
+          "category",
+          "players",
+          "matches",
+          "omitted",
+          "tournaments"
+        ],
+        "title": "RosterStatsOut",
+        "type": "object"
+      },
+      "RosterStatsPlayerOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "in_roster": {
+            "title": "In Roster",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "in_roster"
+        ],
+        "title": "RosterStatsPlayerOut",
+        "type": "object"
+      },
+      "RosterStatsTournamentOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RosterStatsTournamentOut",
+        "type": "object"
+      },
       "RosterUpdateRequest": {
         "description": "Only the fields sent change. ``players`` replaces the whole list.",
         "properties": {
@@ -13771,6 +13995,67 @@
           }
         },
         "summary": "Update My Roster",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/my/rosters/{roster_id}/stats": {
+      "get": {
+        "description": "The archived matches the roster was used in, with each player's tally.",
+        "operationId": "my_roster_stats_api_v1_my_rosters__roster_id__stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roster_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Roster Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Roster Stats",
         "tags": [
           "Scoreboard API v1"
         ]

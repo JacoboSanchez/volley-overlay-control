@@ -31,6 +31,8 @@ class PlayerLine:
 
     number: int | None = None
     name: str = ""
+    #: The player's roster; ``None`` too for points recorded before it was kept.
+    roster_id: int | None = None
     counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_COLUMN_KEYS, 0))
 
     @property
@@ -76,11 +78,12 @@ class TeamPlayers:
     untyped: dict[int | None, int] = field(default_factory=dict)
 
 
-def collect_players(audit: list[dict]) -> dict[int, TeamPlayers]:
+def collect_players(audit: list[dict], *, named: bool = True) -> dict[int, TeamPlayers]:
     """Per-player tallies of the (already collapsed) audit log, by team.
 
-    Only teams with at least one named player are returned. The unassigned
-    line (key ``None``) holds the team's points and errors without a player.
+    Only teams with at least one named player are returned, or both with
+    *named* off. The unassigned line (key ``None``) holds the team's points
+    and errors without a player.
     """
     teams = {1: TeamPlayers(), 2: TeamPlayers()}
     labels: dict[int, dict] = {}
@@ -104,16 +107,17 @@ def collect_players(audit: list[dict]) -> dict[int, TeamPlayers]:
             line = teams[team].scopes.setdefault(scope, {}).setdefault(key, PlayerLine())
             line.counts[params["point_type"]] += 1
 
-    named = {}
+    result = {}
     for number, data in teams.items():
-        if not any(key is not None for key in data.scopes.get(None, {})):
+        if named and not any(key is not None for key in data.scopes.get(None, {})):
             continue
         for lines in data.scopes.values():
             for key, line in lines.items():
                 if key is not None:
                     line.number, line.name = labels[key]["number"], labels[key]["name"]
-        named[number] = data
-    return named
+                    line.roster_id = labels[key].get("roster_id")
+        result[number] = data
+    return result
 
 
 def _row(line: PlayerLine, label: str, *, widest: int, css: str = "") -> str:
