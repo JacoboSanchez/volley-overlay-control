@@ -378,32 +378,40 @@ async function seedFinishedMatchForReport() {
   const post = (path, body) => oidPost(path, REPORT_OID, body);
   await post('/api/v1/game/start-match', null);
 
-  async function closeSet(setNum, winner, winnerEnd, loserEnd, timeouts = {}) {
-    const loser = winner === 1 ? 2 : 1;
-    await post('/api/v1/game/set-score', { team: winner, set_number: setNum, value: loserEnd });
-    await post('/api/v1/game/set-score', { team: loser, set_number: setNum, value: loserEnd });
-    for (let i = 0; i < (timeouts[1] || 0); i++) await post('/api/v1/game/add-timeout', { team: 1 });
-    for (let i = 0; i < (timeouts[2] || 0); i++) await post('/api/v1/game/add-timeout', { team: 2 });
-    for (let i = 0; i < winnerEnd - loserEnd; i++) await post('/api/v1/game/add-point', { team: winner });
+  // Rally winners in a fixed shuffled order, so every run draws the same match.
+  // The set winner takes the last rally; ``start`` goes first, as given.
+  let seed = 7;
+  function rallies(winner, winnerEnd, loserEnd, start = []) {
+    const left = { [winner]: winnerEnd - 1, [3 - winner]: loserEnd };
+    for (const team of start) left[team] -= 1;
+    const rest = [1, 2].flatMap((team) => Array(left[team]).fill(team));
+    for (let i = rest.length - 1; i > 0; i--) {
+      seed = (seed * 48271) % 2147483647;
+      const j = seed % (i + 1);
+      [rest[i], rest[j]] = [rest[j], rest[i]];
+    }
+    return [...start, ...rest, winner];
+  }
+
+  // ``timeouts`` maps a rally index to the team that calls one before it.
+  async function playSet(winners, timeouts = {}) {
+    for (const [i, team] of winners.entries()) {
+      if (timeouts[i]) await post('/api/v1/game/add-timeout', { team: timeouts[i] });
+      await post('/api/v1/game/add-point', { team });
+    }
   }
 
   const setBreak = () => new Promise((r) => setTimeout(r, 700));
 
-  await closeSet(1, 1, 25, 23, { 1: 1, 2: 1 });
+  await playSet(rallies(1, 25, 23), { 15: 1, 32: 2 });
   await setBreak();
-  await closeSet(2, 2, 25, 21, { 2: 2 });
+  await playSet(rallies(2, 25, 21), { 14: 2, 30: 2 });
   await setBreak();
-  await closeSet(3, 1, 25, 19);
+  await playSet(rallies(1, 25, 19));
   await setBreak();
 
   // Set 4 — TW comes back from 0-5 to win 25-22 (the "biggest comeback" story).
-  await post('/api/v1/game/set-score', { team: 2, set_number: 4, value: 5 });
-  for (let i = 0; i < 5; i++) await post('/api/v1/game/add-point', { team: 1 });
-  await post('/api/v1/game/add-timeout', { team: 1 });
-  await post('/api/v1/game/add-timeout', { team: 2 });
-  await post('/api/v1/game/set-score', { team: 1, set_number: 4, value: 22 });
-  await post('/api/v1/game/set-score', { team: 2, set_number: 4, value: 22 });
-  for (let i = 0; i < 3; i++) await post('/api/v1/game/add-point', { team: 1 });
+  await playSet(rallies(1, 25, 22, [2, 2, 2, 2, 2]), { 5: 1, 30: 2 });
 }
 
 async function fetchLatestMatchId() {

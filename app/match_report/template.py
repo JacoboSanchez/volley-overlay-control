@@ -629,6 +629,8 @@ REPORT_TEMPLATE = """<!doctype html>
     .report-fold summary {{ list-style: none; break-after: avoid; }}
     details::details-content {{ content-visibility: visible; }}
     .pl-scroll {{ overflow: visible; }}
+    /* A footer group would repeat the total on every page. */
+    .pl-table tfoot {{ display: table-row-group; }}
     .pl-scope {{ display: block; margin: 0 0 4px; font-weight: 700; }}
     .chart-scroll {{ overflow: visible; }}
     .momentum-chart {{ min-width: 0; }}

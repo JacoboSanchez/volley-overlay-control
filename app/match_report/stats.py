@@ -224,6 +224,28 @@ def _running_score_pair(record: dict) -> tuple[int, int] | None:
     return (s1, s2)
 
 
+def _without_interim_edits(audit: list[dict]) -> list[dict]:
+    """Drop manual score edits that another edit of the same set replaced.
+
+    Correcting a score takes one ``set_score`` per team, so the score between
+    the two was never on court. Only the last edit of each run is a real score.
+    """
+    out: list[dict] = []
+    replaced: set[int | None] = set()
+    for record in reversed(audit):
+        if _is_score_action(record):
+            number = _result_set(record)
+            if record["action"] == "add_point":
+                replaced.discard(number)
+            elif number in replaced:
+                continue
+            elif _running_score_pair(record) is not None:
+                replaced.add(number)
+        out.append(record)
+    out.reverse()
+    return out
+
+
 _SERVE_TO_TEAM = {"A": 1, "B": 2}
 
 
@@ -543,7 +565,8 @@ def _compute_stats(audit: list[dict], *, initial_serve: int | None = None) -> di
                 longest_streak = {"team": team, "n": streak_n, "set": set_num}
 
         # Biggest lead: largest gap either team opened in this set.
-        _update_biggest_lead(set_records, set_num, biggest_lead)
+        scores = _without_interim_edits(set_records)
+        _update_biggest_lead(scores, set_num, biggest_lead)
 
         # Comebacks. Walk the running scores once, then split:
         #   * winner's peak deficit  → set_win comeback for the winner
@@ -558,7 +581,7 @@ def _compute_stats(audit: list[dict], *, initial_serve: int | None = None) -> di
         winner = 1 if last_score[0] > last_score[1] else 2
         loser = 2 if winner == 1 else 1
         winner_peak_deficit, loser_max_recovery = _comeback_extremes(
-            set_records, winner,
+            scores, winner,
         )
         if winner_peak_deficit > set_win_comeback[winner]["deficit"]:
             set_win_comeback[winner] = {

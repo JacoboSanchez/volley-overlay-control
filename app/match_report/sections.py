@@ -24,7 +24,12 @@ from app.api.schemas import ERROR_TYPES
 from app.match_report.cards import _ET_LABEL_KEYS, _PT_LABEL_KEYS, _fmt_seconds, _pct
 from app.match_report.i18n import t as _t
 from app.match_report.render import _initials
-from app.match_report.stats import _is_score_action, _result_set, _running_score_pair
+from app.match_report.stats import (
+    _is_score_action,
+    _result_set,
+    _running_score_pair,
+    _without_interim_edits,
+)
 
 _esc = html.escape
 
@@ -44,7 +49,8 @@ class SetFlow:
     # ``(team, scoring records before it)`` per timeout.
     timeouts: list[tuple[int, int]] = field(default_factory=list)
     edits: set[int] = field(default_factory=set)
-    # Recorded winners include rallies whose post-point score is missing.
+    # Rally winners since the last manual edit, which hides who won the points
+    # it covers. Includes rallies whose post-point score is missing.
     point_winners: list[int] = field(default_factory=list)
 
     @property
@@ -92,7 +98,7 @@ class SetFlow:
 def set_flows(audit: list[dict]) -> dict[int, SetFlow]:
     """Group the (already collapsed) audit log into per-set flows."""
     flows: dict[int, SetFlow] = {}
-    for record in audit:
+    for record in _without_interim_edits(audit):
         number = _result_set(record)
         if number is None:
             continue
@@ -101,6 +107,8 @@ def set_flows(audit: list[dict]) -> dict[int, SetFlow]:
             team = (record.get("params") or {}).get("team")
             if record["action"] == "add_point" and team in (1, 2):
                 flow.point_winners.append(int(team))
+            elif record["action"] == "set_score":
+                flow.point_winners.clear()
             pair = _running_score_pair(record)
             if pair is not None:
                 if record["action"] == "set_score":

@@ -1,6 +1,7 @@
 """Integration checks for the single-match overview and expandable breakdowns."""
 
 import re
+from dataclasses import replace
 
 import pytest
 from fastapi import FastAPI
@@ -11,8 +12,10 @@ from app.match_report import match_report_router
 from app.match_report.i18n import SUPPORTED_LOCALES, t
 from app.match_report.overview import render_overview
 from app.match_report.players import collect_players, render_players
-from app.match_report.sections import render_lead_share, set_flows
+from app.match_report.sections import render_head_to_head, render_lead_share, set_flows
+from app.match_report.stats import _compute_stats
 from app.match_report.team_charts import errors_by_cause
+from app.match_report.template import REPORT_TEMPLATE
 from tests.test_match_report_sections import _audit, _data, _h2h_row, _result_only
 
 PLAYER = {"id": 13, "number": 7, "name": 'Alex <a> & "B"'}
@@ -124,14 +127,57 @@ def test_partial_log_keeps_known_winners_and_excludes_score_edits(monkeypatch):
     audit[0]["result"]["team_1"]["score"] = 9
     audit[0]["result"]["team_2"]["score"] = 7
     del audit[1]["result"]["team_1"]
+    assert set_flows(audit[:3])[1].point_winners == [1, 2, 1]
     audit[3]["action"] = "set_score"
     flow = set_flows(audit)[1]
     assert flow.diffs == [2, 1, 0]
     assert flow.rally_diffs == [2, 1]
     assert flow.ties == 0
     page = _report(monkeypatch, audit, "en")
-    recent = page.split('class="recent-strip">')[1].split("</div>")[0]
-    assert re.findall('class="seg t([12])"', recent) == ["1", "2", "1"]
+    assert 'class="recent-strip"' not in page.split('id="report-details"')[0]
+
+
+def _score_edit(team, a, b, set_num=1):
+    return {
+        "ts": 1.0, "action": "set_score", "params": {"team": team, "value": (a, b)[team - 1]},
+        "result": {"current_set": set_num, "team_1": {"score": a}, "team_2": {"score": b}},
+    }
+
+
+def test_score_between_two_edits_is_not_a_lead():
+    points = _audit(["1" * 24 + "2" * 21 + "1"])[-1:]  # 25-21
+    audit = [_score_edit(1, 23, 0), _score_edit(2, 23, 21), _score_edit(1, 24, 21), *points]
+    flow = set_flows(audit)[1]
+    assert flow.pairs == [(24, 21), (25, 21)]
+    assert (flow.biggest_lead(1), flow.biggest_lead(2)) == (4, 0)
+    stats = _compute_stats(audit)
+    assert stats["biggest_lead"][1]["lead"] == 4
+    assert stats["partial_comeback"][2]["deficit"] == 0
+    data = replace(_data(["1"]), flows=set_flows(audit), stats=stats, set_scores=((25, 21),))
+    assert ">+5</text>" in render_overview(data)
+    assert _h2h_row(render_head_to_head(data), "Biggest lead") == ("4", "0")
+
+
+def test_edits_separated_by_a_rally_or_in_other_sets_are_kept():
+    rally = _audit(["1"])[0]
+    audit = [_score_edit(1, 0, 0), rally, _score_edit(1, 5, 0), _score_edit(1, 3, 0, set_num=2)]
+    flows = set_flows(audit)
+    assert flows[1].pairs == [(0, 0), (1, 0), (5, 0)]
+    assert flows[2].pairs == [(3, 0)]
+
+
+def test_recent_points_start_after_the_last_edit():
+    before = _audit(["11111"])
+    after = _audit(["1" * 25 + "2" * 22])[24:25]
+    after[0]["result"]["team_2"]["score"] = 22
+    audit = [*before, _score_edit(1, 24, 0), _score_edit(2, 24, 22), *after]
+    assert set_flows(audit)[1].point_winners == [1]
+
+
+def test_player_total_prints_once():
+    # Browsers repeat a real footer group on every page the table covers.
+    printed = REPORT_TEMPLATE.split("@media print")[-1]
+    assert ".pl-table tfoot {{ display: table-row-group; }}" in printed
 
 
 def test_set_charts_use_the_same_scale():

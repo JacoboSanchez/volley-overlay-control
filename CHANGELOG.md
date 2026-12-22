@@ -118,6 +118,8 @@ archive by hand.
 
 ### Fixed
 
+- Correcting both scores by hand no longer counts the score between the two
+  edits as a lead or a comeback in match reports and live overlay statistics.
 - The bars of the match report now show in a printout or PDF. Browsers left
   them out unless background graphics were turned on.
 - Keyboard shortcuts no longer act behind the point-type picker. Pressing the

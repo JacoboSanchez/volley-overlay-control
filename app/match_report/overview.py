@@ -46,7 +46,6 @@ def _set_chart(data: ReportData, flow: SetFlow, peak: int) -> str:
 def _set_panel(data: ReportData, flow: SetFlow, peak: int) -> str:
     locale = data.locale
     a, b = data.set_scores[flow.number - 1]
-    # Score corrections do not identify a rally winner.
     winners = flow.point_winners[-10:]
     recent = ""
     if winners:
