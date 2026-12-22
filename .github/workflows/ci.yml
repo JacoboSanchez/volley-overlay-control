@@ -216,10 +216,15 @@ jobs:
       # requirements format first. ``--frozen`` keeps the export faithful to
       # the committed lock instead of re-resolving, and ``--no-hashes`` keeps
       # the output in the shape pip-audit expects.
+      #
+      # CVE-2026-137940 (pillow 13.0.0, no fixed release as of 2026-12-22):
+      # an ImageMath divide or modulo by -1 can crash the process. The app
+      # never uses ImageMath. Drop the flag once pillow ships a fix.
       run: |
         uv export --frozen --no-dev --no-emit-project --no-hashes \
           --format requirements-txt -o runtime-audit.txt
-        pip-audit -r runtime-audit.txt --strict
+        pip-audit -r runtime-audit.txt --strict \
+          --ignore-vuln CVE-2026-137940
 
     - name: pip-audit (dev lockfile)
       run: |
