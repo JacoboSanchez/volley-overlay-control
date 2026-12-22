@@ -133,38 +133,43 @@ _WEEKDAYS: dict[str, list[str]] = {
 }
 
 _PAGE_CSS = """\
-:root { color-scheme: dark; }
-body { background:#0f1115; color:#e7e9ee; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px; }
+:root { color-scheme: light dark;
+  --bg:#f5f6f8; --fg:#161a22; --strong:#0b0e14; --soft:#333b49; --muted:#5b6474; --faint:#8a93a3; --line:#d5dae3;
+  --line2:#c3cad6; --hover:#e8ecf2; --accent:#2563eb; --day-bg:#e7f6ec; --day-line:#a9d8b9; --day-hover:#d3eddc; }
+@media (prefers-color-scheme: dark) { :root {
+  --bg:#0f1115; --fg:#e7e9ee; --strong:#fff; --soft:#cfd4dd; --muted:#98a2b3; --faint:#5b6472; --line:#232833;
+  --line2:#2c333f; --hover:#20262f; --accent:#4f8cff; --day-bg:#142a1c; --day-line:#2c5a3c; --day-hover:#1c3a28; } }
+body { background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; margin:0; padding:24px; }
 h1 { font-size:1.3rem; margin:0 0 16px; }
 .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
-.filters a { border:1px solid #2c333f; border-radius:999px; padding:4px 12px; color:#cfd4dd; text-decoration:none; font-size:0.85rem; }
-.filters a:hover { background:#20262f; }
-.filters a.active { background:#4f8cff; border-color:#4f8cff; color:#fff; }
+.filters a { border:1px solid var(--line2); border-radius:999px; padding:4px 12px; color:var(--soft); text-decoration:none; font-size:0.85rem; }
+.filters a:hover { background:var(--hover); }
+.filters a.active { background:var(--accent); border-color:var(--accent); color:#fff; }
 .cal { margin-bottom:18px; max-width:280px; }
 .cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
 .cal-month { font-weight:600; text-transform:capitalize; }
-.cal-nav { color:#cfd4dd; text-decoration:none; border:1px solid #2c333f; border-radius:8px; padding:0 10px; font-size:1.1rem; line-height:1.7; }
-.cal-nav:hover { background:#20262f; }
+.cal-nav { color:var(--soft); text-decoration:none; border:1px solid var(--line2); border-radius:8px; padding:0 10px; font-size:1.1rem; line-height:1.7; }
+.cal-nav:hover { background:var(--hover); }
 .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
-.cal-week span { text-align:center; color:#98a2b3; font-size:0.72rem; padding:2px 0; }
-.cal-cell { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px; font-size:0.82rem; color:#5b6472; text-decoration:none; }
+.cal-week span { text-align:center; color:var(--muted); font-size:0.72rem; padding:2px 0; }
+.cal-cell { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:8px; font-size:0.82rem; color:var(--faint); text-decoration:none; }
 .cal-cell.blank { visibility:hidden; }
-.cal-cell.has { color:#e7e9ee; border:1px solid #2c5a3c; background:#142a1c; }
-.cal-cell.has:hover { background:#1c3a28; }
-.cal-cell.sel { background:#4f8cff; border-color:#4f8cff; color:#fff; }
+.cal-cell.has { color:var(--fg); border:1px solid var(--day-line); background:var(--day-bg); }
+.cal-cell.has:hover { background:var(--day-hover); }
+.cal-cell.sel { background:var(--accent); border-color:var(--accent); color:#fff; }
 .cal .btn { margin-top:10px; }
 table { width:100%; border-collapse:collapse; }
-th,td { text-align:left; padding:9px 10px; border-bottom:1px solid #232833; font-size:0.92rem; }
-th { color:#98a2b3; }
-th a { color:#98a2b3; text-decoration:none; white-space:nowrap; }
-th a:hover { color:#e6e9ef; }
-.win { font-weight:700; color:#fff; }
-.btn { display:inline-block; border:1px solid #2c333f; border-radius:8px; padding:5px 10px; color:#cfd4dd; text-decoration:none; font-size:0.85rem; }
-.btn:hover { background:#20262f; }
+th,td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); font-size:0.92rem; }
+th { color:var(--muted); }
+th a { color:var(--muted); text-decoration:none; white-space:nowrap; }
+th a:hover { color:var(--fg); }
+.win { font-weight:700; color:var(--strong); }
+.btn { display:inline-block; border:1px solid var(--line2); border-radius:8px; padding:5px 10px; color:var(--soft); text-decoration:none; font-size:0.85rem; }
+.btn:hover { background:var(--hover); }
 .btn.disabled { opacity:0.45; }
 .pager { display:flex; gap:12px; align-items:center; margin-top:16px; }
-.pager span { color:#98a2b3; font-size:0.85rem; }
-.empty { color:#98a2b3; }
+.pager span { color:var(--muted); font-size:0.85rem; }
+.empty { color:var(--muted); }
 """
 
 _CAL_RE = re.compile(r"^\d{4}-\d{2}$")

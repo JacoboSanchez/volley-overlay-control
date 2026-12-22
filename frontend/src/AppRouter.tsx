@@ -5,6 +5,7 @@ import RequireAuth, { RouteLoading } from './auth/RequireAuth';
 import { I18nProvider } from './i18n';
 import { ToastProvider } from './components/Toast';
 import { ConfirmProvider } from './components/ConfirmProvider';
+import { AccountThemeRoot } from './hooks/useAccountTheme';
 import { RouteStorageScopeProvider } from './storage/ScopedStorage';
 
 // Eager: the unauthenticated front door plus the board. These are the first
@@ -41,6 +42,7 @@ function PublicOnly({ children }: { children: ReactNode }) {
 export default function AppRouter() {
   return (
     <BrowserRouter>
+      <AccountThemeRoot />
       <AuthProvider>
         <RouteStorageScopeProvider>
           <I18nProvider>

@@ -16,6 +16,11 @@ archive by hand.
 
 ### Added
 
+- **Light theme for the menu, sign-in and account pages.** They were always
+  dark; now they follow the browser, or stay light or dark if you choose so
+  under **Account → Preferences → Theme** or with the button on the sign-in
+  page. The choice is saved per browser and is separate from the control
+  board's own theme.
 - **Player rosters.** The Teams page has a new **Player rosters** block with
   optional lists of players (number, name, position, available or not) for
   your own teams and for global ones. Only you see them. A team can have one
@@ -98,6 +103,9 @@ archive by hand.
 
 ### Changed
 
+- **The public match history follows the browser's light or dark theme**, like
+  the match report, instead of always being dark.
+- Refreshed the README screenshots of the sign-in and account pages.
 - Redesigned the single-match report with a team comparison, a selectable
   set chart and the last ten points. Expand the details to compare errors
   by cause, inspect player statistics when available and follow each point
