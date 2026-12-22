@@ -1,9 +1,10 @@
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, Field, RootModel, field_validator, model_validator
 
 from app.db.models.preset import Preset
+from app.db.models.roster import PlayerRoster
 from app.db.models.team import Team
 from app.id_validation import API_OID_PATTERN
 
@@ -675,6 +676,83 @@ class GroupDetailOut(BaseModel):
     # Team ids the caller may remove from this group (their own additions). For
     # the "All" group and a shared group's admin-intrinsic members this is empty.
     removable_ids: list[int] = Field(default_factory=list)
+
+
+# ---- player rosters --------------------------------------------------------
+
+PLAYER_POSITIONS = ("setter", "outside", "opposite", "middle", "libero")
+PlayerPosition = Literal["setter", "outside", "opposite", "middle", "libero"]
+MAX_PLAYERS_PER_ROSTER = 60
+# Ids are 32-bit integer primary keys; bounding them turns an out-of-range
+# value into a 422 instead of a database overflow error.
+RowId = Annotated[int, Field(ge=1, le=2**31 - 1)]
+
+
+class RosterPlayerOut(BaseModel):
+    id: int
+    number: int
+    name: str
+    position: PlayerPosition | None = None
+    available: bool
+
+
+class RosterOut(BaseModel):
+    id: int
+    # ``None`` once the team was deleted; ``team_name`` is then its last name.
+    team_id: int | None
+    team_name: str
+    category: str
+    enabled: bool
+    players: list[RosterPlayerOut]
+
+    @classmethod
+    def of(cls, r: PlayerRoster) -> RosterOut:
+        return cls(
+            id=r.id,
+            team_id=r.team_id,
+            team_name=r.display_team_name,
+            category=r.category,
+            enabled=r.enabled,
+            players=[
+                RosterPlayerOut(
+                    id=p.id,
+                    number=p.number,
+                    name=p.name,
+                    position=cast("PlayerPosition | None", p.position),
+                    available=p.available,
+                )
+                for p in r.players
+            ],
+        )
+
+
+class RosterPlayerIn(BaseModel):
+    # An existing player of the same roster; omit it to add one.
+    id: RowId | None = None
+    number: int = Field(ge=0, le=99)
+    name: str = Field(min_length=1, max_length=80)
+    position: PlayerPosition | None = None
+    available: bool = True
+
+
+class RosterCreateRequest(BaseModel):
+    team_id: RowId
+    category: str = Field(default="", max_length=60)
+    enabled: bool = True
+    players: list[RosterPlayerIn] = Field(
+        default_factory=list, max_length=MAX_PLAYERS_PER_ROSTER,
+    )
+
+
+class RosterUpdateRequest(BaseModel):
+    """Only the fields sent change. ``players`` replaces the whole list."""
+
+    team_id: RowId | None = None
+    category: str | None = Field(default=None, max_length=60)
+    enabled: bool | None = None
+    players: list[RosterPlayerIn] | None = Field(
+        default=None, max_length=MAX_PLAYERS_PER_ROSTER,
+    )
 
 
 class BoardGroupOut(BaseModel):

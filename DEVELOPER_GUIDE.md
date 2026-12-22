@@ -118,6 +118,7 @@ dependency.
 │   │   ├── routes.py        # /api/v1/auth/* (register, login, logout, me, change-password, claim-admin).
 │   │   ├── bootstrap.py     # First-admin claim flow (startup-logged token → claim-admin).
 │   │   └── schemas.py       # Pydantic auth request/response models.
+│   ├── rosters_service.py   # Per-user player rosters for global or custom teams.
 │   ├── teams_service.py     # DB-backed teams (global catalog, admin team-groups, per-user groups).
 │   ├── presets_service.py   # DB-backed customization presets (global + per-user).
 │   ├── settings_service.py  # DB-backed settings (REGISTRATION_OPEN, admin-bootstrap-claimed): env-seed-then-DB-override.
@@ -380,6 +381,9 @@ the HTTP dependency.
 
 #### DB-backed services
 
+- **`app/rosters_service.py`** — player rosters. They belong to a user, never
+  to the team: deleting the team clears `team_id` and keeps its last name in
+  `team_name`, so the owner can move the roster to another team.
 - **`app/teams_service.py`** — global team catalog, admin team-groups, and
   per-user groups + custom teams. Replaces the env-driven `APP_TEAMS`; the wire
   shape (`{name: {icon, color, text_color}}`) is unchanged.
@@ -494,6 +498,7 @@ cd frontend && npm ci && npm test
 | `test_db_migrations.py` | Alembic migrations |
 | `test_overlays_service.py` | Per-user overlay CRUD + `public_token` |
 | `test_teams.py` | DB-backed teams (catalog, groups, per-user lists) |
+| `test_rosters.py` | Per-user player rosters |
 | `test_match_archive.py` / `test_match_report.py` | Match archiving + print report + access gate |
 | `test_customization.py` | Team/color customization logic |
 | `test_env_vars_manager.py` | Environment variable loading + remote-config SSRF guard |

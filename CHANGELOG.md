@@ -14,6 +14,17 @@ archive by hand.
 
 ## [Unreleased]
 
+### Added
+
+- **Player rosters API.** `GET`/`POST /api/v1/my/rosters` and
+  `PATCH`/`DELETE /api/v1/my/rosters/{id}` keep optional player lists
+  (number, name, position, available) for any team the user can see, global
+  catalog teams included. Rosters are private to their owner. A team can have
+  several, told apart by a category label. Deleting a team keeps its rosters,
+  which can then be moved to another team, and replacing the global catalog
+  reattaches them by team name. Migration `0012_player_rosters` (two new
+  tables) runs automatically on start.
+
 ## [7.8.0] - 2026-12-19
 
 ### Added

@@ -261,6 +261,8 @@ board and cannot touch the owner's account.
 | `PATCH` / `DELETE` | `/my/groups/{id}` | Y | |
 | `POST` | `/my/groups/{group_id}/teams` | Y | Add a team to one of the caller's groups. |
 | `DELETE` | `/my/groups/{group_id}/teams/{team_id}` | Y | Remove one. |
+| `GET` / `POST` | `/my/rosters` | Y | The caller's own player rosters. A roster may list a global team or one of the caller's custom teams (`404` otherwise). |
+| `PATCH` / `DELETE` | `/my/rosters/{roster_id}` | Y | Owner-only (`404` otherwise). |
 | `GET` / `POST` | `/customization/presets` | Y | The caller's saved theme presets. |
 | `DELETE` | `/customization/presets/{slug}` | Y | |
 | `GET` | `/matches` | Y | Lists only the caller's archived matches; filtering, sorting and paging remain owner-scoped. `not_in_tournament` and `tournament_id` (both also on `/matches/days`) must name one of the caller's own tournaments (`404` otherwise). |

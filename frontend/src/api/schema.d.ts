@@ -1534,6 +1534,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/my/rosters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List My Rosters */
+        get: operations["list_my_rosters_api_v1_my_rosters_get"];
+        put?: never;
+        /**
+         * Create My Roster
+         * @description Create a roster for a global team or one of the caller's custom teams.
+         */
+        post: operations["create_my_roster_api_v1_my_rosters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/my/rosters/{roster_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete My Roster */
+        delete: operations["delete_my_roster_api_v1_my_rosters__roster_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update My Roster */
+        patch: operations["update_my_roster_api_v1_my_rosters__roster_id__patch"];
+        trace?: never;
+    };
     "/api/v1/overlays": {
         parameters: {
             query?: never;
@@ -2962,6 +3001,81 @@ export interface components {
         RenameMyGroupRequest: {
             /** Name */
             name: string;
+        };
+        /** RosterCreateRequest */
+        RosterCreateRequest: {
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Players */
+            players?: components["schemas"]["RosterPlayerIn"][];
+            /** Team Id */
+            team_id: number;
+        };
+        /** RosterOut */
+        RosterOut: {
+            /** Category */
+            category: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: number;
+            /** Players */
+            players: components["schemas"]["RosterPlayerOut"][];
+            /** Team Id */
+            team_id: number | null;
+            /** Team Name */
+            team_name: string;
+        };
+        /** RosterPlayerIn */
+        RosterPlayerIn: {
+            /**
+             * Available
+             * @default true
+             */
+            available: boolean;
+            /** Id */
+            id?: number | null;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number;
+            /** Position */
+            position?: ("setter" | "outside" | "opposite" | "middle" | "libero") | null;
+        };
+        /** RosterPlayerOut */
+        RosterPlayerOut: {
+            /** Available */
+            available: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number;
+            /** Position */
+            position?: ("setter" | "outside" | "opposite" | "middle" | "libero") | null;
+        };
+        /**
+         * RosterUpdateRequest
+         * @description Only the fields sent change. ``players`` replaces the whole list.
+         */
+        RosterUpdateRequest: {
+            /** Category */
+            category?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Players */
+            players?: components["schemas"]["RosterPlayerIn"][] | null;
+            /** Team Id */
+            team_id?: number | null;
         };
         /** SelectGroupRequest */
         SelectGroupRequest: {
@@ -7066,6 +7180,151 @@ export interface operations {
                     "application/json": {
                         [key: string]: boolean | number;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_rosters_api_v1_my_rosters_get: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description Rows to skip */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Total rows in scope, ignoring `limit`/`offset`. Page until the accumulated row count reaches this value. */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_my_roster_api_v1_my_rosters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_my_roster_api_v1_my_rosters__roster_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roster_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_my_roster_api_v1_my_rosters__roster_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roster_id: number;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterOut"];
                 };
             };
             /** @description Validation Error */

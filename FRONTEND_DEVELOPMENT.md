@@ -262,7 +262,7 @@ All endpoints are under the `/api/v1/` prefix. State-changing endpoints require 
 ### Paging the list endpoints
 
 Every listing whose size grows with usage takes `limit` and `offset`:
-`GET /teams/catalog`, `/my/groups`, `/overlays`, `/icons`,
+`GET /teams/catalog`, `/my/groups`, `/my/rosters`, `/overlays`, `/icons`,
 `/customization/presets`, `/admin/team-groups`, `/admin/presets` and
 `/admin/users`.
 
@@ -667,6 +667,28 @@ Responses:
 - `429 Too Many Requests` — rate limit hit; well-behaved clients should back off. Response body is empty so `navigator.sendBeacon` does not surface a JSON error payload.
 
 `X-Forwarded-For` is honoured for rate-limit bucketing when the app sits behind a reverse proxy. Configure uvicorn with `--proxy-headers` to also rewrite `request.client.host`.
+
+### Player rosters
+
+Owner-only (`vsession` cookie). A roster is a private list of players for a
+team: a global one or one of the caller's custom teams.
+
+| Method | Path | Body | Returns |
+|--------|------|------|---------|
+| `GET` | `/api/v1/my/rosters` | — | `Roster[]` (paged) |
+| `POST` | `/api/v1/my/rosters` | `{team_id, category?, enabled?, players?}` | `201` `Roster` |
+| `PATCH` | `/api/v1/my/rosters/{id}` | `{team_id?, category?, enabled?, players?}` | `Roster` |
+| `DELETE` | `/api/v1/my/rosters/{id}` | — | `{ok: true}` |
+
+`Roster` is `{id, team_id, team_name, category, enabled, players: [{id,
+number, name, position, available}]}`, players sorted by number. `position`
+is `setter`, `outside`, `opposite`, `middle`, `libero` or `null`. `team_id`
+is `null` once the team was deleted; `team_name` is then its last name, and
+`PATCH` with a `team_id` moves the roster to another team. `PATCH`'s
+`players` is the **complete list** (≤60): an entry with an `id` edits that
+player, one without adds a player, and a player left out is removed. A
+repeated number is a `400`; a second roster for the same team with the same
+category (case-insensitive) is a `409`.
 
 ### Tournaments
 
