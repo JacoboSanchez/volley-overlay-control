@@ -63,6 +63,12 @@ archive by hand.
   player's number and name, so later roster edits do not change recorded
   matches. If the player is no longer in the roster the point still counts,
   without a player.
+- **Season statistics per player.** Each roster on the Teams page has a new
+  **Statistics** page that adds up every finished match it was used in:
+  matches, points, points per match, kills, aces, blocks, errors and balance
+  of each player. Filter by event or by dates, sort by any column, and choose
+  a player to follow match by match, in a chart and in a table with links to
+  the reports. Players who left the roster keep their numbers.
 - **Statistics of a roster across matches (API).**
   `GET /api/v1/my/rosters/{id}/stats` returns the archived matches a roster
   was used in, with what each player did in every one and the tournaments they

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { TeamOut } from '../api/teams';
+import { MemoryRouter } from 'react-router';
 import RostersSection from '../components/rosters/RostersSection';
 import { parsePlayers } from '../components/rosters/rosterUtils';
 import { ConfirmProvider } from '../components/ConfirmProvider';
@@ -36,9 +37,11 @@ const roster = (over: Partial<api.Roster> = {}): api.Roster => ({
 
 function show(teams = TEAMS) {
   return render(
-    <ConfirmProvider>
-      <RostersSection teams={teams} />
-    </ConfirmProvider>,
+    <MemoryRouter>
+      <ConfirmProvider>
+        <RostersSection teams={teams} />
+      </ConfirmProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -166,9 +169,11 @@ describe('RostersSection', () => {
     fireEvent.change(editor.getByLabelText('Name – player 2'), { target: { value: 'Eva' } });
     vi.mocked(api.getMyRosters).mockResolvedValue([roster({ team_id: null })]);
     view.rerender(
-      <ConfirmProvider>
-        <RostersSection teams={[TEAMS[1]!]} />
-      </ConfirmProvider>,
+      <MemoryRouter>
+        <ConfirmProvider>
+          <RostersSection teams={[TEAMS[1]!]} />
+        </ConfirmProvider>
+      </MemoryRouter>,
     );
     expect(await screen.findByText('Team deleted')).toBeInTheDocument();
     expect(editor.getByLabelText('Name – Eva')).toHaveValue('Eva');

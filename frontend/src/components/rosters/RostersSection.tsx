@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import * as api from '../../api/rosters';
 import type { TeamOut } from '../../api/teams';
 import { apiErrorMessage } from '../../hooks/useAsyncAction';
@@ -11,7 +12,7 @@ import { useToast } from '../Toast';
 import { SwatchBox } from '../teams/TeamSwatch';
 import RosterEditor from './RosterEditor';
 import TeamSelect from './TeamSelect';
-import { CATEGORY_MAX, categoryTaken } from './rosterUtils';
+import { CATEGORY_MAX, categoryTaken, rosterLabel } from './rosterUtils';
 
 /** The user's optional player rosters, for their own teams and global ones.
  *  `teams` is every team they can see; a new array (the page reloaded) also
@@ -47,7 +48,7 @@ export default function RostersSection({ teams }: { teams: TeamOut[] }) {
   async function del(roster: api.Roster) {
     const ok = await confirm({
       title: t('acc.rosters.confirmDeleteTitle'),
-      message: t('acc.rosters.confirmDeleteMsg', { name: label(roster) }),
+      message: t('acc.rosters.confirmDeleteMsg', { name: rosterLabel(roster) }),
       confirmLabel: t('acc.common.delete'),
       danger: true,
     });
@@ -100,7 +101,7 @@ export default function RostersSection({ teams }: { teams: TeamOut[] }) {
                     icon={team?.icon ?? null}
                     name={roster.team_name}
                   />
-                  <span className="acc-tcard__name">{label(roster)}</span>
+                  <span className="acc-tcard__name">{rosterLabel(roster)}</span>
                   {roster.team_id === null && (
                     <span className="acc-pill is-warn">{t('acc.rosters.badgeDeleted')}</span>
                   )}
@@ -108,6 +109,13 @@ export default function RostersSection({ teams }: { teams: TeamOut[] }) {
                   <span className="acc-muted acc-gcard__count">
                     {t('acc.rosters.playerCount', { n: roster.players.length })}
                   </span>
+                  <Link
+                    className="acc-btn ghost"
+                    to={`/teams/rosters/${roster.id}`}
+                    aria-label={`${t('acc.rstats.title')}: ${rosterLabel(roster)}`}
+                  >
+                    {t('acc.rstats.title')}
+                  </Link>
                   <button
                     className={`acc-btn ghost acc-tcard__edit${open ? ' is-active' : ''}`}
                     aria-expanded={open}
@@ -141,10 +149,6 @@ export default function RostersSection({ teams }: { teams: TeamOut[] }) {
       )}
     </div>
   );
-}
-
-function label(roster: api.Roster): string {
-  return roster.category ? `${roster.team_name} · ${roster.category}` : roster.team_name;
 }
 
 function NewRosterForm({

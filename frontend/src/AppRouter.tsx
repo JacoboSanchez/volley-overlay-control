@@ -25,6 +25,7 @@ const AccountHome = lazy(() => import('./pages/AccountHome'));
 const OverlaysPage = lazy(() => import('./pages/OverlaysPage'));
 const AccountSettingsPage = lazy(() => import('./pages/AccountSettingsPage'));
 const TeamsPage = lazy(() => import('./pages/TeamsPage'));
+const RosterStatsPage = lazy(() => import('./pages/RosterStatsPage'));
 const AdminTeamsPage = lazy(() => import('./pages/AdminTeamsPage'));
 const PresetsPage = lazy(() => import('./pages/PresetsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
@@ -89,6 +90,7 @@ export default function AppRouter() {
                     <Route path="/" element={<AccountHome />} />
                     <Route path="/overlays" element={<OverlaysPage />} />
                     <Route path="/teams" element={<TeamsPage />} />
+                    <Route path="/teams/rosters/:rosterId" element={<RosterStatsPage />} />
                     <Route path="/admin/teams" element={<AdminTeamsPage />} />
                     <Route path="/presets" element={<PresetsPage />} />
                     <Route path="/reports" element={<ReportsPage />} />

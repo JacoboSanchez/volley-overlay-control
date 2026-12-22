@@ -73,6 +73,7 @@ on boot to learn whether the visitor is authenticated. Two guards gate routes:
 | `/` | RequireAuth | `AccountHome` | Account dashboard / landing |
 | `/overlays` | RequireAuth | `OverlaysPage` | Create overlays, copy OBS output URLs |
 | `/teams` | RequireAuth | `TeamsPage` | Manage the caller's team catalog (DB-backed) |
+| `/teams/rosters/:rosterId` | RequireAuth | `RosterStatsPage` | A roster's statistics across its finished matches |
 | `/presets` | RequireAuth | `PresetsPage` | Manage saved customization presets |
 | `/reports` | RequireAuth | `ReportsPage` | Per-overlay match reports |
 | `/account` | RequireAuth | `AccountSettingsPage` | Profile (display name, email) |
