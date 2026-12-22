@@ -12,13 +12,6 @@ workflow moves a superseded major there automatically. Every change is
 written into `## [Unreleased]` below; nothing is ever appended to the
 archive by hand.
 
-### Fixed
-
-- The bars of the match report now show in a printout or PDF. Browsers left
-  them out unless background graphics were turned on.
-- Keyboard shortcuts no longer act behind the point-type picker. Pressing the
-  other team's key there scored the half-answered point for that team.
-
 ## [Unreleased]
 
 ### Added
@@ -72,6 +65,13 @@ archive by hand.
   which can then be moved to another team, and replacing the global catalog
   reattaches them by team name. Migration `0012_player_rosters` (two new
   tables) runs automatically on start.
+
+### Fixed
+
+- The bars of the match report now show in a printout or PDF. Browsers left
+  them out unless background graphics were turned on.
+- Keyboard shortcuts no longer act behind the point-type picker. Pressing the
+  other team's key there scored the half-answered point for that team.
 
 ## [7.8.0] - 2026-12-19
 
