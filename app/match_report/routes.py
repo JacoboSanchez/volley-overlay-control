@@ -81,6 +81,7 @@ from app.match_report.stats import (
     _safe_int,
     _trim_pregame,
 )
+from app.match_report.team_charts import render_team_charts
 from app.match_report.template import REPORT_TEMPLATE as _REPORT_TEMPLATE
 from app.match_report.tournament import SHARE_HEADERS, report_context, report_url
 
@@ -259,6 +260,9 @@ def match_report(
         set_scores=played_scores,
         flows=set_flows(audit),
         stats=stats,
+        set_points=_safe_int(config.get("points_limit"), 0) or 25,
+        last_set_points=_safe_int(config.get("points_limit_last_set"), 0) or 15,
+        sets_limit=_safe_int(sets_limit, 5),
     )
 
     # ``match_label`` and ``permalink`` are kept raw here — every
@@ -352,6 +356,7 @@ def match_report(
         render_momentum_chart(data),
         render_set_cards(data),
         render_point_types(data),
+        render_team_charts(data),
         render_players(collect_players(audit), data.names, locale),
         (
             f'<section class="block"><h2>{html.escape(_t(locale, "keyMoments"))}</h2>'

@@ -404,7 +404,8 @@ page from the archived snapshot. `template.py` is the page shell and CSS
 (scheme-aware on screen, always the light palette in print; system fonts
 only, because the CSP rules out web fonts); `sections.py` renders the hero,
 lead-share strip, head-to-head table, match-long lead chart, set cards and
-point-type breakdown; `players.py` the per-player tables, from the player
+point-type breakdown; `team_charts.py` the per-set and per-stretch charts;
+`players.py` the per-player tables, from the player
 saved with each point (never from the roster, which may have changed);
 `cards.py` the key-moments cards; `render.py` the
 action timeline. Sections that need a point-by-point log return `""` for a

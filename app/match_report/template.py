@@ -40,6 +40,7 @@ REPORT_TEMPLATE = """<!doctype html>
        them at the dark-surface-safe pair. */
     --t1-chart: {team1_chart};
     --t2-chart: {team2_chart};
+    --pt-ink: #ffffff;
     --pt-kill: #2f6fe0;
     --pt-ace: #c97a10;
     --pt-block: #1f8f68;
@@ -62,6 +63,7 @@ REPORT_TEMPLATE = """<!doctype html>
       --chart-axis: #a3adc2;
       --t1-chart: {team1_chart_dark};
       --t2-chart: {team2_chart_dark};
+      --pt-ink: #10131a;
       --pt-kill: #6aa2ff;
       --pt-ace: #f2a33a;
       --pt-block: #4cc79b;
@@ -200,6 +202,9 @@ REPORT_TEMPLATE = """<!doctype html>
   .dot.tied, .seg.tied {{ background: var(--muted); opacity: .45; }}
   .lead-bar, .pt-bar {{ display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }}
   .seg {{ flex: 0 0 0; min-width: 2px; }}
+  /* Bars and dots are backgrounds, which browsers leave out of a printout
+     unless told otherwise: without them these charts print empty. */
+  .seg, .dot, .fill, .track {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .lead-legend, .legend {{ display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 14px; color: var(--muted); }}
   .lead-item {{ display: inline-flex; align-items: center; }}
   .lead-item b {{ margin-left: 6px; color: var(--fg); }}
@@ -217,7 +222,7 @@ REPORT_TEMPLATE = """<!doctype html>
   .track {{ display: flex; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--surface2); }}
   .h2h-val.t1 .track {{ justify-content: flex-end; }}
   .fill {{ display: block; height: 100%; border-radius: 3px; opacity: .45; }}
-  .lead .fill {{ opacity: 1; }}
+  .lead .fill, .fill.tint {{ opacity: 1; }}
   .fill.neutral {{ background: var(--muted); opacity: .5; }}
   /* ---- lead chart ---- */
   .chart-card {{ break-inside: avoid; }}
@@ -273,6 +278,24 @@ REPORT_TEMPLATE = """<!doctype html>
   .pt-legend li {{ display: inline-flex; align-items: center; gap: 4px; }}
   .pt-legend .dot {{ margin-right: 2px; }}
   .pt-causes {{ margin: 0; font-size: 13px; color: var(--muted); }}
+  /* ---- teams in detail ---- */
+  .tc-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }}
+  .tc-card {{ min-width: 0; break-inside: avoid; }}
+  .tc-card h3 {{ margin: 0; font-size: 15px; }}
+  .tc-card .hint {{ margin: 4px 0 12px; }}
+  .tc-card .h2h th, .tc-card .h2h td {{ padding: 8px 6px; }}
+  .tc-card .h2h-val .num {{ font-size: 16px; }}
+  .tc-set {{ margin: 12px 0; }}
+  .tc-set h4 {{ margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--muted); }}
+  .tc-row {{ display: flex; align-items: center; margin: 4px 0; }}
+  .tc-row .dot {{ flex: none; }}
+  .tc-name {{ flex: none; width: 6em; margin-right: 8px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  .tc-lane {{ flex: 1; min-width: 0; }}
+  .tc-lane .pt-bar {{ min-width: 2px; height: 18px; border-radius: 4px; }}
+  .tc-lane .seg {{ font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; color: var(--pt-ink); }}
+  .tc-lane .pt-ace, .tc-lane .pt-block {{ color: #10131a; }}
+  .tc-card .h2h tbody th {{ overflow-wrap: anywhere; hyphens: auto; }}
+  .tc-num {{ width: 2em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }}
   /* ---- players ---- */
   .pl-team + .pl-team {{ margin-top: 14px; }}
   .pl-team h3 {{ margin: 0 0 10px; }}

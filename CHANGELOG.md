@@ -14,6 +14,8 @@ archive by hand.
 
 ### Fixed
 
+- The bars of the match report now show in a printout or PDF. Browsers left
+  them out unless background graphics were turned on.
 - Keyboard shortcuts no longer act behind the point-type picker. Pressing the
   other team's key there scored the half-answered point for that team.
 
@@ -35,6 +37,11 @@ archive by hand.
   roster too. **Unassigned** and **Quick point** are always there. **Record
   the player**, in the Stats section, turns the question off on one device.
   Boards without a roster work as before.
+- **More charts in the match report.** A new **Teams in detail** section
+  compares both teams by set and by stretch of the set: points per set by how
+  they were won, points at the start, middle and end of the sets, reception
+  efficiency per set, and own errors by cause. Each chart appears only when
+  the match recorded what it needs.
 - **Player statistics in the match report.** A new **Players** section has one
   table per team with recorded players: points, kills, aces, blocks, errors and
   balance, for the match or for one set, with what was left unassigned. The
