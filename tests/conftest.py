@@ -36,12 +36,17 @@ def runtime_db():
     Overlay state, session meta and the audit log live in the runtime
     tables (:mod:`app.db.runtime`). Production keeps them on their own
     engine (a sibling SQLite file); tests mirror that with a dedicated
-    in-memory ``StaticPool`` engine, separate from ``db_session``'s, so a
-    test can never pass only because both stores happen to share one
-    connection. Declared before every fixture that touches the stores.
+    in-memory engine, separate from ``db_session``'s, so a test can never
+    pass only because both stores happen to share one connection. Declared
+    before every fixture that touches the stores.
+
+    The pool lends its only connection to one session at a time. The overlay
+    executor writes from background threads, and on a ``StaticPool`` every
+    session is inside the same transaction: a rollback there also undid what
+    a request had not committed yet, so tests failed at random.
     """
     from sqlalchemy import create_engine
-    from sqlalchemy.pool import StaticPool
+    from sqlalchemy.pool import QueuePool
 
     from app.db import runtime
 
@@ -49,7 +54,9 @@ def runtime_db():
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        poolclass=QueuePool,
+        pool_size=1,
+        max_overflow=0,
         future=True,
     )
     runtime.configure_runtime_engine(engine=engine)
