@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.9.0] - 2026-12-23
+
 ### Added
 
 - **Light theme for the menu, sign-in and account pages.** They were always
