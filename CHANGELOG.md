@@ -110,6 +110,9 @@ archive by hand.
   set chart and the last ten points. Expand the details to compare errors
   by cause, inspect player statistics when available and follow each point
   in the timeline. Updated the README screenshot and all six translations.
+- Player positions in the rosters use the names volleyball uses in Spanish,
+  Italian, French and German, such as **Colocador**, **Schiacciatore**,
+  **Central** and **Zuspieler**.
 - The question about the cause of an error now explains when a failed
   reception is an ace: when the serve caused it.
 - Added a README screenshot of the causes of an opponent error.
