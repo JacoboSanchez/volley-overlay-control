@@ -5800,7 +5800,7 @@ export const translations: Record<string, TranslationDict> = {
       "Les joueurs indisponibles restent dans l'effectif mais n'apparaissent pas sur le tableau de marque.",
     'acc.rosters.noPosition': 'Aucun poste',
     'acc.rosters.pos.setter': 'Passeur',
-    'acc.rosters.pos.outside': 'Réceptionneur-attaquant',
+    'acc.rosters.pos.outside': 'Réceptionneur',
     'acc.rosters.pos.opposite': 'Pointu',
     'acc.rosters.pos.middle': 'Central',
     'acc.rosters.pos.libero': 'Libéro',
