@@ -14,6 +14,12 @@ archive by hand.
 
 ## [Unreleased]
 
+### Changed
+
+- Player positions in the rosters use the names volleyball uses in Spanish,
+  Italian, French and German, such as **Colocador**, **Schiacciatore**,
+  **Central** and **Zuspieler**.
+
 ## [7.9.0] - 2026-12-23
 
 ### Added
