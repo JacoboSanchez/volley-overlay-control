@@ -14,6 +14,8 @@ archive by hand.
 
 ## [Unreleased]
 
+## [7.9.1] - 2026-12-24
+
 ### Changed
 
 - Player positions in the rosters use the names volleyball uses in Spanish,
