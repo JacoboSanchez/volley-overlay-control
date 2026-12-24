@@ -14,6 +14,28 @@ archive by hand.
 
 ## [Unreleased]
 
+### Dependencies
+
+- **Backend (runtime):** `fastapi` `0.168.0` → `0.168.3`,
+  `python-multipart` `0.0.34` → `0.0.37` and `prometheus-client` `0.26.0`
+  → `0.27.0` — `uv.lock` refreshes only, since `pyproject.toml` floats all
+  three. The committed API contract is unchanged.
+  [#703](https://github.com/JacoboSanchez/volley-overlay-control/pull/703),
+  [#700](https://github.com/JacoboSanchez/volley-overlay-control/pull/700),
+  [#706](https://github.com/JacoboSanchez/volley-overlay-control/pull/706)
+- **Backend (dev-only):** `ruff` `0.17.7` → `0.17.8` and `mypy` `2.4.1` →
+  `2.5.0`, the lint and type gates, pinned exactly.
+  [#702](https://github.com/JacoboSanchez/volley-overlay-control/pull/702),
+  [#704](https://github.com/JacoboSanchez/volley-overlay-control/pull/704),
+  [#707](https://github.com/JacoboSanchez/volley-overlay-control/pull/707)
+- **Frontend (runtime):** `react-router` `8.5.4` → `8.5.5`, the control
+  UI's router.
+  [#701](https://github.com/JacoboSanchez/volley-overlay-control/pull/701)
+- **Frontend (dev-only):** `@types/react` `19.3.3` → `19.3.4` and `globals`
+  `17.14.0` → `17.15.0`.
+  [#698](https://github.com/JacoboSanchez/volley-overlay-control/pull/698),
+  [#699](https://github.com/JacoboSanchez/volley-overlay-control/pull/699)
+
 ## [7.9.1] - 2026-12-24
 
 ### Changed
