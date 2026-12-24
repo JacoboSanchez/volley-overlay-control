@@ -170,7 +170,8 @@ def _error_panel(data: ReportData, scope: int | None) -> str:
     ]
     if any(unknown):
         rows.append((
-            _t(data.locale, "errorTypeUnknown"), str(unknown[0]), str(unknown[1]), *unknown, False,
+            _t(data.locale, "errorTypeUnknown"), str(unknown[0]), str(unknown[1]),
+            unknown[0], unknown[1], False,
         ))
     totals = [sum(int(row[col]) for row in rows) for col in (3, 4)]
     header = (
