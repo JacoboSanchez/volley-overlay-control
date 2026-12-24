@@ -1424,6 +1424,17 @@
           "team_2": {
             "$ref": "#/components/schemas/TeamState"
           },
+          "video_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Url"
+          },
           "visible": {
             "title": "Visible",
             "type": "boolean"
@@ -3918,6 +3929,27 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VideoUrlRequest": {
+        "description": "A match's public video link; ``null`` or empty removes it.",
+        "properties": {
+          "video_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Url"
+          }
+        },
+        "required": [
+          "video_url"
+        ],
+        "title": "VideoUrlRequest",
         "type": "object"
       },
       "VisibilityRequest": {
@@ -13210,6 +13242,66 @@
         "tags": [
           "Scoreboard API v1"
         ]
+      },
+      "patch": {
+        "description": "Set or remove (``null``) the public video link shown in the report.",
+        "operationId": "update_match_api_v1_matches__match_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit the video link of one of the caller's matches",
+        "tags": [
+          "Scoreboard API v1"
+        ]
       }
     },
     "/api/v1/matches/{match_id}/sign-url": {
@@ -14721,6 +14813,216 @@
           }
         },
         "summary": "Update match rules (mode, points, sets) for the session",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/session/video": {
+      "post": {
+        "description": "Set or remove (``null``) the video link before or during the match.\n\nIt is copied into the match's report when the match finishes. From then\non it is edited in the report, by its owner\n(``PATCH /matches/{match_id}``), and this route answers\n``success: false``. A reset clears it.",
+        "operationId": "set_video_url_api_v1_session_video_post",
+        "parameters": [
+          {
+            "description": "Overlay ID",
+            "in": "query",
+            "name": "oid",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Overlay ID",
+              "title": "Oid"
+            }
+          },
+          {
+            "description": "Alias of `oid` for backward compatibility",
+            "in": "query",
+            "name": "control",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Alias of `oid` for backward compatibility",
+              "title": "Control"
+            }
+          },
+          {
+            "description": "Username for a public ?u=&oid= board URL",
+            "in": "query",
+            "name": "u",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Username for a public ?u=&oid= board URL",
+              "title": "U"
+            }
+          },
+          {
+            "description": "Control capability token (shareable board link)",
+            "in": "query",
+            "name": "c",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Control capability token (shareable board link)",
+              "title": "C"
+            }
+          },
+          {
+            "description": "Apply only when the current game-state revision matches.",
+            "in": "header",
+            "name": "X-Expected-State-Revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Apply only when the current game-state revision matches.",
+              "title": "X-Expected-State-Revision"
+            }
+          },
+          {
+            "description": "Ephemeral browser-tab id for audit attribution.",
+            "in": "header",
+            "name": "X-Client-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 8,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ephemeral browser-tab id for audit attribution.",
+              "title": "X-Client-Id"
+            }
+          },
+          {
+            "description": "Optional operator-supplied display label; never account identity.",
+            "in": "header",
+            "name": "X-Client-Label",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional operator-supplied display label; never account identity.",
+              "title": "X-Client-Label"
+            }
+          },
+          {
+            "description": "Control capability token (alternative to ?c=)",
+            "in": "header",
+            "name": "x-control-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Control capability token (alternative to ?c=)",
+              "title": "X-Control-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set the public video link of the match on the board",
         "tags": [
           "Scoreboard API v1"
         ]

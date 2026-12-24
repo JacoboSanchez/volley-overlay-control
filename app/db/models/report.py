@@ -42,6 +42,8 @@ class MatchReport(Base, TimestampMixin):
     points_limit: Mapped[int | None] = mapped_column(Integer)
     points_limit_last_set: Mapped[int | None] = mapped_column(Integer)
     sets_limit: Mapped[int | None] = mapped_column(Integer)
+    # Public link to the match video, see :mod:`app.video_url`.
+    video_url: Mapped[str | None] = mapped_column(Text)
     # Team names, copied out of ``customization`` when the row is written (see
     # the listener below) so the team filter and the name suggestions are plain
     # column reads. ``*_name`` is what lists show (``None`` = unnamed);

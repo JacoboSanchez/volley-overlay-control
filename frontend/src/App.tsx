@@ -43,6 +43,7 @@ import InitScreen from './components/InitScreen';
 import ScoreboardView from './components/ScoreboardView';
 import ScoreboardSkeleton from './components/ScoreboardSkeleton';
 import ConfigPanel from './components/ConfigPanel';
+import type { MatchVideo } from './components/MatchVideoField';
 import ConnectionStatus from './components/ConnectionStatus';
 import AppDialogs from './components/AppDialogs';
 import { runningScore } from './utils/auditPoints';
@@ -566,6 +567,20 @@ export default function App({
     [buttonSize, compactLandscape, isPortrait, showControls],
   );
 
+  const videoUrl = state?.video_url ?? null;
+  const matchStartedAt = state?.match_started_at ?? null;
+  const reportId = (state?.match_finished && state.last_match_id) || null;
+  const matchVideo = useMemo<MatchVideo>(
+    () => ({
+      url: videoUrl,
+      reportId,
+      startedAt: matchStartedAt,
+      owner: !isCapabilityMode,
+      save: actions.setVideoUrl,
+    }),
+    [actions.setVideoUrl, isCapabilityMode, matchStartedAt, reportId, videoUrl],
+  );
+
   if (!oid || (error && !state)) {
     // A failed capability link (revoked ?c= token, disabled ?u= bookmark)
     // must not fall back to the owner-only InitScreen: its overlay picker
@@ -622,6 +637,7 @@ export default function App({
             autoSwapSides={state?.auto_swap_sides ?? null}
             setRules={actions.setRules}
             setAutoSwapSides={actions.setAutoSwapSides}
+            matchVideo={matchVideo}
             saveCustomization={actions.saveCustomization}
             setRosters={actions.setRosters}
             hasPlayers={boardPlayers[1].length > 0 || boardPlayers[2].length > 0}
@@ -671,6 +687,7 @@ export default function App({
           // public report links the backend includes in ``shareLinks``.
           isCapabilityMode || !oid ? null : `/reports?oid=${encodeURIComponent(oid)}`
         }
+        matchVideo={matchVideo}
         onShareClose={() => setShareOpen(false)}
         historyOpen={historyOpen}
         audit={audit}

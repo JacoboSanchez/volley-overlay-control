@@ -1,0 +1,289 @@
+"""The public link to the match video: set on the board, kept in the report."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api import match_archive
+from app.api.game_service import GameService
+from app.api.session_manager import SessionManager
+from app.bootstrap import create_app
+from app.overlay_key import make_skey, split_skey
+from app.video_url import MAX_VIDEO_URL_LENGTH, normalize_video_url, stored_video_url
+from tests.conftest import login_client, make_user
+from tests.helpers.matches import archive_match
+
+URL = "https://video.example/watch?v=abc&t=5"
+OTHER = "http://peertube.example/w/xyz"
+
+pytestmark = pytest.mark.usefixtures("clean_sessions")
+
+
+# --- what counts as a link ---------------------------------------------------
+
+
+@pytest.mark.parametrize("value, stored", [
+    (URL, URL),
+    (f"  {OTHER}\n", OTHER),
+    ("HTTPS://Video.Example/A", "HTTPS://Video.Example/A"),
+    ("", None),
+    ("   ", None),
+    (None, None),
+])
+def test_normalize_accepts_any_web_address(value, stored):
+    assert normalize_video_url(value) == stored
+
+
+@pytest.mark.parametrize("value", [
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "ftp://video.example/a",
+    "//video.example/a",
+    "/watch",
+    "video.example/a",
+    "https://",
+    "https:///a",
+    "https://[bad/a",
+    "https://video.example/a b",
+    "https://video.example\\@evil.example/",
+    "https://video.example/\x00",
+    "https://video.example/\ud800",
+    "https://exa<mple.com/",
+    "https://video.example:99999/",
+    "https://video.example/" + "a" * MAX_VIDEO_URL_LENGTH,
+])
+def test_normalize_rejects_anything_else(value):
+    with pytest.raises(ValueError):
+        normalize_video_url(value)
+    assert stored_video_url(value) is None
+
+
+# --- on the board ------------------------------------------------------------
+
+
+@pytest.fixture
+def session(db_session, mock_conf, api_backend):
+    user = make_user(db_session, "video-owner")
+    return SessionManager.get_or_create(make_skey(user.id, "court1"), mock_conf, api_backend)
+
+
+def _finish(session):
+    result = None
+    for _ in range(3):
+        result = GameService.add_set(session, team=1)
+    return result.state
+
+
+def _reload(session, mock_conf, api_backend):
+    """The same board after a restart, its scores kept."""
+    state = session.game_manager.get_current_state()
+    SessionManager.clear()
+    api_backend.get_current_model.return_value = state.get_current_model()
+    return SessionManager.get_or_create(session.oid, mock_conf, api_backend)
+
+
+def test_link_moves_to_the_report_and_not_to_the_next_match(session):
+    assert GameService.set_video_url(session, URL).state.video_url == URL
+    GameService.add_point(session, team=1)
+    state = _finish(session)
+    assert state.video_url == URL
+    report = match_archive.load_match(state.last_match_id)
+    assert report["video_url"] == URL
+    assert "video_url" not in report["final_state"]
+
+    assert GameService.reset(session).state.video_url is None
+    second = _finish(session).last_match_id
+    assert match_archive.load_match(second)["video_url"] is None
+    assert match_archive.load_match(state.last_match_id)["video_url"] == URL
+
+
+def test_reset_clears_a_link_even_if_nothing_was_played(session):
+    GameService.set_video_url(session, URL)
+    assert GameService.reset(session).state.video_url is None
+
+
+def test_finished_match_is_only_edited_in_its_report(session):
+    GameService.set_video_url(session, URL)
+    _finish(session)
+    result = GameService.set_video_url(session, OTHER)
+    assert result.success is False
+    assert result.state.video_url == URL
+
+
+def test_undoing_the_match_point_opens_the_link_again(session):
+    GameService.set_video_url(session, URL)
+    _finish(session)
+    assert GameService.undo_last(session).state.video_url == URL
+    assert GameService.set_video_url(session, OTHER).success is True
+    final = GameService.add_set(session, team=1).state
+    assert match_archive.load_match(final.last_match_id)["video_url"] == OTHER
+
+
+def test_setting_a_link_advances_the_state_revision(session):
+    before = GameService.get_state(session).revision
+    assert GameService.set_video_url(session, URL).state.revision == before + 1
+
+
+def test_link_survives_a_restart(session, mock_conf, api_backend):
+    GameService.set_video_url(session, URL)
+    assert _reload(session, mock_conf, api_backend).video_url == URL
+
+
+def test_restart_reads_the_link_edited_in_the_report(session, mock_conf, api_backend):
+    GameService.set_video_url(session, URL)
+    match_id = _finish(session).last_match_id
+    match_archive.set_video_url(split_skey(session.oid)[0], match_id, OTHER)
+    restored = _reload(session, mock_conf, api_backend)
+    state = GameService.get_state(restored)
+    assert (state.last_match_id, state.video_url) == (match_id, OTHER)
+
+
+def test_match_without_a_report_does_not_offer_the_previous_one(session):
+    """Typing the final score ends the match without archiving it."""
+    _finish(session)
+    GameService.reset(session)
+    state = GameService.set_sets_value(session, team=2, value=3).state
+    assert state.match_finished is True
+    assert state.last_match_id is None
+    assert GameService.set_video_url(session, URL).success is True
+
+
+def test_match_ended_by_the_rules_does_not_offer_the_previous_report(session):
+    first = _finish(session).last_match_id
+    GameService.reset(session)
+    GameService.add_set(session, team=1)
+    GameService.add_set(session, team=1)
+    state = GameService.set_rules(session, sets_limit=3).state
+    assert state.match_finished is True
+    assert state.last_match_id is None
+    assert GameService.set_video_url(session, URL).success is True
+    assert match_archive.load_match(first)["video_url"] is None
+
+
+def test_typed_ending_after_an_undo_is_not_the_undone_report(session):
+    GameService.set_video_url(session, URL)
+    _finish(session)
+    GameService.undo_last(session)
+    GameService.set_video_url(session, OTHER)
+    state = GameService.set_sets_value(session, team=1, value=3).state
+    assert (state.last_match_id, state.video_url) == (None, OTHER)
+
+
+def test_board_takes_the_link_the_report_kept(session):
+    """Two edits at once: the one that reaches the board last may be older."""
+    match_id = _finish(session).last_match_id
+    match_archive.set_video_url(split_skey(session.oid)[0], match_id, OTHER)
+    GameService.sync_report_video_url(session, match_id)
+    assert GameService.get_state(session).video_url == OTHER
+
+
+# --- over HTTP ---------------------------------------------------------------
+
+
+@pytest.fixture
+def owner(db_session):
+    with TestClient(create_app()) as client:
+        yield login_client(client, db_session, username="owner")
+
+
+def _init(client, oid="court1"):
+    assert client.post("/api/v1/session/init", json={"oid": oid}).json()["success"]
+
+
+def test_whoever_holds_the_control_link_can_set_it(owner, db_session):
+    created = owner.post("/api/v1/overlays", json={"oid": "court1", "description": ""})
+    token = created.json()["control_token"]
+    _init(owner)
+    operator = TestClient(create_app())
+    response = operator.post(f"/api/v1/session/video?c={token}", json={"video_url": URL})
+    assert response.status_code == 200, response.text
+    assert response.json()["state"]["video_url"] == URL
+    assert operator.post(
+        "/api/v1/session/video?oid=court1", json={"video_url": URL},
+    ).status_code == 401
+    bad = owner.post("/api/v1/session/video?oid=court1", json={"video_url": "javascript:x"})
+    assert bad.status_code == 422
+    # Valid JSON, but text that cannot be encoded: it must not get in, where
+    # it would break every later answer of the board.
+    # (The error reply cannot quote it either, hence not simply a 422.)
+    lone = TestClient(owner.app, cookies=owner.cookies, raise_server_exceptions=False).post(
+        "/api/v1/session/video?oid=court1",
+        content='{"video_url": "https://a.example/\\ud800"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert lone.status_code >= 400
+    assert owner.get("/api/v1/state?oid=court1").status_code == 200
+
+
+def test_owner_edits_a_report_and_its_board_follows(owner):
+    _init(owner)
+    for _ in range(3):
+        state = owner.post("/api/v1/game/add-set?oid=court1", json={"team": 1}).json()["state"]
+    match_id = state["last_match_id"]
+
+    def patch(url):
+        return owner.patch(f"/api/v1/matches/{match_id}", json={"video_url": url})
+
+    def board():
+        return owner.get("/api/v1/state?oid=court1").json()["video_url"]
+
+    assert patch(URL).status_code == 204
+    assert board() == URL
+    assert owner.get("/api/v1/matches").json()["matches"][0]["video_url"] == URL
+    assert patch("nope").status_code == 422
+    assert patch(None).status_code == 204
+    assert board() is None
+
+    # A new match on the board is not touched by an edit of the old report.
+    owner.post("/api/v1/game/reset?oid=court1")
+    assert patch(URL).status_code == 204
+    assert board() is None
+    assert owner.get(f"/api/v1/matches/{match_id}").json()["video_url"] == URL
+
+
+def test_only_the_owner_edits_a_report(owner, db_session):
+    match_id = archive_match(owner.test_user_id, video_url=URL)
+    other = TestClient(create_app())
+    path = f"/api/v1/matches/{match_id}"
+    assert other.patch(path, json={"video_url": None}).status_code == 401
+    login_client(other, db_session, username="intruder")
+    assert other.patch(path, json={"video_url": None}).status_code == 404
+    assert match_archive.load_match(match_id)["video_url"] == URL
+
+
+# --- the report page ---------------------------------------------------------
+
+
+def _report(client, match_id, **params):
+    response = client.get(f"/match/{match_id}/report", params={"lang": "en", **params})
+    assert response.status_code == 200
+    return response.text
+
+
+def test_report_links_to_the_video_and_only_the_owner_edits(owner, monkeypatch):
+    monkeypatch.setenv("MATCH_REPORT_PUBLIC", "true")
+    match_id = archive_match(owner.test_user_id, video_url=URL)
+    escaped = URL.replace("&", "&amp;")
+    page = _report(TestClient(create_app()), match_id)
+    assert f'class="watch-video" href="{escaped}" target="_blank" rel="noopener noreferrer"' in page
+    assert "Watch video" in page
+    assert 'data-action="edit-video"' not in page
+    assert 'id="video-edit"' not in page
+
+    page = _report(owner, match_id)
+    assert ">Edit video</button>" in page
+    assert f'data-endpoint="/api/v1/matches/{match_id}"' in page
+    assert 'data-video="remove"' in page
+
+
+def test_report_without_a_link_has_no_button(owner):
+    page = _report(owner, archive_match(owner.test_user_id))
+    assert 'class="watch-video"' not in page
+    assert ">Add video</button>" in page
+    assert 'data-video="remove"' not in page
+
+
+def test_report_never_renders_an_unsafe_stored_link(owner):
+    match_id = archive_match(owner.test_user_id, video_url="javascript:alert(1)")
+    assert "javascript:alert" not in _report(owner, match_id)

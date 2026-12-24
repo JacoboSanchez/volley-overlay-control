@@ -2,6 +2,7 @@ import { useI18n } from '../i18n';
 import SetValueDialog from './SetValueDialog';
 import ConfirmDialog from './ConfirmDialog';
 import LinksDialog from './LinksDialog';
+import type { MatchVideo } from './MatchVideoField';
 import RecentAuditDrawer, { type RecentAuditDrawerProps } from './RecentAuditDrawer';
 import GestureCoachmark from './GestureCoachmark';
 import ShortcutsHelp from './ShortcutsHelp';
@@ -37,6 +38,7 @@ export interface AppDialogsProps {
   } | null;
   /** Owner-only full reports page, or null for unauthenticated viewers. */
   reportsUrl?: string | null;
+  matchVideo?: MatchVideo;
   onShareClose: () => void;
   historyOpen: boolean;
   /** The board's live audit feed, forwarded to the history drawer. */
@@ -66,6 +68,7 @@ export default function AppDialogs({
   shareOpen,
   shareLinks,
   reportsUrl,
+  matchVideo,
   onShareClose,
   historyOpen,
   audit,
@@ -110,7 +113,12 @@ export default function AppDialogs({
       />
 
       {shareOpen && (
-        <LinksDialog links={shareLinks ?? {}} reportsUrl={reportsUrl} onClose={onShareClose} />
+        <LinksDialog
+          links={shareLinks ?? {}}
+          reportsUrl={reportsUrl}
+          video={matchVideo}
+          onClose={onShareClose}
+        />
       )}
 
       <RecentAuditDrawer

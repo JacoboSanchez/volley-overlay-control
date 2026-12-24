@@ -112,7 +112,7 @@ class GameActions:
 
         Called before every broadcast that follows a mutation that
         could transition the match-finished flag (``add_point``,
-        ``add_set``, ``set_score``, ``set_sets_value``). Both
+        ``add_set``, ``set_score``, ``set_sets_value``, ``set_rules``). Both
         directions matter:
 
         * forward transition into finished ⇒ stamp the wall clock so
@@ -134,6 +134,9 @@ class GameActions:
                 session.match_finished_at = time.time()
         elif was_finished_before and not is_finished_now:
             session.match_finished_at = None
+            # If the match ends again without a new report (its score typed
+            # in), the one from the undone ending is not its report.
+            session.last_match_id = None
 
     @classmethod
     def _consume_rapid_pair(
@@ -735,6 +738,41 @@ class GameActions:
         )
 
     @classmethod
+    def set_video_url(cls, session: GameSession, video_url: str | None) -> ActionResponse:
+        """Set the video link of the match on the board (``None`` removes it).
+
+        Once the match has a report the link lives there, and only the
+        report's owner may change it: this route is open to every operator.
+        """
+        state_response = _service(cls).get_state(session)
+        if state_response.last_match_id is not None:
+            return ActionResponse(
+                success=False,
+                state=state_response,
+                message="The match is over. Edit the video link in its report.",
+            )
+        return _service(cls)._store_video_url(session, video_url)
+
+    @classmethod
+    def sync_report_video_url(cls, session: GameSession, match_id: str) -> None:
+        """Show an edited report's link on the board that still holds its match.
+
+        Read from the report here, under the session lock: of two edits at
+        once, the board must end up with the one the report kept.
+        """
+        if _service(cls).get_state(session).last_match_id == match_id:
+            _service(cls)._store_video_url(session, match_archive.video_url_of(match_id))
+
+    @classmethod
+    def _store_video_url(cls, session: GameSession, video_url: str | None) -> ActionResponse:
+        session.video_url = video_url
+        session.persist_meta()
+        # The link is not part of the overlay, so nothing is saved to it.
+        state_response = _service(cls).get_state(session)
+        _service(cls)._broadcast(session, state_response)
+        return ActionResponse(success=True, state=state_response)
+
+    @classmethod
     def set_rules(
         cls,
         session: GameSession,
@@ -774,6 +812,7 @@ class GameActions:
             session.mode = mode
 
         _service(cls)._invalidate_rapid_pair_cache(session)
+        was_finished_before = session.game_manager.match_finished(session.sets_limit)
 
         if reset_to_defaults:
             preset = defaults_for(session.mode)
@@ -791,6 +830,9 @@ class GameActions:
             # The per-set arrays in State are 1-indexed up to MAX_SETS (7),
             # so a best-of-7 table-tennis match is the upper bound. Clamp.
             session.sets_limit = min(cleaned, 7)
+
+        # Fewer sets can end the match right here, and more can re-open it.
+        _service(cls)._sync_match_finished_at(session, was_finished_before)
 
         # A smaller sets_limit may invalidate the current set.
         session.current_set = session._compute_current_set()
@@ -853,6 +895,8 @@ class GameActions:
         # The cached report id belongs to the match being wiped; drop it so
         # it can never be offered as the next match's report.
         session.last_match_id = None
+        # So does the video link: the next match starts without one.
+        session.video_url = None
         # Reset wipes the match — start the audit log fresh too so the
         # archive boundaries align with operator intent. Counter goes
         # to zero alongside the log so ``can_undo`` is correct. Run

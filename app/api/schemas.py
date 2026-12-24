@@ -7,6 +7,7 @@ from app.db.models.preset import Preset
 from app.db.models.roster import PlayerRoster
 from app.db.models.team import Team
 from app.id_validation import API_OID_PATTERN
+from app.video_url import normalize_video_url
 
 # Ids are 32-bit integer primary keys; bounding them turns an out-of-range
 # value into a 422 instead of a database overflow error.
@@ -194,6 +195,17 @@ class AutoSwapSidesRequest(BaseModel):
 
 class SetSummaryStyleRequest(BaseModel):
     style: SetSummaryStyle
+
+
+class VideoUrlRequest(BaseModel):
+    """A match's public video link; ``null`` or empty removes it."""
+
+    video_url: str | None
+
+    @field_validator("video_url")
+    @classmethod
+    def validate_video_url(cls, v: str | None) -> str | None:
+        return normalize_video_url(v)
 
 
 class SetRulesRequest(BaseModel):
@@ -516,6 +528,9 @@ class GameStateResponse(BaseModel):
     # populated only while ``match_finished`` is true so the control
     # board can offer a "View match report" link. ``None`` mid-match.
     last_match_id: str | None = None
+    # Public link to the video of the match on the board. It is copied into
+    # the match's report when the match finishes and cleared by a reset.
+    video_url: str | None = None
 
 
 class ActionResponse(BaseModel):

@@ -17,6 +17,7 @@ vi.mock('../api/reports', () => ({
   listReportFacets: vi.fn(),
   deleteMatch: vi.fn(),
   deleteMatches: vi.fn(),
+  setMatchVideo: vi.fn(),
 }));
 
 vi.mock('../api/tournaments', () => ({
@@ -770,5 +771,41 @@ describe('ReportsPage', () => {
       await waitFor(() => expect(lastList()?.noTournament).toBeUndefined());
       expect(lastList()?.oid).toBe('o2');
     });
+  });
+
+  it('adds, shows and removes the video link of a match', async () => {
+    vi.mocked(reportsApi.setMatchVideo).mockResolvedValue(undefined);
+    await renderLoaded();
+    expect(screen.queryByRole('link', { name: 'Watch video' })).toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add video' })[0]!);
+    const input = screen.getByLabelText('Video link');
+    fireEvent.change(input, { target: { value: 'nope' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(reportsApi.setMatchVideo).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'https://video.example/a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const link = await screen.findByRole('link', { name: 'Watch video' });
+    expect(link).toHaveAttribute('href', 'https://video.example/a');
+    expect(reportsApi.setMatchVideo).toHaveBeenCalledWith('m1', 'https://video.example/a');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(reportsApi.setMatchVideo).toHaveBeenLastCalledWith('m1', null));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Watch video' })).toBeNull());
+  });
+
+  it('keeps the video dialog open when saving fails', async () => {
+    vi.mocked(reportsApi.setMatchVideo).mockRejectedValue(new Error('offline'));
+    await renderLoaded();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add video' })[0]!);
+    fireEvent.change(screen.getByLabelText('Video link'), {
+      target: { value: 'https://video.example/a' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Could not save the video link.')).toBeInTheDocument();
   });
 });

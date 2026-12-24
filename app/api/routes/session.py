@@ -9,7 +9,7 @@ from app import overlays_service
 from app.api.dependencies import BoardAccess, board_access, get_mutation_session
 from app.api.game_service import GameService
 from app.api.routes.lifespan import get_init_lock
-from app.api.schemas import ActionResponse, InitRequest, SetRulesRequest
+from app.api.schemas import ActionResponse, InitRequest, SetRulesRequest, VideoUrlRequest
 from app.api.session_manager import GameSession, SessionManager
 from app.api.state_snapshot import get_state_snapshot
 from app.backend import Backend
@@ -168,3 +168,22 @@ async def set_rules(
         sets_limit=req.sets_limit,
         reset_to_defaults=req.reset_to_defaults,
     )
+
+
+@router.post(
+    "/session/video",
+    response_model=ActionResponse,
+    summary="Set the public video link of the match on the board",
+)
+async def set_video_url(
+    req: VideoUrlRequest,
+    session: GameSession = Depends(get_mutation_session),
+) -> ActionResponse:
+    """Set or remove (``null``) the video link before or during the match.
+
+    It is copied into the match's report when the match finishes. From then
+    on it is edited in the report, by its owner
+    (``PATCH /matches/{match_id}``), and this route answers
+    ``success: false``. A reset clears it.
+    """
+    return await run_in_threadpool(GameService.set_video_url, session, req.video_url)

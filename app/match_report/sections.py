@@ -172,15 +172,23 @@ def _section(heading: str, body: str, *, hint: str = "") -> str:
 
 def render_hero(
     data: ReportData, *, logos: tuple[str, str], winner: int | None,
-    meta_html: str, foot: str,
+    meta_html: str, foot: str, video_url: str | None = None,
 ) -> str:
     """The result at a glance: teams, sets won, per-set scores.
 
     *logos* are ready ``<img>`` fragments (``""`` for a team without one,
     which gets its initials instead). *meta_html* is trusted markup — the
-    caller builds it from escaped pieces.
+    caller builds it from escaped pieces. *video_url* is the validated public
+    link to the match video; on paper it is written out instead of a button.
     """
     locale = data.locale
+    video = (
+        f'<a class="watch-video" href="{_esc(video_url, quote=True)}" target="_blank" '
+        'rel="noopener noreferrer"><span aria-hidden="true">\u25b6</span> '
+        f'{_esc(_t(locale, "watchVideo"))}</a>'
+        f'<p class="video-print">{_esc(_t(locale, "matchVideo"))}: {_esc(video_url)}</p>'
+        if video_url else ""
+    )
 
     def team(n: int) -> str:
         name = data.names[n - 1]
@@ -213,6 +221,7 @@ def render_hero(
         f'<div class="hscore">{sets(1)}<span class="dash">–</span>{sets(2)}</div>'
         f"{team(2)}</div>"
         + (f'<ol class="set-chips">{chips}</ol>' if chips else "")
+        + video
         + f'<div class="hero-foot">{_esc(foot)}</div></section>'
     )
 

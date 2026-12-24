@@ -30,6 +30,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, false, func, nullslast, or_, select, union
 from sqlalchemy import delete as sa_delete
+from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session, load_only
 from sqlalchemy.sql import Select
 
@@ -42,6 +43,7 @@ from app.db.models.report import MatchReport
 from app.db.models.tournament import TournamentMatch
 from app.overlay_key import is_valid_skey, make_skey, split_skey
 from app.team_names import MAX_TEAM_FILTER, stored_team_name, team_search_key
+from app.video_url import stored_video_url
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +65,7 @@ SUMMARY_COLUMNS = (
     MatchReport.winning_team,
     MatchReport.final_state,
     MatchReport.customization,
+    MatchReport.video_url,
 )
 
 
@@ -120,6 +123,7 @@ def summarize(r: MatchReport) -> dict:
         # it so the reports list can filter by match type. ``None`` for
         # matches archived before the mode was recorded.
         "mode": (fs.get("config") or {}).get("mode"),
+        "video_url": stored_video_url(r.video_url),
     }
 
 
@@ -134,6 +138,7 @@ def _payload(r: MatchReport) -> dict:
         "final_state": r.final_state or {},
         "customization": r.customization or {},
         "audit_log": r.audit_log or [],
+        "video_url": stored_video_url(r.video_url),
         "config": {
             "points_limit": r.points_limit,
             "points_limit_last_set": r.points_limit_last_set,
@@ -151,6 +156,7 @@ def archive_match(
     points_limit: int | None = None,
     points_limit_last_set: int | None = None,
     sets_limit: int | None = None,
+    video_url: str | None = None,
 ) -> str | None:
     """Insert a snapshot of *oid*'s (a storage key) match. Returns the match_id.
 
@@ -180,6 +186,7 @@ def archive_match(
                 points_limit=points_limit,
                 points_limit_last_set=points_limit_last_set,
                 sets_limit=sets_limit,
+                video_url=video_url,
             )
             db.add(report)
             db.flush()
@@ -464,7 +471,7 @@ def list_facets(oid: str | None = None, *, user_id: int | None = None) -> dict[s
         return {"modes": [m for m in VALID_MODES if m in present], "teams": teams}
 
 
-def _latest_match_stmt(oid: str) -> Select[Any] | None:
+def _latest_match_stmt(oid: str, since: float | None = None) -> Select[Any] | None:
     """Build the newest-match query, or ``None`` when the key matches nothing.
 
     ``ended_at`` is nullable, and PostgreSQL sorts nulls *first* under
@@ -473,22 +480,64 @@ def _latest_match_stmt(oid: str) -> Select[Any] | None:
     and be served as the latest report. ``list_matches`` already gets the
     same guarantee from its ``coalesce`` ordering; both answer "which match
     is newest?" and must agree.
+
+    *since* leaves out what ended before it (undated rows included).
     """
     stmt = _scope_predicates(select(MatchReport.match_id), oid, None)
     if stmt is None:
         return None
+    if since is not None:
+        stmt = stmt.where(MatchReport.ended_at >= since)
     return stmt.order_by(
         nullslast(MatchReport.ended_at.desc()), MatchReport.id.desc(),
     ).limit(1)
 
 
-def latest_match_id(oid: str) -> str | None:
-    """Return the newest match id for one storage key with a scalar query."""
-    stmt = _latest_match_stmt(oid)
+def latest_match_id(oid: str, since: float | None = None) -> str | None:
+    """Return the newest match id for one storage key with a scalar query.
+
+    With *since*, only a match that ended at that time or later counts.
+    """
+    stmt = _latest_match_stmt(oid, since)
     if stmt is None:
         return None
     with session_scope() as db:
         return db.execute(stmt).scalars().first()
+
+
+def finished_match_report(oid: str, finished_at: float) -> tuple[str, str | None] | None:
+    """``(match_id, video_url)`` of the report of the match that finished on
+    *oid* at *finished_at*, or ``None`` if it was not archived."""
+    stmt = _latest_match_stmt(oid, finished_at)
+    if stmt is None:
+        return None
+    with session_scope() as db:
+        row = db.execute(stmt.add_columns(MatchReport.video_url)).first()
+        return None if row is None else (row.match_id, stored_video_url(row.video_url))
+
+
+def video_url_of(match_id: str) -> str | None:
+    """The video link of *match_id*'s report."""
+    with session_scope() as db:
+        return stored_video_url(db.execute(
+            select(MatchReport.video_url).where(MatchReport.match_id == match_id)
+        ).scalar_one_or_none())
+
+
+def set_video_url(user_id: int, match_id: str, video_url: str | None) -> str | None:
+    """Replace the (validated) video link of one of *user_id*'s matches.
+
+    Returns the storage key of the match's board, ``None`` when the user has
+    no such match.
+    """
+    with session_scope() as db:
+        oid = db.execute(
+            sa_update(MatchReport)
+            .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
+            .values(video_url=video_url)
+            .returning(MatchReport.oid)
+        ).scalar_one_or_none()
+    return None if oid is None else make_skey(user_id, oid)
 
 
 def owner_user_id(match_id: str) -> int | None:

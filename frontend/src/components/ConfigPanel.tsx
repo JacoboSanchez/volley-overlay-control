@@ -20,6 +20,7 @@ import { useConfigModel } from './config/useConfigModel';
 import { useRosterChoice } from './config/useRosterChoice';
 import { useConfigOptions } from './config/useConfigOptions';
 import { useUnsavedChangesGuard } from './config/useUnsavedChangesGuard';
+import type { MatchVideo } from './MatchVideoField';
 import type { ConfigModel } from './TeamCard';
 
 export interface ConfigPanelProps {
@@ -36,6 +37,8 @@ export interface ConfigPanelProps {
   /** Queued rule writes from ``useGameState`` — see MatchRulesSection. */
   setRules: (payload: SetRulesPayload) => Promise<ActionResponse>;
   setAutoSwapSides: (enabled: boolean) => Promise<ActionResponse>;
+  /** The match video, edited in the links section. */
+  matchVideo?: MatchVideo;
   /**
    * Persist the staged customization through ``useGameState``'s mutation
    * queue. A direct conditional PUT would share its revision with any
@@ -98,6 +101,7 @@ export default function ConfigPanel({
   autoSwapSides = null,
   setRules,
   setAutoSwapSides,
+  matchVideo,
   saveCustomization,
   setRosters,
   hasPlayers = false,
@@ -231,6 +235,7 @@ export default function ConfigPanel({
         autoSwapSides={autoSwapSides}
         setRules={setRules}
         setAutoSwapSides={setAutoSwapSides}
+        matchVideo={matchVideo}
         onShowShortcuts={onShowShortcuts}
         setSummaryStyle={setSummaryStyle}
         onChangeSetSummaryStyle={onChangeSetSummaryStyle}
@@ -251,6 +256,7 @@ export default function ConfigPanel({
       autoSwapSides,
       setRules,
       setAutoSwapSides,
+      matchVideo,
       onShowShortcuts,
       setSummaryStyle,
       onChangeSetSummaryStyle,

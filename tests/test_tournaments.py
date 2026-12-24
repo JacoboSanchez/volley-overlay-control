@@ -298,7 +298,8 @@ class TestShareAccess:
         m = _archive(client.test_user_id)
         page = client.get(f"/match/{m}/report").text
         assert 'id="report-timeline-section"' not in page
-        assert '<dialog class="print-ask"' not in page and "aria-haspopup" not in page
+        assert 'id="print-ask"' not in page
+        assert '<button type="button" data-action="print">' in page
 
     def test_owner_report_without_token_has_no_back_link(self, client):
         m = _archive(client.test_user_id)

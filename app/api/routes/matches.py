@@ -15,15 +15,20 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app import tournaments_service
 from app.api import match_archive
+from app.api.game_service import GameService
 from app.api.match_rules import MatchMode
+from app.api.schemas import VideoUrlRequest
+from app.api.session_manager import SessionManager
 from app.auth.dependencies import require_user
 from app.db.engine import get_db
 from app.db.models.user import User
 from app.match_report.signing import make_signed_query
 from app.overlay_key import make_skey
+from app.overlay_lifecycle import OverlayLifecycleBusy, overlay_lifecycle_gate
 
 router = APIRouter()
 
@@ -260,6 +265,41 @@ def get_match(
     if payload is None or not _owns(payload.get("oid"), user):
         raise HTTPException(status_code=404, detail="Match not found.")
     return match_archive.present_summary(payload)
+
+
+@router.patch(
+    "/matches/{match_id}",
+    status_code=204,
+    summary="Edit the video link of one of the caller's matches",
+)
+async def update_match(
+    match_id: str, body: VideoUrlRequest, user: User = Depends(require_user),
+) -> None:
+    """Set or remove (``null``) the public video link shown in the report."""
+    skey = await run_in_threadpool(_save_video_url, match_id, body.video_url, user)
+    # The match may still be on its board (finished, not reset yet). A board
+    # that is not loaded reads the link from the report when it opens.
+    try:
+        lease = overlay_lifecycle_gate.begin_use(skey)
+    except OverlayLifecycleBusy:
+        return  # The board is being deleted.
+    try:
+        session = SessionManager.peek(skey)
+        if session is not None:
+            async with session.lock:
+                await run_in_threadpool(
+                    GameService.sync_report_video_url, session, match_id,
+                )
+    finally:
+        lease.release()
+
+
+def _save_video_url(match_id: str, video_url: str | None, user: User) -> str:
+    """Store the link and return the storage key of the match's board."""
+    skey = match_archive.set_video_url(user.id, match_id, video_url)
+    if skey is None:
+        raise HTTPException(status_code=404, detail="Match not found.")
+    return skey
 
 
 @router.delete("/matches/{match_id}", status_code=204, summary="Delete one of the caller's matches")

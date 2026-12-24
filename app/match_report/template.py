@@ -137,6 +137,16 @@ REPORT_TEMPLATE = """<!doctype html>
     min-width: 40px; padding: 0; border-color: transparent; background: transparent;
     color: var(--muted); font-size: 22px; line-height: 1;
   }}
+  .video-edit {{ width: min(92vw, 460px); }}
+  .video-edit label {{ display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 600; }}
+  .video-edit input {{
+    box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; font: inherit;
+    font-size: 16px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--bg); color: var(--fg);
+  }}
+  .video-edit .hint {{ margin: 8px 0 0; }}
+  .video-edit .video-error {{ margin: 8px 0 0; font-size: 14px; font-weight: 600; }}
+  .video-edit .video-remove {{ margin-right: auto; }}
   .toolbar .phase-chip {{
     display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px;
     border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 13px;
@@ -144,6 +154,14 @@ REPORT_TEMPLATE = """<!doctype html>
   /* ---- hero ---- */
   .hero {{ padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }}
   .hero-meta, .hero-foot {{ text-align: center; font-size: 13px; color: var(--muted); }}
+  .watch-video {{
+    align-self: center; display: inline-flex; align-items: center; gap: 8px;
+    min-height: 44px; padding: 0 20px; border-radius: 999px;
+    background: var(--fg); color: var(--bg); font-size: 15px; font-weight: 600;
+    text-decoration: none;
+  }}
+  .watch-video:hover {{ opacity: 0.88; }}
+  .video-print {{ display: none; margin: 0; text-align: center; font-size: 13px; overflow-wrap: anywhere; }}
   .hero-meta .status {{
     font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg);
   }}
@@ -611,7 +629,8 @@ REPORT_TEMPLATE = """<!doctype html>
   }}
   @media print {{
     body {{ padding: 0; max-width: none; background: #fff; }}
-    .toolbar, .more-block, .print-ask {{ display: none; }}
+    .toolbar, .more-block, .print-ask, .watch-video {{ display: none; }}
+    .video-print {{ display: block; }}
     .timeline {{ max-height: none; overflow: visible; }}
     .hero, .card, .highlights {{ break-inside: avoid; }}
     .pl-tabs label, .pl-tabs input {{ display: none; }}
@@ -641,6 +660,7 @@ REPORT_TEMPLATE = """<!doctype html>
   <div class="toolbar" data-permalink="{permalink}">
     {tournament_back}
     <span class="spacer"></span>
+    {edit_video_button}
     <button type="button" data-action="copy"
             data-default-label="{btn_copy}"
             data-ok-label="{btn_copy_ok}">{btn_copy}</button>
@@ -648,6 +668,7 @@ REPORT_TEMPLATE = """<!doctype html>
     <a class="toolbar-link" href="{csv_href}" download>{btn_csv}</a>
   </div>
   {print_dialog}
+  {video_dialog}
   <h1 class="sr-only">{match_label}</h1>
 </header>
 
@@ -755,6 +776,55 @@ REPORT_TEMPLATE = """<!doctype html>
       if (answer === 'yes' || answer === 'no') printReport(answer === 'yes');
     }});
   }}
+
+  // Only on the owner's page: set, change or remove the match video link.
+  const videoEdit = document.getElementById('video-edit');
+  if (videoEdit) {{
+    const form = videoEdit.querySelector('form');
+    const input = videoEdit.querySelector('input');
+    const error = videoEdit.querySelector('.video-error');
+    const buttons = [...videoEdit.querySelectorAll('button')];
+    const showError = (key) => {{
+      error.textContent = key ? error.getAttribute(key) : '';
+      error.hidden = !key;
+      input.setAttribute('aria-invalid', key === 'data-invalid' ? 'true' : 'false');
+    }};
+    const save = async (url) => {{
+      showError(null);
+      buttons.forEach(b => {{ b.disabled = true; }});
+      try {{
+        const res = await fetch(videoEdit.getAttribute('data-endpoint'), {{
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ video_url: url }}),
+        }});
+        if (res.ok) {{
+          window.location.reload();
+          return;
+        }}
+        showError(res.status === 422 ? 'data-invalid' : 'data-failed');
+      }} catch (e) {{
+        showError('data-failed');
+      }}
+      buttons.forEach(b => {{ b.disabled = false; }});
+      input.focus();
+    }};
+    form.addEventListener('submit', (event) => {{
+      event.preventDefault();
+      save(input.value);
+    }});
+    videoEdit.addEventListener('click', (event) => {{
+      const target = event.target.closest('button[data-video]');
+      if (!target) return;
+      if (target.getAttribute('data-video') === 'remove') save(null);
+      else videoEdit.close();
+    }});
+    videoEdit.addEventListener('close', () => {{
+      input.value = input.defaultValue;
+      showError(null);
+    }});
+  }}
   toolbar.addEventListener('click', async (event) => {{
     const target = event.target.closest('button[data-action]');
     if (!target) return;
@@ -771,6 +841,11 @@ REPORT_TEMPLATE = """<!doctype html>
         const question = ask.querySelector('.print-ask-q');
         printReport(window.confirm(question ? question.textContent : ''));
       }}
+      return;
+    }}
+    if (action === 'edit-video') {{
+      if (typeof videoEdit.showModal === 'function') videoEdit.showModal();
+      else videoEdit.setAttribute('open', '');
       return;
     }}
     if (action === 'copy') {{

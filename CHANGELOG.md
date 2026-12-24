@@ -14,6 +14,26 @@ archive by hand.
 
 ## [Unreleased]
 
+### Added
+
+- **Link to the match video.** A match can carry a public link to its video,
+  on any platform. Anyone with the control board can set it before or during
+  the match, at the top of **Links** (in the settings and behind the share
+  button). When the match ends it moves to the match report, which shows a
+  **Watch video** button, and **Reset** leaves the field empty for the next
+  match. After that only the owner can add, change or remove it: from the
+  reports list, from the report itself or from the board until it is reset.
+
+### Changed
+
+- The match report screenshot in the docs shows the owner's new **Add video** button.
+
+### Fixed
+
+- A match ended by typing in its final score or by lowering the number of
+  sets, which creates no report, no longer offers the previous match's report
+  as its own.
+
 ## [7.9.1] - 2026-12-24
 
 ### Changed

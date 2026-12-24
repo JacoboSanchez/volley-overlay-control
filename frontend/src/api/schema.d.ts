@@ -1474,7 +1474,11 @@ export interface paths {
         delete: operations["delete_match_api_v1_matches__match_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit the video link of one of the caller's matches
+         * @description Set or remove (``null``) the public video link shown in the report.
+         */
+        patch: operations["update_match_api_v1_matches__match_id__patch"];
         trace?: never;
     };
     "/api/v1/matches/{match_id}/sign-url": {
@@ -1759,6 +1763,31 @@ export interface paths {
          *     keep one custom limit in a single request.
          */
         post: operations["set_rules_api_v1_session_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the public video link of the match on the board
+         * @description Set or remove (``null``) the video link before or during the match.
+         *
+         *     It is copied into the match's report when the match finishes. From then
+         *     on it is edited in the report, by its owner
+         *     (``PATCH /matches/{match_id}``), and this route answers
+         *     ``success: false``. A reset clears it.
+         */
+        post: operations["set_video_url_api_v1_session_video_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2766,6 +2795,8 @@ export interface components {
             simple_mode: boolean;
             team_1: components["schemas"]["TeamState"];
             team_2: components["schemas"]["TeamState"];
+            /** Video Url */
+            video_url?: string | null;
             /** Visible */
             visible: boolean;
         };
@@ -3706,6 +3737,14 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VideoUrlRequest
+         * @description A match's public video link; ``null`` or empty removes it.
+         */
+        VideoUrlRequest: {
+            /** Video Url */
+            video_url: string | null;
         };
         /** VisibilityRequest */
         VisibilityRequest: {
@@ -7286,6 +7325,41 @@ export interface operations {
             };
         };
     };
+    update_match_api_v1_matches__match_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sign_match_url_api_v1_matches__match_id__sign_url_post: {
         parameters: {
             query?: {
@@ -7973,6 +8047,59 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetRulesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_video_url_api_v1_session_video_post: {
+        parameters: {
+            query?: {
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
+                /** @description Username for a public ?u=&oid= board URL */
+                u?: string | null;
+                /** @description Control capability token (shareable board link) */
+                c?: string | null;
+            };
+            header?: {
+                /** @description Apply only when the current game-state revision matches. */
+                "X-Expected-State-Revision"?: number | null;
+                /** @description Ephemeral browser-tab id for audit attribution. */
+                "X-Client-ID"?: string | null;
+                /** @description Optional operator-supplied display label; never account identity. */
+                "X-Client-Label"?: string | null;
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoUrlRequest"];
             };
         };
         responses: {

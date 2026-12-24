@@ -14,6 +14,8 @@ export interface MatchSummary {
   team_1_name?: string | null;
   team_2_name?: string | null;
   mode?: string | null;
+  /** Public link to the match video. */
+  video_url?: string | null;
   /** Tournaments this match belongs to (only on the account reports list). */
   tournaments?: { id: number; name: string }[];
   /** The match's phase within a tournament (only on a tournament's match list). */
@@ -97,6 +99,11 @@ export function listReportDays(params: ReportDaysParams = {}): Promise<{ days: s
 
 export function listReportFacets(oid?: string): Promise<ReportFacets> {
   return request('GET', `/matches/facets${oid ? `?oid=${encodeURIComponent(oid)}` : ''}`);
+}
+
+/** Change the public video link shown in a match report; ``null`` removes it. */
+export function setMatchVideo(matchId: string, videoUrl: string | null): Promise<void> {
+  return request('PATCH', `/matches/${encodeURIComponent(matchId)}`, { video_url: videoUrl });
 }
 
 export function deleteMatch(matchId: string): Promise<void> {

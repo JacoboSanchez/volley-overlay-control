@@ -228,6 +228,7 @@ board and cannot touch the owner's account.
 | `GET` | `/audit/consistency` | B | Replays the board's audit log and reports where it disagrees with the live state. |
 | `GET` | `/matches/live/stats` | B | Live stats for the *active* board session, computed from its audit log — not an archived match. |
 | `POST` | `/session/rules` | B | Update the board's match rules (mode, points, sets). |
+| `POST` | `/session/video` | B | Set or remove the public video link of the match on the board. Refused (`success: false`) once the match has a report: from then on only `PATCH /matches/{id}` changes it. |
 | `POST` | `/game/add-point` | B | |
 | `POST` | `/game/amend-point` | B | Corrects a point of the current match, and the match's report once it is over. |
 | `POST` | `/game/add-set` | B | |
@@ -273,6 +274,7 @@ board and cannot touch the owner's account.
 | `GET` | `/matches/facets` | Y | Match modes and team names found in only the caller's archived matches (optionally one overlay of theirs). |
 | `POST` | `/matches/bulk-delete` | Y | Owner-scoped transactional delete of up to 100 archived match ids; ids owned by another account are ignored. |
 | `GET` | `/matches/{id}` | Y | Owner-only (`404` otherwise). |
+| `PATCH` | `/matches/{id}` | Y | Owner-only (`404` otherwise). Set or remove the report's public video link. Body: `{"video_url": str \| null}`. |
 | `DELETE` | `/matches/{id}` | Y | Owner-only delete (§8 / §7.1). |
 | `POST` | `/matches/{id}/sign-url` | Y | Owner mints an HMAC capability URL for the gated match report. Body: `{"ttl_seconds": int}`. Response embeds the time-bounded bearer capability `?exp=&sig=`; the signing key remains server-side in `MATCH_REPORT_SIGNING_SECRET`. |
 | `GET` / `POST` | `/tournaments` | Y | The caller's tournaments (named, shareable sets of their own match reports — §7.2). Creating one mints its `share_token`. |
@@ -776,7 +778,9 @@ Access to ``/match/{match_id}/report`` is resolved by
    anyone who holds the non-guessable ``match_id``.
 
 Otherwise the route returns ``401`` (``WWW-Authenticate: Cookie``).
-Deleting a match is owner-only (``DELETE /api/v1/matches/{id}``).
+Deleting a match is owner-only (``DELETE /api/v1/matches/{id}``), and so
+is editing its video link (``PATCH /api/v1/matches/{id}``). The link itself
+is shown to everyone who can open the report.
 
 > **Removed in the multi-user refactor:** the legacy
 > ``/match/{id}/report?token=$OVERLAY_MANAGER_PASSWORD`` flow — which

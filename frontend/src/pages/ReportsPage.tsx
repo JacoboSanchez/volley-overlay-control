@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getOverlays } from '../api/overlays';
 import type { OverlayPayload } from '../api/overlays';
-import { deleteMatches, listReports } from '../api/reports';
+import { deleteMatches, listReports, setMatchVideo } from '../api/reports';
 import type { MatchSummary } from '../api/reports';
 import { listTournaments } from '../api/tournaments';
 import type { Tournament } from '../api/tournaments';
 import AddToTournamentDialog from '../components/AddToTournamentDialog';
+import Dialog from '../components/Dialog';
 import EmptyState from '../components/EmptyState';
 import MatchCalendar from '../components/MatchCalendar';
 import {
@@ -20,6 +21,7 @@ import {
   useMatchFacets,
   useMatchFilters,
 } from '../components/MatchFilters';
+import MatchVideoForm from '../components/MatchVideoForm';
 import MatchTeams, {
   MatchDuration,
   MatchEnded,
@@ -95,6 +97,8 @@ export default function ReportsPage() {
     new URLSearchParams(window.location.search).get('tab') === 'events' ? 'tournaments' : 'reports',
   );
   const [addOpen, setAddOpen] = useState(false);
+  // The match whose video link is being edited.
+  const [videoMatch, setVideoMatch] = useState<MatchSummary | null>(null);
   // The tournament being managed; its view takes over the whole page.
   const [openTournament, setOpenTournament] = useState<number | null>(null);
 
@@ -284,6 +288,13 @@ export default function ReportsPage() {
     });
     if (!ok) return;
     await deleteIds(ids);
+  }
+
+  async function saveVideo(m: MatchSummary, url: string | null) {
+    await setMatchVideo(m.match_id, url);
+    setMatches((rows) =>
+      rows.map((row) => (row.match_id === m.match_id ? { ...row, video_url: url } : row)),
+    );
   }
 
   function selectTab(next: Tab) {
@@ -505,7 +516,32 @@ export default function ReportsPage() {
                             <MatchDuration m={m} />
                           </td>
                           <td>
-                            <div className="acc-row acc-row-end" style={{ gap: 6 }}>
+                            <div className="acc-row acc-row-end acc-reports-actions">
+                              {m.video_url && (
+                                <a
+                                  className="acc-btn ghost"
+                                  href={m.video_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={t('video.watch')}
+                                  title={t('video.watch')}
+                                >
+                                  <span className="material-icons">play_arrow</span>
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                className="acc-btn ghost"
+                                aria-label={t(m.video_url ? 'video.edit' : 'video.add')}
+                                title={t(m.video_url ? 'video.edit' : 'video.add')}
+                                onClick={() => setVideoMatch(m)}
+                              >
+                                {m.video_url ? (
+                                  <span className="material-icons">edit</span>
+                                ) : (
+                                  t('video.addShort')
+                                )}
+                              </button>
                               <a
                                 className="acc-btn ghost"
                                 href={`/match/${m.match_id}/report`}
@@ -539,6 +575,27 @@ export default function ReportsPage() {
           </>
         )}
       </TabPanel>
+
+      <Dialog
+        open={videoMatch !== null}
+        onClose={() => setVideoMatch(null)}
+        ariaLabelledBy="match-video-title"
+      >
+        {videoMatch && (
+          <div className="match-video-dialog">
+            <h3 className="dialog-title" id="match-video-title">
+              {t('video.title')}
+            </h3>
+            <p className="acc-muted">{matchLabel(videoMatch, t)}</p>
+            <MatchVideoForm
+              key={videoMatch.match_id}
+              url={videoMatch.video_url ?? null}
+              onSave={(url) => saveVideo(videoMatch, url)}
+              onClose={() => setVideoMatch(null)}
+            />
+          </div>
+        )}
+      </Dialog>
 
       <AddToTournamentDialog
         open={addOpen}

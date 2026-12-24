@@ -274,6 +274,20 @@ export function setAutoSwapSides(
   );
 }
 
+/** The video link of the match on the board; ``null`` removes it. */
+export function setVideoUrl(
+  oid: string,
+  videoUrl: string | null,
+  expectedRevision?: number,
+): Promise<ActionResponse> {
+  return mutate<ActionResponse>(
+    'POST',
+    `/session/video${withOid(oid)}`,
+    { video_url: videoUrl },
+    expectedRevision,
+  );
+}
+
 export function setSetSummary(
   oid: string,
   enabled: boolean,

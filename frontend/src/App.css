@@ -1905,6 +1905,136 @@ body {
   margin-bottom: 1rem;
 }
 
+/* ── Match video link (links section, links dialog, reports page) ── */
+.match-video-label {
+  display: block;
+  margin: 0 0 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.match-video-box {
+  position: relative;
+}
+
+.match-video-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  /* 16px keeps iOS from zooming the page when the field is focused. */
+  font-size: 1rem;
+}
+
+.match-video-box .match-video-input {
+  padding-right: 44px;
+}
+
+.match-video-input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.match-video-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.match-video-clear .material-icons {
+  font-size: 1.1rem;
+}
+
+.match-video-hint,
+.match-video-error {
+  margin: 0.375rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.match-video-error {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.match-video-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.875rem;
+}
+
+.match-video-saved {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.match-video-saved .link-text {
+  flex: none;
+}
+
+.match-video-status {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.match-video-status .material-icons {
+  font-size: 1rem;
+  color: #4caf50;
+}
+
+.match-video-heading {
+  margin: 1rem 0 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.match-video-form .dialog-actions {
+  margin-top: 1rem;
+}
+
+.match-video-plain {
+  color: var(--text);
+}
+
+/* Keeps the dialog off the edges of a phone, and one size in every state. */
+.dialog-card .match-video {
+  width: min(340px, calc(100vw - 5rem));
+}
+
+.match-video-remove {
+  margin-right: auto;
+}
+
+.match-video-dialog {
+  width: min(420px, calc(100vw - 5rem));
+}
+
+.match-video-dialog > .acc-muted {
+  margin: 0 0 1rem;
+}
+
 .link-row {
   display: flex;
   align-items: center;

@@ -40,7 +40,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from app.api import match_archive
 from app.api.overlay_links_service import configured_public_url
-from app.match_report.access import check_read_access
+from app.match_report.access import check_read_access, cookie_user_owns_payload
 from app.match_report.cards import _render_highlights
 from app.match_report.color_utils import (
     _CHART_FALLBACK_DARK,
@@ -48,6 +48,7 @@ from app.match_report.color_utils import (
     _chart_color,
     _ensure_distinct_chart_colors,
 )
+from app.match_report.controls import video_dialog
 from app.match_report.export import csv_filename, render_point_log_csv
 from app.match_report.i18n import pick_locale
 from app.match_report.i18n import t as _t
@@ -164,6 +165,9 @@ def match_report(
     customization = payload.get("customization", {}) or {}
     final = payload.get("final_state", {}) or {}
     config = payload.get("config", {}) or {}
+    video_url = payload.get("video_url")
+    # Only the owner may edit the link, however this page was reached.
+    is_owner = cookie_user_owns_payload(request, payload)
     raw_audit = payload.get("audit_log", []) or []
     # The "match" only exists from the first scored point onward — see
     # ``_first_scoring_index`` for the rationale. Every audit consumer
@@ -409,7 +413,7 @@ def match_report(
         hero_html=render_hero(
             data,
             logos=(_render_logo(customization, 1), _render_logo(customization, 2)),
-            winner=winner, meta_html=hero_meta, foot=hero_foot,
+            winner=winner, meta_html=hero_meta, foot=hero_foot, video_url=video_url,
         ),
         overview=overview,
         details_heading=html.escape(_t(locale, "reportDetails")),
@@ -443,6 +447,15 @@ def match_report(
         # No timeline, no "include it in the printout?" question.
         print_button_attrs=' aria-haspopup="dialog"' if timeline_section else "",
         print_dialog=_print_dialog(locale) if timeline_section else "",
+        edit_video_button=(
+            '<button type="button" data-action="edit-video" aria-haspopup="dialog">'
+            f'{html.escape(_t(locale, "editVideo" if video_url else "addVideo"))}</button>'
+            if is_owner else ""
+        ),
+        video_dialog=(
+            video_dialog(locale, payload.get("match_id", match_id), video_url)
+            if is_owner else ""
+        ),
         btn_copy=html.escape(_t(locale, "copyLink")),
         btn_copy_ok=html.escape(_t(locale, "copyLinkOk")),
         btn_csv=html.escape(_t(locale, "downloadCsv")),

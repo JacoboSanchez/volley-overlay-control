@@ -112,6 +112,8 @@ export interface GameActions {
   syncOverlayLocale: (locale: string) => Promise<ActionResponse>;
   /** Toggle automatic side swapping (set changes + mid-set points). */
   setAutoSwapSides: (enabled: boolean) => Promise<ActionResponse>;
+  /** Set the video link of the match on the board (``null`` removes it). */
+  setVideoUrl: (videoUrl: string | null) => Promise<ActionResponse>;
   /**
    * Update the match-rule preset (mode, points, sets). Queued like every
    * other mutation so a mode switch and an auto-swap toggle fired back to
@@ -539,6 +541,13 @@ export function useGameState(
       startMatch: () => handleAction((id, revision) => api.startMatch(id, revision)),
       setAutoSwapSides: (enabled) =>
         handleAction((id, revision) => api.setAutoSwapSides(id, enabled, revision)),
+      // Does not depend on the score, so a point scored meanwhile is no reason
+      // to refuse it. The field reports a failure itself.
+      setVideoUrl: (videoUrl) =>
+        handleAction((id, revision) => api.setVideoUrl(id, videoUrl, revision), undefined, {
+          conflictRetries: 2,
+          quiet: true,
+        }),
       setRules: (payload) => handleAction((id, revision) => api.setRules(id, payload, revision)),
       setRosters: (choice) =>
         handleAction((id, revision) => api.setBoardRosters(id, choice, revision)),

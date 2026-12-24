@@ -580,6 +580,24 @@
   justify-content: flex-end;
 }
 
+/* The reports list has four of them: one line, on a phone too. */
+.acc-row.acc-reports-actions {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 6px;
+  margin-bottom: 0;
+}
+.acc-row.acc-reports-actions a.acc-btn:has(.material-icons) {
+  text-decoration: none;
+}
+.acc-table td .acc-row.acc-reports-actions .acc-btn {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
 /* Previous / "Page x of y" / Next under a paged table. */
 .acc-row.acc-pager {
   align-items: center;

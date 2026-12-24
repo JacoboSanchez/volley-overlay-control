@@ -14,6 +14,8 @@ A report can be read four ways:
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import HTTPException, Request
 
 from app.env_vars_manager import EnvVarsManager
@@ -24,6 +26,22 @@ _WWW_AUTH = {"WWW-Authenticate": "Cookie"}
 
 def _public_mode_enabled() -> bool:
     return EnvVarsManager.get_bool_env("MATCH_REPORT_PUBLIC")
+
+
+def cookie_user_owns_payload(request: Request, payload: dict[str, Any]) -> bool:
+    """Whether the session cookie belongs to the owner of an archived match."""
+    skey = payload.get("oid")
+    if not isinstance(skey, str) or not is_valid_skey(skey):
+        return False
+    from app.auth import sessions
+    from app.db.engine import session_scope
+
+    raw = request.cookies.get(sessions.COOKIE_NAME)
+    if not raw:
+        return False
+    with session_scope() as db:
+        user = sessions.resolve_session(db, raw)
+        return user is not None and split_skey(skey)[0] == user.id
 
 
 def cookie_user_owns(request: Request, match_id: str | None) -> bool:

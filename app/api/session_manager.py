@@ -4,7 +4,7 @@ import threading
 import time
 from typing import Any
 
-from app.api import action_log
+from app.api import action_log, match_archive
 from app.api.match_rules import is_valid_mode
 from app.api.session_persistence import (
     load_session_meta,
@@ -16,6 +16,7 @@ from app.constants import SESSION_TTL_SECONDS  # re-exported
 from app.customization import Customization
 from app.game_manager import GameManager
 from app.metrics import set_active_sessions
+from app.video_url import stored_video_url
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,11 @@ class GameSession:
         # match is finished, so the control board can link straight to the
         # report. In-memory only — falls back to a DB lookup after a restart.
         self.last_match_id: str | None = None
+        # Public link to the video of the match on the board. It belongs to
+        # the match, not to the scoreboard's configuration: it is copied into
+        # the report when the match finishes and cleared by
+        # ``GameService.reset``. Persisted via session_meta.
+        self.video_url: str | None = None
         # Monotonic version of the control state. It is persisted so a process
         # restart cannot make a freshly reconnected client observe a lower
         # revision than it held before the restart. The fingerprint is
@@ -244,6 +250,7 @@ class GameSession:
                 if self.selected_team_group_id is not None else None
             ),
             "roster_ids": [self.roster_ids[1], self.roster_ids[2]],
+            "video_url": self.video_url,
             "state_revision": int(self.state_revision),
             "state_fingerprint": (
                 str(self._state_fingerprint)
@@ -302,7 +309,24 @@ class GameSession:
         if isinstance(rosters, list) and len(rosters) == 2:
             for team, raw in enumerate(rosters, start=1):
                 self.roster_ids[team] = raw if type(raw) is int else None
+        self.video_url = stored_video_url(meta.get("video_url"))
         self._restore_revision(meta)
+
+    def restore_finished_report(self) -> None:
+        """Pick the finished match's report up again after a restart.
+
+        Its owner can edit the report's video link while no session is
+        loaded, so the report's copy wins over the persisted one.
+        """
+        if self.match_finished_at is None:
+            return
+        try:
+            report = match_archive.finished_match_report(self.oid, self.match_finished_at)
+        except Exception as exc:
+            logger.warning("Could not read the finished match's report: %s", exc)
+            return
+        if report is not None:
+            self.last_match_id, self.video_url = report
 
     def _restore_revision(self, meta: dict[str, Any]) -> None:
         """Restore the persisted revision together with its fingerprint.
@@ -425,6 +449,7 @@ class SessionManager:
                     and not (k == "sets_limit" and sets_limit is not None)
                 }
                 new_session.apply_meta(fields_to_restore)
+                new_session.restore_finished_report()
                 # current_set is derived from the (already-restored)
                 # match state and the freshly-restored sets_limit.
                 new_session.current_set = new_session._compute_current_set()
