@@ -122,29 +122,14 @@ class GameStatePresenter:
         """``match_id`` of the just-finished match for the report link.
 
         Prefers the id stashed on the session when the match was archived
-        (free, in-memory); falls back to the archive index only when that is
-        missing (e.g. the session was rebuilt after a restart). A match that
+        (free, in-memory); looks its report up again only when that is
+        missing (e.g. it could not be read after a restart). A match that
         was never archived (its score was typed in) has no report: the one
         before it must not be offered in its place.
         """
-        cached = getattr(session, "last_match_id", None)
-        if cached:
-            return cached
-        if session.match_finished_at is None:
-            return None
-        try:
-            from app.api import match_archive
-
-            return match_archive.latest_match_id(
-                session.oid, since=session.match_finished_at,
-            )
-        except Exception:  # pragma: no cover - defensive
-            logger.warning(
-                "Could not resolve last match id for OID=%s",
-                getattr(session, "oid", None),
-                exc_info=True,
-            )
-            return None
+        if not session.last_match_id:
+            session.restore_finished_report()
+        return session.last_match_id
 
     @classmethod
     def _sync_table_tennis_serve(cls, session: GameSession) -> None:
@@ -308,6 +293,7 @@ class GameStatePresenter:
             obs_clients=_service(cls)._obs_client_count(session),
             controller_count=WSHub.controller_count(session.oid),
             last_match_id=(_service(cls)._resolve_last_match_id(session) if match_finished else None),
+            # After ``last_match_id``: looking the report up restores its link.
             video_url=session.video_url,
         )
         _service(cls)._apply_state_revision(session, response)

@@ -1,4 +1,4 @@
-"""Server-rendered controls of the report page: selectors and dialogs."""
+"""Server-rendered match/set selectors shared by the report panels."""
 
 from html import escape
 

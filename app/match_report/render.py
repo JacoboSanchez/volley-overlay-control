@@ -249,6 +249,13 @@ def _chip_classifier(action: str, team: object) -> tuple[str, str]:
     return (kind, _chip_glyph(kind))
 
 
+def _clock(seconds: int) -> str:
+    """``0:15`` / ``1:23:45``."""
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
 def _format_relative_ts(ts: float | None, base_ts: float | None) -> str:
     """``+0:15`` / ``+1:23:45`` style offset from the match start.
 
@@ -259,12 +266,7 @@ def _format_relative_ts(ts: float | None, base_ts: float | None) -> str:
     """
     if ts is None or base_ts is None:
         return "—"
-    delta = max(0, int(float(ts) - float(base_ts)))
-    h, rem = divmod(delta, 3600)
-    m, s = divmod(rem, 60)
-    if h:
-        return f"+{h}:{m:02d}:{s:02d}"
-    return f"+{m}:{s:02d}"
+    return f"+{_clock(max(0, int(float(ts) - float(base_ts))))}"
 
 
 def _initials(name: str) -> str:
@@ -300,6 +302,14 @@ _RALLY_KEYS = {
 }
 
 
+def _rally_info(label: str, team: str, description: str) -> str:
+    return (
+        f'<span class="rally-info" title="{html.escape(label)}">'
+        f'<strong>{html.escape(team)}</strong>'
+        f'<span>{html.escape(description)}</span></span>'
+    )
+
+
 def _point_detail(params: dict, names: tuple[str, str], locale: str, label: str) -> str:
     """The point goes to one side, but an opponent error belongs to the other."""
     team = int(params["team"])
@@ -313,28 +323,20 @@ def _point_detail(params: dict, names: tuple[str, str], locale: str, label: str)
         description += f" · {names[2 - team]}"
     if player := player_of(params):
         description += f" · #{player['number']} {player['name']}"
-    return (
-        f'<span class="rally-info" title="{html.escape(label)}">'
-        f'<strong>{html.escape(names[team - 1])}</strong>'
-        f'<span>{html.escape(description)}</span></span>'
-    )
+    return _rally_info(label, names[team - 1], description)
 
 
 def _event_detail(record: dict, names: tuple[str, str], locale: str, label: str) -> str:
     params = record["params"]
     if record["action"] == "add_point":
         return _point_detail(params, names, locale, label)
-    return (
-        f'<span class="rally-info" title="{html.escape(label)}">'
-        f'<strong>{html.escape(names[int(params["team"]) - 1])}</strong>'
-        f'<span>{html.escape(_t(locale, "legendTimeout"))}</span></span>'
-    )
+    return _rally_info(label, names[int(params["team"]) - 1], _t(locale, "legendTimeout"))
 
 
 def _play_link(link: tuple[str, int], label: str, *, visible: bool = False) -> str:
     """A link into the match video: its time, or with *visible* the label."""
     url, second = link
-    text = label if visible else _format_relative_ts(second, 0).lstrip("+")
+    text = label if visible else _clock(second)
     # What is read out includes what is seen, for control by voice.
     name = label if visible else f"{label}, {text}"
     return (

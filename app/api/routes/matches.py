@@ -274,10 +274,10 @@ def get_match(
     summary="The video of one of the caller's matches, and what editing it needs",
 )
 def get_match_video(match_id: str, user: User = Depends(require_user)) -> MatchVideoResponse:
-    summary = match_archive.load_summary(user.id, match_id)
-    payload = match_archive.load_match(match_id) if summary else None
-    if summary is None or payload is None:
+    found = match_archive.load_owned_match(user.id, match_id)
+    if found is None:
         raise HTTPException(status_code=404, detail="Match not found.")
+    summary, payload = found
     return MatchVideoResponse(
         match=summary,
         video_url=payload["video_url"],

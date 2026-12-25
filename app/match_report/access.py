@@ -28,46 +28,42 @@ def _public_mode_enabled() -> bool:
     return EnvVarsManager.get_bool_env("MATCH_REPORT_PUBLIC")
 
 
-def cookie_user_owns_payload(request: Request, payload: dict[str, Any]) -> bool:
-    """Whether the session cookie belongs to the owner of an archived match."""
-    skey = payload.get("oid")
-    if not isinstance(skey, str) or not is_valid_skey(skey):
-        return False
+def _cookie_user_id(request: Request) -> int | None:
     from app.auth import sessions
     from app.db.engine import session_scope
 
     raw = request.cookies.get(sessions.COOKIE_NAME)
     if not raw:
-        return False
+        return None
     with session_scope() as db:
         user = sessions.resolve_session(db, raw)
-        return user is not None and split_skey(skey)[0] == user.id
+        return None if user is None else user.id
+
+
+def _owner_id(payload: dict[str, Any]) -> int | None:
+    skey = payload.get("oid")
+    if not isinstance(skey, str) or not is_valid_skey(skey):
+        return None
+    return split_skey(skey)[0]
+
+
+def cookie_user_owns_payload(request: Request, payload: dict[str, Any]) -> bool:
+    """Whether the session cookie belongs to the owner of an archived match."""
+    owner_id = _owner_id(payload)
+    return owner_id is not None and _cookie_user_id(request) == owner_id
 
 
 def cookie_user_owns(request: Request, match_id: str | None) -> bool:
     """Whether the request's session cookie belongs to the report's owner."""
     if not match_id:
         return False
-    from app.auth import sessions
-    from app.db.engine import session_scope
-
-    raw = request.cookies.get(sessions.COOKIE_NAME)
-    if not raw:
+    user_id = _cookie_user_id(request)
+    if user_id is None:
         return False
-    with session_scope() as db:
-        user = sessions.resolve_session(db, raw)
-        if user is None:
-            return False
-        from app.api import match_archive
+    from app.api import match_archive
 
-        payload = match_archive.load_match(match_id)
-        if payload is None:
-            return False
-        skey = payload.get("oid")
-        if not isinstance(skey, str) or not is_valid_skey(skey):
-            return False
-        owner_id, _ = split_skey(skey)
-        return owner_id == user.id
+    payload = match_archive.load_match(match_id)
+    return payload is not None and _owner_id(payload) == user_id
 
 
 def tournament_token_grants(match_id: str | None, token: str | None) -> bool:

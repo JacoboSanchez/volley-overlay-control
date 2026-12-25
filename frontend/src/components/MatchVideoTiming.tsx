@@ -84,7 +84,8 @@ export interface MatchVideoTimingProps {
   url: string;
   draft: TimingDraft;
   onChange: (draft: TimingDraft) => void;
-  error: TimingError | null;
+  /** The form's error, which may be about one of the fields here. */
+  error: string | null;
 }
 
 /** Sets up how each point of a match opens its video: how the site writes a

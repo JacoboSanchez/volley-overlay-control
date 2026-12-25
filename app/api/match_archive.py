@@ -26,7 +26,7 @@ import datetime
 import logging
 import re
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 from sqlalchemy import ColumnElement, false, func, nullslast, or_, select, union
 from sqlalchemy import delete as sa_delete
@@ -496,12 +496,9 @@ def _latest_match_stmt(oid: str, since: float | None = None) -> Select[Any] | No
     ).limit(1)
 
 
-def latest_match_id(oid: str, since: float | None = None) -> str | None:
-    """Return the newest match id for one storage key with a scalar query.
-
-    With *since*, only a match that ended at that time or later counts.
-    """
-    stmt = _latest_match_stmt(oid, since)
+def latest_match_id(oid: str) -> str | None:
+    """Return the newest match id for one storage key with a scalar query."""
+    stmt = _latest_match_stmt(oid)
     if stmt is None:
         return None
     with session_scope() as db:
@@ -589,14 +586,15 @@ def owner_user_id(match_id: str) -> int | None:
         ).scalars().first()
 
 
-def load_summary(user_id: int, match_id: str) -> dict | None:
-    """What the reports list shows of one of *user_id*'s matches."""
+def load_owned_match(user_id: int, match_id: str) -> tuple[dict, dict] | None:
+    """One of *user_id*'s matches: what the reports list shows of it, and its
+    full snapshot."""
     with session_scope() as db:
-        row = db.execute(
-            select(*SUMMARY_COLUMNS)
+        row = db.scalars(
+            select(MatchReport)
             .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
         ).one_or_none()
-        return None if row is None else present_summary(summarize(cast(MatchReport, row)))
+        return None if row is None else (present_summary(summarize(row)), _payload(row))
 
 
 def load_match(match_id: str) -> dict | None:

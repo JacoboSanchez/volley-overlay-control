@@ -10,20 +10,18 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
 
 from app.api import match_archive
 from app.api.game_service import GameService
 from app.api.session_manager import SessionManager
 from app.bootstrap import create_app
-from app.db.engine import session_scope
-from app.db.models.report import MatchReport
 from app.match_report.stats import _collapse_undos
 from app.match_report.video import event_links, event_starts, video_moments
 from app.overlay_key import make_skey, split_skey
 from app.video_timing import VideoTiming, link_at, stored_video_timing
 from app.video_url import MAX_VIDEO_URL_LENGTH, normalize_video_url, stored_video_url
 from tests.conftest import login_client, make_user
+from tests.helpers.audit import write_audit_records
 from tests.helpers.matches import archive_match
 
 URL = "https://video.example/watch?v=abc&t=5"
@@ -345,13 +343,8 @@ LOG = [
 
 
 def _archived(user_id, log=LOG, started_at=1000.0):
-    match_id = archive_match(user_id, video_url=URL)
-    with session_scope() as db:
-        db.execute(
-            update(MatchReport).where(MatchReport.match_id == match_id)
-            .values(audit_log=log, started_at=started_at)
-        )
-    return match_id
+    write_audit_records(make_skey(user_id, "court1"), log)
+    return archive_match(user_id, video_url=URL, started_at=started_at)
 
 
 @pytest.mark.parametrize("case", LINK_CASES, ids=lambda c: c["link"])
@@ -404,7 +397,7 @@ def test_moments_to_line_up_with(owner):
     # Not the first point of set 2, though it is later.
     assert body["check"] == {"kind": "point", "at": 75, "set": 1, "score": [25, 1]}
 
-    empty = owner.get(f"/api/v1/matches/{archive_match(owner.test_user_id)}/video").json()
+    empty = owner.get(f"/api/v1/matches/{archive_match(owner.test_user_id, "court2")}/video").json()
     assert (empty["moments"], empty["check"]) == ([], None)
 
 

@@ -13,9 +13,6 @@ import MatchVideoTiming, {
 
 type FormError = TimingError | 'video.invalid' | 'video.saveFailed' | 'video.timingFailed';
 
-const isTimingError = (error: FormError | null): error is TimingError =>
-  error === 'video.pickPlatform' || error === 'video.badParam' || error === 'video.badTime';
-
 export interface MatchVideoFormProps {
   /** The match whose points can also be lined up with the video. Without it
    *  only the link is edited, and the timing is left as it is. */
@@ -147,7 +144,7 @@ export default function MatchVideoForm({
             setTiming(next);
             setError(null);
           }}
-          error={isTimingError(error) ? error : null}
+          error={error}
         />
       )}
       {error && (
