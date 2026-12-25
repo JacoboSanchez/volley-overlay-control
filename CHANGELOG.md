@@ -32,11 +32,16 @@ archive by hand.
   files fill in how the site writes a time in its links, and any other site can
   be set up with the parameter name, the time format and its place in the link.
   The next video starts with the same settings.
+- **Change the date of a match report.** The owner can set when a match was
+  played (**Change date**, in the report and in the reports list), for example
+  after scoring it later from its video. The whole report moves to that date,
+  also in the filters and events, and keeps its duration and its video times.
 
 ### Changed
 
 - Timeouts in the report's timeline show the team's name instead of its number.
-- The match report screenshot in the docs shows the owner's new **Add video** button.
+- The match report screenshot in the docs shows the owner's new **Change date**
+  and **Add video** buttons.
 
 ### Fixed
 

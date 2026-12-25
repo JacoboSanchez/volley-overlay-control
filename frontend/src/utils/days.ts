@@ -62,3 +62,10 @@ export function formatRun([first, last]: readonly [string, string], lang: string
     at(day).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
   return `${short(first)} – ${short(last)}`;
 }
+
+/** A unix time as a ``datetime-local`` field writes it, in local time. */
+export function localDateTime(seconds: number): string {
+  const d = new Date(seconds * 1000);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${ymd(d)}T${two(d.getHours())}:${two(d.getMinutes())}`;
+}

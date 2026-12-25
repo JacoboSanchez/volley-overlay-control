@@ -19,6 +19,7 @@ vi.mock('../api/reports', () => ({
   deleteMatch: vi.fn(),
   deleteMatches: vi.fn(),
   setMatchVideo: vi.fn(),
+  setMatchDate: vi.fn(),
   getMatchVideo: vi.fn(() => new Promise(() => {})),
 }));
 
@@ -807,15 +808,35 @@ describe('ReportsPage', () => {
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Watch video' })).toBeNull());
   });
 
+  it('changes the date of a match and reads the list again', async () => {
+    vi.mocked(reportsApi.setMatchDate).mockResolvedValue(undefined);
+    await renderLoaded();
+    const lists = vi.mocked(reportsApi.listReports).mock.calls.length;
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change date' })[0]!);
+    fireEvent.change(screen.getByLabelText('Match start'), {
+      target: { value: '2024-03-09T18:30' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(reportsApi.setMatchDate).toHaveBeenCalledExactlyOnceWith(
+      'm1',
+      new Date(2024, 2, 9, 18, 30).getTime() / 1000,
+    );
+    await waitFor(() =>
+      expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(lists),
+    );
+  });
+
   it.each([
-    ['/match/m9/report?lang=es', '/match/m9/report?lang=es'],
-    ['https://evil.example/match/m9/report', null],
-    ['/match/m9/reports-elsewhere', null],
-  ])('opens the video of a report and goes back to it: %s', async (back, expected) => {
+    ['video', '/match/m9/report?lang=es', '/match/m9/report?lang=es'],
+    ['date', '/match/m9/report?lang=es', '/match/m9/report?lang=es'],
+    ['video', 'https://evil.example/match/m9/report', null],
+    ['video', '/match/m9/reports-elsewhere', null],
+  ])('opens the %s of a report and goes back to it: %s', async (what, back, expected) => {
     window.history.replaceState(
       null,
       '',
-      `/reports?${new URLSearchParams({ video: 'm9', return: back })}`,
+      `/reports?${new URLSearchParams({ [what]: 'm9', return: back })}`,
     );
     vi.mocked(reportsApi.getMatchVideo).mockResolvedValue({
       match: {

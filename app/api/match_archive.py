@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import math
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -61,6 +62,7 @@ SUMMARY_COLUMNS = (
     MatchReport.match_id,
     MatchReport.user_id,
     MatchReport.oid,
+    MatchReport.started_at,
     MatchReport.ended_at,
     MatchReport.duration_s,
     MatchReport.winning_team,
@@ -111,6 +113,7 @@ def summarize(r: MatchReport) -> dict:
     return {
         "match_id": r.match_id,
         "oid": make_skey(r.user_id, r.oid),
+        "started_at": r.started_at,
         "ended_at": r.ended_at,
         "duration_s": r.duration_s,
         "winning_team": r.winning_team,
@@ -128,6 +131,19 @@ def summarize(r: MatchReport) -> dict:
     }
 
 
+# When the match really ended on its board, whatever date its report has now.
+_board_ended_at = MatchReport.ended_at - MatchReport.date_shift
+
+
+def _shifted(audit: list[Any], seconds: int) -> list[Any]:
+    if not seconds:
+        return audit
+    return [
+        {**r, "ts": r["ts"] + seconds} if isinstance(r.get("ts"), (int, float)) else r
+        for r in audit
+    ]
+
+
 def _payload(r: MatchReport) -> dict:
     timing = stored_video_timing(r.video_timing)
     return {
@@ -139,7 +155,7 @@ def _payload(r: MatchReport) -> dict:
         "winning_team": r.winning_team,
         "final_state": r.final_state or {},
         "customization": r.customization or {},
-        "audit_log": r.audit_log or [],
+        "audit_log": _shifted(r.audit_log or [], r.date_shift),
         "video_url": stored_video_url(r.video_url),
         "video_timing": None if timing is None else timing.model_dump(),
         "config": {
@@ -212,7 +228,7 @@ def amend_point(oid: str, ts: float, tags: dict) -> None:
             select(MatchReport).where(
                 MatchReport.user_id == user_id,
                 MatchReport.oid == raw_oid,
-                MatchReport.ended_at >= ts,
+                _board_ended_at >= ts,
             )
         ):
             # A new list: the JSON column does not notice changes in place.
@@ -484,13 +500,14 @@ def _latest_match_stmt(oid: str, since: float | None = None) -> Select[Any] | No
     same guarantee from its ``coalesce`` ordering; both answer "which match
     is newest?" and must agree.
 
-    *since* leaves out what ended before it (undated rows included).
+    *since*, a time of the board, leaves out what ended before it (undated
+    rows included).
     """
     stmt = _scope_predicates(select(MatchReport.match_id), oid, None)
     if stmt is None:
         return None
     if since is not None:
-        stmt = stmt.where(MatchReport.ended_at >= since)
+        stmt = stmt.where(_board_ended_at >= since)
     return stmt.order_by(
         nullslast(MatchReport.ended_at.desc()), MatchReport.id.desc(),
     ).limit(1)
@@ -555,6 +572,36 @@ def set_video(
             values["video_timing"] = None if timing is None else timing.model_dump()
         db.execute(sa_update(MatchReport).where(MatchReport.id == report.id).values(**values))
         return make_skey(user_id, report.oid)
+
+
+def set_start(user_id: int, match_id: str, started_at: float) -> bool:
+    """Move one of *user_id*'s matches in time, to start at *started_at*.
+
+    Everything moves together, so durations and the match's place in its
+    video stay. A match without a start time is moved by its end. Returns
+    whether the user has such a match.
+    """
+    with session_scope() as db:
+        report = db.scalars(
+            select(MatchReport)
+            .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
+            .options(load_only(
+                MatchReport.started_at, MatchReport.ended_at, MatchReport.date_shift,
+                raiseload=True,
+            ))
+            .with_for_update()
+        ).one_or_none()
+        if report is None:
+            return False
+        current = report.started_at if report.started_at is not None else report.ended_at
+        # Up, so that it never shows the minute before the one asked for.
+        shift = 0 if current is None else math.ceil(started_at - current)
+        db.execute(sa_update(MatchReport).where(MatchReport.id == report.id).values(
+            started_at=None if report.started_at is None else report.started_at + shift,
+            ended_at=started_at if report.ended_at is None else report.ended_at + shift,
+            date_shift=report.date_shift + shift,
+        ))
+        return True
 
 
 def last_video_time_format(user_id: int) -> VideoTimeFormat | None:

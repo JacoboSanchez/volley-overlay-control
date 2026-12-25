@@ -2031,6 +2031,10 @@ body {
   width: min(560px, calc(100vw - 5rem));
 }
 
+.match-date-dialog {
+  width: min(360px, calc(100vw - 5rem));
+}
+
 /* Taller than a phone once the timing is on. */
 .dialog-card:has(> .match-video-dialog) {
   max-height: calc(100dvh - 2rem);
@@ -2221,7 +2225,8 @@ body {
   text-decoration: none;
 }
 
-.match-video-dialog > .acc-muted {
+.match-video-dialog > .acc-muted,
+.match-date-dialog > .acc-muted {
   margin: 0 0 1rem;
 }
 

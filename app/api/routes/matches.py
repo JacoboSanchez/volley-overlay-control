@@ -21,7 +21,7 @@ from app import tournaments_service
 from app.api import match_archive
 from app.api.game_service import GameService
 from app.api.match_rules import MatchMode
-from app.api.schemas import MatchVideoRequest, MatchVideoResponse
+from app.api.schemas import MatchDateRequest, MatchVideoRequest, MatchVideoResponse
 from app.api.session_manager import SessionManager
 from app.auth.dependencies import require_user
 from app.db.engine import get_db
@@ -324,6 +324,20 @@ def _save_video(match_id: str, body: MatchVideoRequest, user: User) -> str:
     if skey is None:
         raise HTTPException(status_code=404, detail="Match not found.")
     return skey
+
+
+@router.put(
+    "/matches/{match_id}/date",
+    status_code=204,
+    summary="Change when one of the caller's matches was played",
+)
+def set_match_date(
+    match_id: str, body: MatchDateRequest, user: User = Depends(require_user),
+) -> None:
+    """Move the whole report to a new start time: its end and the time of each
+    point move with it."""
+    if not match_archive.set_start(user.id, match_id, body.started_at):
+        raise HTTPException(status_code=404, detail="Match not found.")
 
 
 @router.delete("/matches/{match_id}", status_code=204, summary="Delete one of the caller's matches")

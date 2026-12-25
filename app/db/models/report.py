@@ -35,6 +35,10 @@ class MatchReport(Base, TimestampMixin):
     started_at: Mapped[float | None] = mapped_column(Float)
     ended_at: Mapped[float | None] = mapped_column(Float)
     duration_s: Mapped[float | None] = mapped_column(Float)
+    # Seconds the owner moved the match in time. ``started_at`` and
+    # ``ended_at`` include it; ``audit_log`` keeps the times of the board, and
+    # is moved when it is read. Whole seconds, to leave no rounding behind.
+    date_shift: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     winning_team: Mapped[int | None] = mapped_column(Integer)
     final_state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     customization: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)

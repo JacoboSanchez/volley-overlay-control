@@ -1482,6 +1482,27 @@ export interface paths {
         patch: operations["update_match_api_v1_matches__match_id__patch"];
         trace?: never;
     };
+    "/api/v1/matches/{match_id}/date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change when one of the caller's matches was played
+         * @description Move the whole report to a new start time: its end and the time of each
+         *     point move with it.
+         */
+        put: operations["set_match_date_api_v1_matches__match_id__date_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/{match_id}/sign-url": {
         parameters: {
             query?: never;
@@ -2974,6 +2995,14 @@ export interface components {
             /** Must Change Password */
             must_change_password: boolean;
             user: components["schemas"]["UserOut"];
+        };
+        /**
+         * MatchDateRequest
+         * @description When an archived match started, in Unix seconds.
+         */
+        MatchDateRequest: {
+            /** Started At */
+            started_at: number;
         };
         /** MatchFacets */
         MatchFacets: {
@@ -7446,6 +7475,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MatchVideoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_match_date_api_v1_matches__match_id__date_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchDateRequest"];
             };
         };
         responses: {

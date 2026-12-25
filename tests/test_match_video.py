@@ -456,9 +456,11 @@ def test_report_links_every_point_and_timeout(owner):
 
 def test_report_leads_its_owner_to_the_form_and_back(owner):
     match_id = _archived(owner.test_user_id)
-    href = html.unescape(re.search(r'href="(/reports\?[^"]*)"', _report(owner, match_id))[1])
-    query = parse_qs(urlsplit(href).query)
-    assert query == {"video": [match_id], "return": [f"/match/{match_id}/report?lang=en"]}
+    hrefs = re.findall(r'href="(/reports\?[^"]*)"', _report(owner, match_id))
+    assert [parse_qs(urlsplit(html.unescape(href)).query) for href in hrefs] == [
+        {form: [match_id], "return": [f"/match/{match_id}/report?lang=en"]}
+        for form in ("date", "video")
+    ]
 
 
 def test_a_rally_the_recording_begins_in_opens_at_its_start():

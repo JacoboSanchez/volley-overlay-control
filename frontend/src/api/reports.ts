@@ -8,6 +8,7 @@ import type { components } from './schema';
 export interface MatchSummary {
   match_id: string;
   oid: string;
+  started_at?: number | null;
   ended_at: number | null;
   duration_s: number | null;
   winning_team: number | null;
@@ -101,6 +102,11 @@ export function listReportDays(params: ReportDaysParams = {}): Promise<{ days: s
 
 export function listReportFacets(oid?: string): Promise<ReportFacets> {
   return request('GET', `/matches/facets${oid ? `?oid=${encodeURIComponent(oid)}` : ''}`);
+}
+
+/** Move a match in time, so that it starts at *startedAt* (unix seconds). */
+export function setMatchDate(matchId: string, startedAt: number): Promise<void> {
+  return request('PUT', `/matches/${encodeURIComponent(matchId)}/date`, { started_at: startedAt });
 }
 
 /** A match's video, and what the form that edits it needs. */

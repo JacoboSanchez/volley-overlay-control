@@ -1893,6 +1893,21 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "MatchDateRequest": {
+        "description": "When an archived match started, in Unix seconds.",
+        "properties": {
+          "started_at": {
+            "minimum": 0.0,
+            "title": "Started At",
+            "type": "number"
+          }
+        },
+        "required": [
+          "started_at"
+        ],
+        "title": "MatchDateRequest",
+        "type": "object"
+      },
       "MatchFacets": {
         "properties": {
           "modes": {
@@ -13531,6 +13546,68 @@
           }
         },
         "summary": "Edit the video of one of the caller's matches",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/matches/{match_id}/date": {
+      "put": {
+        "description": "Move the whole report to a new start time: its end and the time of each\npoint move with it.",
+        "operationId": "set_match_date_api_v1_matches__match_id__date_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchDateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change when one of the caller's matches was played",
         "tags": [
           "Scoreboard API v1"
         ]

@@ -376,12 +376,16 @@ def match_report(
         + "</div></details>"
     ) if audit else ""
 
-    # The reports page has the form, and comes back to this same address.
-    edit_video_href = "/reports?" + urlencode({
-        "video": match_id,
-        "return": f"/match/{match_id}/report"
-        + (f"?{request.url.query}" if request.url.query else ""),
-    })
+    # The reports page has the forms, and comes back to this same address.
+    back = f"/match/{match_id}/report" + (f"?{request.url.query}" if request.url.query else "")
+    edit_buttons = "".join(
+        f'<a class="toolbar-link" href="/reports?'
+        f'{html.escape(urlencode({form: match_id, "return": back}), quote=True)}">'
+        f'{html.escape(_t(locale, label))}</a>'
+        for form, label in (
+            ("date", "changeDate"), ("video", "editVideo" if video_url else "addVideo"),
+        )
+    ) if is_owner else ""
 
     rendered = _REPORT_TEMPLATE.format(
         # ``locale`` derives from the ``?lang=`` param / ``Accept-Language``
@@ -439,11 +443,7 @@ def match_report(
         # No timeline, no "include it in the printout?" question.
         print_button_attrs=' aria-haspopup="dialog"' if timeline_section else "",
         print_dialog=_print_dialog(locale) if timeline_section else "",
-        edit_video_button=(
-            f'<a class="toolbar-link" href="{html.escape(edit_video_href, quote=True)}">'
-            f'{html.escape(_t(locale, "editVideo" if video_url else "addVideo"))}</a>'
-            if is_owner else ""
-        ),
+        edit_buttons=edit_buttons,
         btn_copy=html.escape(_t(locale, "copyLink")),
         btn_copy_ok=html.escape(_t(locale, "copyLinkOk")),
         btn_csv=html.escape(_t(locale, "downloadCsv")),

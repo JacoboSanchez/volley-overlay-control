@@ -617,6 +617,7 @@ REPORT_TEMPLATE = """<!doctype html>
   .timeline-set.has-video summary {{ min-height: 44px; padding-block: 0; padding-right: 170px; line-height: 44px; }}
   @media screen and (max-width: 580px) {{
     body {{ padding: 12px 10px 28px; }}
+    .toolbar .spacer {{ display: none; }}
     .report-fold, .pl-team, .tc-card, .overview > section {{ padding-inline: 10px; }}
     .hero {{ padding: 14px 8px; gap: 10px; }}
     .hero-grid {{ gap: 5px; }}
@@ -673,7 +674,7 @@ REPORT_TEMPLATE = """<!doctype html>
   <div class="toolbar" data-permalink="{permalink}">
     {tournament_back}
     <span class="spacer"></span>
-    {edit_video_button}
+    {edit_buttons}
     <button type="button" data-action="copy"
             data-default-label="{btn_copy}"
             data-ok-label="{btn_copy_ok}">{btn_copy}</button>

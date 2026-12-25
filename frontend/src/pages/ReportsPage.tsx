@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getOverlays } from '../api/overlays';
 import type { OverlayPayload } from '../api/overlays';
-import { deleteMatches, getMatchVideo, listReports, setMatchVideo } from '../api/reports';
+import {
+  deleteMatches,
+  getMatchVideo,
+  listReports,
+  setMatchDate,
+  setMatchVideo,
+} from '../api/reports';
 import type { MatchSummary } from '../api/reports';
 import { listTournaments } from '../api/tournaments';
 import type { Tournament } from '../api/tournaments';
@@ -21,6 +27,7 @@ import {
   useMatchFacets,
   useMatchFilters,
 } from '../components/MatchFilters';
+import MatchDateForm from '../components/MatchDateForm';
 import MatchVideoForm from '../components/MatchVideoForm';
 import MatchTeams, {
   MatchDuration,
@@ -52,11 +59,17 @@ const TABS: readonly Tab[] = ['reports', 'tournaments'];
 type Board = { all: true } | { all: false; oid: string };
 const ALL_BOARDS: Board = { all: true };
 
-/** The address of *matchId*'s report that led here, never any other page. */
-function reportToReturnTo(matchId: string): string | null {
+/** What of a match is being edited: its video or its date. */
+interface Editing {
+  what: 'video' | 'date';
+  match: MatchSummary;
+}
+
+/** The address of the report that led to this form, never any other page. */
+function reportToReturnTo({ what, match: { match_id: matchId } }: Editing): string | null {
   const params = new URLSearchParams(window.location.search);
   const back = params.get('return');
-  if (!back || params.get('video') !== matchId) return null;
+  if (!back || params.get(what) !== matchId) return null;
   const path = `/match/${matchId}/report`;
   return back === path || back.startsWith(`${path}?`) ? back : null;
 }
@@ -80,8 +93,8 @@ export default function ReportsPage() {
   // A scoreboard with no match at all needs no filters, only saying so —
   // which is also how the page starts, until its first list arrives.
   const [knownEmpty, setKnownEmpty] = useState(true);
-  // Bumped by a deletion: it can remove the last match of a type, a team or
-  // a day.
+  // Bumped by a deletion or a new date: either can take the last match of a
+  // type, a team or a day away.
   const [archiveVersion, setArchiveVersion] = useState(0);
   const facets = useMatchFacets(oid, board !== null, archiveVersion);
   const sel = useSelection<string>();
@@ -108,8 +121,7 @@ export default function ReportsPage() {
     new URLSearchParams(window.location.search).get('tab') === 'events' ? 'tournaments' : 'reports',
   );
   const [addOpen, setAddOpen] = useState(false);
-  // The match whose video link is being edited.
-  const [videoMatch, setVideoMatch] = useState<MatchSummary | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   // The tournament being managed; its view takes over the whole page.
   const [openTournament, setOpenTournament] = useState<number | null>(null);
 
@@ -308,15 +320,24 @@ export default function ReportsPage() {
     );
   }
 
-  // ``?video=<match>`` opens that match's video at once: it is where the
-  // report's own "Edit video" leads, and ``return`` the way back to it.
+  async function saveDate(m: MatchSummary, startedAt: number) {
+    await setMatchDate(m.match_id, startedAt);
+    // It may belong on another page, or no longer match the chosen days.
+    setArchiveVersion((v) => v + 1);
+    void load();
+  }
+
+  // ``?video=<match>`` and ``?date=<match>`` open that form at once: it is
+  // where the report's own buttons lead, and ``return`` the way back to it.
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('video');
+    const params = new URLSearchParams(window.location.search);
+    const what = params.has('date') ? 'date' : 'video';
+    const id = params.get(what);
     if (!id) return undefined;
     let current = true;
     getMatchVideo(id).then(
       ({ match }) => {
-        if (current) setVideoMatch(match);
+        if (current) setEditing({ what, match });
       },
       () => {
         if (current) toast(t('acc.reports.errorReports'), 'error');
@@ -327,9 +348,9 @@ export default function ReportsPage() {
     };
   }, [t, toast]);
 
-  function closeVideo() {
-    const back = videoMatch && reportToReturnTo(videoMatch.match_id);
-    setVideoMatch(null);
+  function closeForm() {
+    const back = editing && reportToReturnTo(editing);
+    setEditing(null);
     if (back) openPage(back);
   }
 
@@ -568,9 +589,18 @@ export default function ReportsPage() {
                               <button
                                 type="button"
                                 className="acc-btn ghost"
+                                aria-label={t('matchDate.change')}
+                                title={t('matchDate.change')}
+                                onClick={() => setEditing({ what: 'date', match: m })}
+                              >
+                                <span className="material-icons">calendar_month</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="acc-btn ghost"
                                 aria-label={t(m.video_url ? 'video.edit' : 'video.add')}
                                 title={t(m.video_url ? 'video.edit' : 'video.add')}
-                                onClick={() => setVideoMatch(m)}
+                                onClick={() => setEditing({ what: 'video', match: m })}
                               >
                                 {m.video_url ? (
                                   <span className="material-icons">edit</span>
@@ -612,20 +642,29 @@ export default function ReportsPage() {
         )}
       </TabPanel>
 
-      <Dialog open={videoMatch !== null} onClose={closeVideo} ariaLabelledBy="match-video-title">
-        {videoMatch && (
-          <div className="match-video-dialog">
-            <h3 className="dialog-title" id="match-video-title">
-              {t('video.title')}
+      <Dialog open={editing !== null} onClose={closeForm} ariaLabelledBy="match-form-title">
+        {editing && (
+          <div className={`match-${editing.what}-dialog`}>
+            <h3 className="dialog-title" id="match-form-title">
+              {t(editing.what === 'date' ? 'matchDate.title' : 'video.title')}
             </h3>
-            <p className="acc-muted">{matchLabel(videoMatch, t)}</p>
-            <MatchVideoForm
-              key={videoMatch.match_id}
-              url={videoMatch.video_url ?? null}
-              matchId={videoMatch.match_id}
-              onSave={(url, timing) => saveVideo(videoMatch, url, timing)}
-              onClose={closeVideo}
-            />
+            <p className="acc-muted">{matchLabel(editing.match, t)}</p>
+            {editing.what === 'date' ? (
+              <MatchDateForm
+                key={editing.match.match_id}
+                match={editing.match}
+                onSave={(startedAt) => saveDate(editing.match, startedAt)}
+                onClose={closeForm}
+              />
+            ) : (
+              <MatchVideoForm
+                key={editing.match.match_id}
+                url={editing.match.video_url ?? null}
+                matchId={editing.match.match_id}
+                onSave={(url, timing) => saveVideo(editing.match, url, timing)}
+                onClose={closeForm}
+              />
+            )}
           </div>
         )}
       </Dialog>

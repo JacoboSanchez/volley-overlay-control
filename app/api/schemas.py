@@ -1,4 +1,5 @@
 import re
+import time
 from typing import Annotated, Any, Literal, TypedDict, cast
 
 from pydantic import BaseModel, Field, RootModel, field_validator, model_validator
@@ -218,6 +219,20 @@ class MatchVideoRequest(VideoUrlRequest):
     """
 
     video_timing: VideoTiming | None = None
+
+
+class MatchDateRequest(BaseModel):
+    """When an archived match started, in Unix seconds."""
+
+    started_at: float = Field(ge=0, allow_inf_nan=False)
+
+    @field_validator("started_at")
+    @classmethod
+    def validate_started_at(cls, v: float) -> float:
+        # A day of margin, for a device whose clock runs ahead.
+        if v > time.time() + 86_400:
+            raise ValueError("A match cannot start in the future.")
+        return v
 
 
 class VideoMoment(BaseModel):

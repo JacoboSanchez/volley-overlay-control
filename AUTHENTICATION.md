@@ -276,6 +276,7 @@ board and cannot touch the owner's account.
 | `GET` | `/matches/{id}` | Y | Owner-only (`404` otherwise). |
 | `PATCH` | `/matches/{id}` | Y | Owner-only (`404` otherwise). Set or remove the report's public video link, and how to open it at each point. Body: `{"video_url": str \| null, "video_timing"?: {"param", "format", "position", "offset"} \| null}`. Without `video_timing` the stored one stays unless the link changes. |
 | `GET` | `/matches/{id}/video` | Y | Owner-only (`404` otherwise). The video link and timing, the time format the caller used last, and the moments to line the match up with. |
+| `PUT` | `/matches/{id}/date` | Y | Owner-only (`404` otherwise). Change when the match was played. Body: `{"started_at": unix seconds}`, not in the future. |
 | `DELETE` | `/matches/{id}` | Y | Owner-only delete (§8 / §7.1). |
 | `POST` | `/matches/{id}/sign-url` | Y | Owner mints an HMAC capability URL for the gated match report. Body: `{"ttl_seconds": int}`. Response embeds the time-bounded bearer capability `?exp=&sig=`; the signing key remains server-side in `MATCH_REPORT_SIGNING_SECRET`. |
 | `GET` / `POST` | `/tournaments` | Y | The caller's tournaments (named, shareable sets of their own match reports — §7.2). Creating one mints its `share_token`. |
@@ -780,7 +781,8 @@ Access to ``/match/{match_id}/report`` is resolved by
 
 Otherwise the route returns ``401`` (``WWW-Authenticate: Cookie``).
 Deleting a match is owner-only (``DELETE /api/v1/matches/{id}``), and so
-is editing its video link (``PATCH /api/v1/matches/{id}``). The link itself
+is editing its video link (``PATCH /api/v1/matches/{id}``) or its date
+(``PUT /api/v1/matches/{id}/date``). The link itself
 is shown to everyone who can open the report.
 
 > **Removed in the multi-user refactor:** the legacy
