@@ -114,6 +114,21 @@ describe('MatchVideoForm timing', () => {
     expect(time().value).toBe('12:34');
   });
 
+  it('asks for it too when the other video was typed before the timing loaded', async () => {
+    let arrive = (_: MatchVideoInfo) => {};
+    vi.mocked(getMatchVideo).mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    renderWithI18n(<MatchVideoForm matchId="m1" url={URL_A} onSave={onSave} onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText('Video link'), {
+      target: { value: 'https://video.example/b' },
+    });
+    arrive(info({ video_timing: { ...YOUTUBE, offset: 754 } }));
+    await screen.findByRole('checkbox');
+    expect(time().value).toBe('');
+    press('Save');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a time');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('takes any other way to write the time', async () => {
     await open(info({ video_timing: { ...YOUTUBE, offset: 754 } }));
     press('Change');

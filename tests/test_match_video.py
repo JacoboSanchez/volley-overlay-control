@@ -487,3 +487,12 @@ def test_an_undone_point_does_not_take_a_valid_one_with_it(logged):
     # Nor one of the previous set.
     undo = _event("add_point", 1410, 1, (0, 1), set_=2, undo=True)
     assert _collapse_undos([*LOG, undo]) == LOG
+
+
+def test_an_old_log_loses_an_undone_set_point():
+    # Without ``score_set`` the point that won the set is logged in the next.
+    won = _event("add_point", 1120, 1, (0, 0), set_=2)
+    undo = _event("add_point", 1130, 1, (24, 1), undo=True)
+    for record in (won, undo):
+        del record["result"]["score_set"]
+    assert _collapse_undos([won, undo]) == []

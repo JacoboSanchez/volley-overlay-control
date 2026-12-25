@@ -56,7 +56,9 @@ export default function MatchVideoForm({
       (loaded) => {
         if (!current) return;
         setInfo(loaded);
-        setTiming(timingDraft(loaded));
+        // Another link may have been typed meanwhile.
+        const typed = inputRef.current?.value.trim() ?? '';
+        setTiming(timingForLink(timingDraft(loaded), loaded, typed));
       },
       () => {
         if (current) setError('video.timingFailed');

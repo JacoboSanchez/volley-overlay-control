@@ -169,6 +169,9 @@ _COUNTERS = {"add_point": "score", "add_timeout": "timeouts", "add_set": "sets"}
 def _outlives_undo(prior: dict, undo: dict) -> bool:
     """Whether *prior* still counts after *undo*, which then reversed another
     record, one already gone from the log."""
+    if any("score_set" not in (record.get("result") or {}) for record in (prior, undo)):
+        # An old log, which kept both halves: its counters may be another set's.
+        return False
     action = prior.get("action")
     if action != "add_set":
         sets = (_result_set(prior), _result_set(undo))
