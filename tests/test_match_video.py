@@ -373,7 +373,19 @@ def test_unusable_timing_is_refused_and_never_read_back(owner, change):
 
 def test_every_event_begins_where_the_previous_one_ended():
     # The change of serve is neither linked nor a beginning.
-    assert event_starts(LOG, 1000.0) == [0.0, 31.0, None, 58.0, 75.0, 120.0]
+    assert event_starts(LOG, 1000.0) == [0.0, 31.0, None, 58.0, 75.0, 380.0]
+
+
+def test_a_set_opens_shortly_before_its_first_event():
+    won = _event("add_point", 1100, 1, (25, 20))
+    given = _event("add_set", 1100, 1, (0, 0), set_=2)
+    for end in (won, given):
+        first = _event("add_point", 1400, 2, (0, 1), set_=2)
+        second = _event("add_point", 1430, 2, (0, 2), set_=2)
+        assert event_starts([end, first, second], 1000.0)[1:] == [380.0, 400.0]
+        # Never before the previous set was over.
+        early = _event("add_timeout", 1112, 2, (0, 0), set_=2)
+        assert event_starts([end, early], 1000.0)[1] == 100.0
 
 
 def test_a_match_started_by_its_first_point_opens_a_little_earlier():
@@ -446,8 +458,8 @@ def test_report_links_every_point_and_timeout(owner):
         (f"{base}785", "Watch video: 1–1, Point — Team 2, 13:05"),
         (f"{base}812", "Watch video: Timeout — Team 2, 13:32"),
         (f"{base}829", "Watch video: 25–1, Point — Team 1, 13:49"),
-        (f"{base}874", "Watch set 2"),
-        (f"{base}874", "Watch video: 0–1, Point — Team 2, 14:34"),
+        (f"{base}1134", "Watch set 2"),
+        (f"{base}1134", "Watch video: 0–1, Point — Team 2, 18:54"),
     ]
     assert "Pick any point or timeout to watch it." in page
     # The plain button still opens the video as it was given.

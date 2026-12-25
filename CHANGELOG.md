@@ -27,7 +27,8 @@ archive by hand.
   be guessed.
 - **Open the match video at any point.** The owner can line up the video with
   the match (**Edit video**), and every point and timeout in the report's
-  timeline then opens the video where it begins: when the previous one ended.
+  timeline then opens the video where it begins: when the previous one ended,
+  or 20 seconds before the first point of a set, to skip the break.
   Presets for YouTube, PeerTube, Twitch, Vimeo, Dailymotion and plain video
   files fill in how the site writes a time in its links, and any other site can
   be set up with the parameter name, the time format and its place in the link.

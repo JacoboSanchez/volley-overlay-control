@@ -24,6 +24,10 @@ _LINKED = ("add_point", "add_timeout")
 # when that rally ends: open the video this much earlier instead.
 UNSEEN_RALLY_SECONDS = 10
 
+# The break between sets is not worth watching: the first event of a set opens
+# this long before it was logged.
+SET_START_SECONDS = 20
+
 
 def _seconds(record: dict, base_ts: float) -> float | None:
     ts = record.get("ts")
@@ -34,13 +38,15 @@ def event_starts(audit: list[dict], base_ts: float | None) -> list[float | None]
     """For each record, the second of the match at which it begins.
 
     An event is logged when it ends, so it begins where the previous one
-    ended, and the first one at the start of the match. ``None`` for a record
-    that gets no link.
+    ended, and the first one at the start of the match. After the end of a
+    set it begins ``SET_START_SECONDS`` before it was logged. ``None`` for a
+    record that gets no link.
     """
     if base_ts is None:
         return [None] * len(audit)
     starts: list[float | None] = []
     previous: float | None = None
+    last: dict = {}
     for record in audit:
         action = record.get("action")
         end = _seconds(record, base_ts)
@@ -48,9 +54,12 @@ def event_starts(audit: list[dict], base_ts: float | None) -> list[float | None]
             begin = -float(UNSEEN_RALLY_SECONDS) if end is not None and end < 1 else 0.0
         else:
             begin = previous
+            set_ended = last["action"] == "add_set" or _result_set(last) != _result_set(record)
+            if set_ended and end is not None:
+                begin = max(begin, end - SET_START_SECONDS)
         starts.append(begin if action in _LINKED else None)
         if action in _MARKERS and end is not None:
-            previous = end
+            previous, last = end, record
     return starts
 
 
@@ -105,7 +114,7 @@ def video_moments(payload: dict) -> dict[str, Any]:
     if set_one and len(set_one) < len(points):
         moments.append(moment("set_end", set_one[-1][0], set_one[-1][1]))
     # Late in the match, where a wrong offset or a cut video would show, and
-    # not the first point of a set, which opens during the break before it.
+    # not the first point of a set, which does not open at the end of another.
     inside = [
         point for before, point in pairwise(points)
         if _result_set(before[1]) == _result_set(point[1])
