@@ -181,7 +181,7 @@ PLAYER_JS = (
       }
     } else {
       const box = list.getBoundingClientRect();
-      if (row.top < box.top || row.bottom > box.bottom) list.scrollTop += row.top - box.top - row.height * 2;
+      if (row.top < box.top || row.bottom > box.bottom) list.scrollTop += row.top - box.top - box.height / 4;
       if (opening) player.scrollIntoView({ block: 'nearest' });
     }
   };
