@@ -600,6 +600,8 @@ def set_start(user_id: int, match_id: str, started_at: float) -> bool:
             started_at=None if report.started_at is None else report.started_at + shift,
             ended_at=started_at if report.ended_at is None else report.ended_at + shift,
             date_shift=report.date_shift + shift,
+            # Says nothing about its video: see ``last_video_time_format``.
+            updated_at=MatchReport.updated_at,
         ))
         return True
 

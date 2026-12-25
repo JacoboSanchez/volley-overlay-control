@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import MatchDateForm from '../components/MatchDateForm';
 import { localDateTime } from '../utils/days';
 import { renderWithI18n } from './helpers';
@@ -37,6 +37,17 @@ describe('MatchDateForm', () => {
 
   it('falls back to the end of a match without a start', () => {
     expect(open(null).value).toBe(localDateTime(START + 5400));
+  });
+
+  it('closes nothing else when it was dismissed while saving', async () => {
+    let finish = () => {};
+    onSave.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    fireEvent.change(open(), { target: { value: '2024-03-09T18:30' } });
+    save();
+    cleanup();
+    await act(async () => finish());
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('refuses an empty or future date, and keeps the form when saving fails', async () => {

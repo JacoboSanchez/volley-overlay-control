@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { MatchSummary } from '../api/reports';
 import { useAsyncRunner } from '../hooks/useAsyncAction';
 import { useI18n } from '../i18n';
@@ -19,6 +19,13 @@ export default function MatchDateForm({ match, onSave, onClose }: MatchDateFormP
   const start = match.started_at ?? match.ended_at;
   const [saved] = useState(() => (start === null ? '' : localDateTime(start)));
   const [value, setValue] = useState(saved);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -34,7 +41,8 @@ export default function MatchDateForm({ match, onSave, onClose }: MatchDateFormP
       void run(
         async () => {
           await onSave(time / 1000);
-          onClose();
+          // Dismissed while saving: another match's form may be open by now.
+          if (mounted.current) onClose();
         },
         { fallback: t('matchDate.saveFailed') },
       );

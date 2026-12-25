@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import datetime
 import time
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from app.api import action_log, match_archive
 from app.api.game_service import GameService
 from app.api.session_manager import SessionManager
 from app.bootstrap import create_app
+from app.db.engine import session_scope
+from app.db.models.report import MatchReport
 from app.match_report.video import video_moments
 from app.overlay_key import make_skey
+from app.video_timing import VideoTiming
 from tests.conftest import login_client, make_user
 from tests.helpers.audit import write_audit_records
 from tests.helpers.matches import archive_match
@@ -85,6 +90,21 @@ def test_a_match_without_a_start_moves_by_its_end(owner):
     moved = match_archive.load_match(match_id)
     assert moved["started_at"] is None
     assert PLAYED <= moved["ended_at"] < PLAYED + 1
+
+
+def test_the_next_video_still_starts_from_the_last_one_set_up(owner):
+    user_id = owner.test_user_id
+    matches = {}
+    for year, param in ((2020, "old"), (2021, "new")):
+        matches[param] = match_id = _archived(user_id)
+        timing = VideoTiming(param=param, format="seconds", position="query", offset=0)
+        match_archive.set_video(user_id, match_id, "https://video.example/a", timing)
+        with session_scope() as db:
+            db.execute(update(MatchReport).where(MatchReport.match_id == match_id).values(
+                updated_at=datetime.datetime(year, 1, 1, tzinfo=datetime.UTC),
+            ))
+    _move(owner, matches["old"], PLAYED)
+    assert match_archive.last_video_time_format(user_id).param == "new"
 
 
 @pytest.mark.parametrize("value", [-1, None, "x", 4_000_000_000])

@@ -216,6 +216,9 @@ export default function ReportsPage() {
       if (seq === loadSeq.current) setLoading(false);
     }
   }, [boardKey, days, filters.params, filtersActive, oid, page, sortDir, sortKey, t]);
+  // For what finishes later, when the filters may be others.
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     void load();
@@ -322,9 +325,11 @@ export default function ReportsPage() {
 
   async function saveDate(m: MatchSummary, startedAt: number) {
     await setMatchDate(m.match_id, startedAt);
-    // It may belong on another page, or no longer match the chosen days.
+    // It may belong on another page, or no longer match the chosen days: do
+    // not leave it ticked out of sight.
+    clearSelection();
     setArchiveVersion((v) => v + 1);
-    void load();
+    void loadRef.current();
   }
 
   // ``?video=<match>`` and ``?date=<match>`` open that form at once: it is

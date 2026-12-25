@@ -809,14 +809,23 @@ describe('ReportsPage', () => {
   });
 
   it('changes the date of a match and reads the list again', async () => {
-    vi.mocked(reportsApi.setMatchDate).mockResolvedValue(undefined);
     await renderLoaded();
-    const lists = vi.mocked(reportsApi.listReports).mock.calls.length;
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[0]!);
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+    let finish = () => {};
+    vi.mocked(reportsApi.setMatchDate).mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
     fireEvent.click(screen.getAllByRole('button', { name: 'Change date' })[0]!);
     fireEvent.change(screen.getByLabelText('Match start'), {
       target: { value: '2024-03-09T18:30' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // The list changes while it saves, and must not change back.
+    fireEvent.click(screen.getByRole('button', { name: /^Duration/ }));
+    await waitFor(() => expect(lastList()?.sort).toBe('duration'));
+    const lists = vi.mocked(reportsApi.listReports).mock.calls.length;
+    finish();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(reportsApi.setMatchDate).toHaveBeenCalledExactlyOnceWith(
       'm1',
@@ -825,6 +834,8 @@ describe('ReportsPage', () => {
     await waitFor(() =>
       expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(lists),
     );
+    expect(lastList()?.sort).toBe('duration');
+    expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
   });
 
   it.each([
