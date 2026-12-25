@@ -274,7 +274,7 @@ board and cannot touch the owner's account.
 | `GET` | `/matches/facets` | Y | Match modes and team names found in only the caller's archived matches (optionally one overlay of theirs). |
 | `POST` | `/matches/bulk-delete` | Y | Owner-scoped transactional delete of up to 100 archived match ids; ids owned by another account are ignored. |
 | `GET` | `/matches/{id}` | Y | Owner-only (`404` otherwise). |
-| `PATCH` | `/matches/{id}` | Y | Owner-only (`404` otherwise). Set or remove the report's public video link, and how to open it at each point. Body: `{"video_url": str \| null, "video_timing"?: {"param", "format", "position", "offset"} \| null}`. Without `video_timing` the stored one stays unless the link changes. |
+| `PATCH` | `/matches/{id}` | Y | Owner-only (`404` otherwise). Set or remove the report's public video link, and how to open it at each point. Body: `{"video_url": str \| null, "video_timing"?: {"param", "format", "position", "offset", "player"?} \| null}`. `player` is `{"kind": "frame" \| "video", "url", "param", "format", "position"}`, or `null` for none. Without `video_timing` the stored one stays unless the link changes. |
 | `GET` | `/matches/{id}/video` | Y | Owner-only (`404` otherwise). The video link and timing, the time format the caller used last, and the moments to line the match up with. |
 | `PUT` | `/matches/{id}/date` | Y | Owner-only (`404` otherwise). Change when the match was played. Body: `{"started_at": unix seconds}`, not in the future. |
 | `DELETE` | `/matches/{id}` | Y | Owner-only delete (§8 / §7.1). |
@@ -453,6 +453,7 @@ declarative themes (data validated against a schema, like the presets in
 | `GET` | `/metrics` | T | Prometheus exposition. Open by default; optional dedicated bearer token `METRICS_TOKEN`, or hidden with `METRICS_ENABLED=false` (§10). |
 | `GET` | `/match/{match_id}/report` | G | Print-friendly match report. `check_read_access` admits `MATCH_REPORT_PUBLIC=true`, then a valid HMAC signature, then the owner's cookie; otherwise **401** (§7.1). |
 | `GET` | `/match/{match_id}/report.csv` | G | Point-log CSV for the same match, gated identically. A signed *report* link's `exp`/`sig` open the CSV too — the signature covers `match_id\|exp`, not the path. |
+| `GET` | `/match/{match_id}/video-preview` | Y | The video player being set up in **Edit video**, for the form to show in a frame. Owner's cookie only (`404` otherwise, and with `MATCH_VIDEO_PLAYER=disabled`); `403` when opened as a page of its own. |
 | `GET` | `/matches/{public_token}` | G | Per-overlay archived-match listing. **The token is an identifier here, not a credential**: it selects the overlay (`404` if unknown), then the same gate as the report runs — `MATCH_REPORT_PUBLIC=true` or the owner's cookie, else `401`. Unlike `/follow/{public_token}`, holding the token is not sufficient. |
 | `GET` | `/event/{share_token}` | — | Public tournament page (§7.2). **The token is the credential**: it lists that tournament's matches and nothing else; unknown or regenerated tokens return `404`. Each report link it renders carries `?t=<share_token>`. |
 | `GET` | `/**` (SPA fallback) | — | Serves `index.html` for unknown paths |
@@ -717,7 +718,9 @@ Located in `app/api/middleware/security_headers.py`. Adds:
   `'unsafe-inline'` for the existing inline overlay and match-report
   scripts; string evaluation is not allowed. Frames default to `'self'`,
   with the exact HTTP(S) origin from `OVERLAY_PUBLIC_URL` added when
-  configured so a split-host overlay preview still works. `img-src`
+  configured so a split-host overlay preview still works. A match report
+  with a video player also allows the origin of that player, or `https:`
+  media for a video file, and only once its owner has set it. `img-src`
   retains `https:` because team customization accepts operator-selected
   external logo URLs. HTML responses also get `X-Frame-Options:
   SAMEORIGIN`; `/overlay/*` instead uses `frame-ancestors *` and omits

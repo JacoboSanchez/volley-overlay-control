@@ -18,7 +18,7 @@ from app.bootstrap import create_app
 from app.match_report.stats import _collapse_undos
 from app.match_report.video import event_links, event_starts, video_moments
 from app.overlay_key import make_skey, split_skey
-from app.video_timing import VideoTiming, link_at, stored_video_timing
+from app.video_timing import VideoTiming, link_at, stored_video_timing, video_player_default
 from app.video_url import MAX_VIDEO_URL_LENGTH, normalize_video_url, stored_video_url
 from tests.conftest import login_client, make_user
 from tests.helpers.audit import write_audit_records
@@ -503,3 +503,137 @@ def test_an_old_log_loses_an_undone_set_point():
     for record in (won, undo):
         del record["result"]["score_set"]
     assert _collapse_undos([won, undo]) == []
+
+
+# --- the player in the report ------------------------------------------------
+
+PLAYER = {
+    "kind": "frame", "url": "https://video.example/embed/abc?autoplay=1",
+    "param": "start", "format": "seconds", "position": "query",
+}
+
+
+def _with_player(owner, player=PLAYER):
+    match_id = _archived(owner.test_user_id)
+    response = owner.patch(
+        f"/api/v1/matches/{match_id}",
+        json={"video_url": URL, "video_timing": {**TIMING, "player": player}},
+    )
+    assert response.status_code == 204, response.text
+    return match_id
+
+
+def _csp(response, name):
+    return next((
+        part.split()[1:] for part in response.headers["content-security-policy"].split("; ")
+        if part.startswith(f"{name} ")
+    ), None)
+
+
+@pytest.mark.parametrize("value, expected", [
+    (None, "on"), ("", "on"), ("true", "on"), ("Yes", "on"), ("nonsense", "on"),
+    ("false", "off"), ("0", "off"), (" DISABLED ", "disabled"),
+])
+def test_player_default(monkeypatch, value, expected):
+    monkeypatch.delenv("MATCH_VIDEO_PLAYER", raising=False)
+    if value is not None:
+        monkeypatch.setenv("MATCH_VIDEO_PLAYER", value)
+    assert video_player_default() == expected
+
+
+@pytest.mark.parametrize("change", [
+    {"url": "http://video.example/embed"}, {"url": "javascript:alert(1)"}, {"url": ""},
+    {"url": "https://me@video.example/"}, {"kind": "object"}, {"param": "a&b"},
+])
+def test_unusable_player_is_refused(owner, change):
+    match_id = _archived(owner.test_user_id)
+    assert owner.patch(f"/api/v1/matches/{match_id}", json={
+        "video_url": URL, "video_timing": {**TIMING, "player": {**PLAYER, **change}},
+    }).status_code == 422
+
+
+def test_no_choice_is_not_the_choice_of_no_player(owner):
+    match_id = _archived(owner.test_user_id)
+    path = f"/api/v1/matches/{match_id}"
+
+    def patch(url=URL, **timing):
+        body = {"video_url": url, "video_timing": {**TIMING, **timing}}
+        assert owner.patch(path, json=body).status_code == 204
+        return owner.get(f"{path}/video").json()["video_timing"]
+
+    assert patch() == TIMING
+    assert patch(player=None) == {**TIMING, "player": None}
+    # Left out, it stays as it was...
+    assert patch(offset=5) == {**TIMING, "offset": 5, "player": None}
+    assert patch(player=PLAYER) == {**TIMING, "player": PLAYER}
+    assert patch() == {**TIMING, "player": PLAYER}
+    # ...for the same video.
+    assert patch(OTHER) == TIMING
+
+
+def test_report_plays_the_video(owner):
+    match_id = _with_player(owner)
+    response = owner.get(f"/match/{match_id}/report?lang=en")
+    page = response.text
+    embed = "https://video.example/embed/abc?autoplay=1&amp;start="
+    seconds = [754, 754, 785, 812, 829, 1134, 1134]
+    assert re.findall(r'data-player="([^"]*)"', page) == [f"{embed}{s}" for s in seconds]
+    # The links still work without the player, and nothing loads by itself.
+    assert page.count('class="play" href="https://video.example/watch') == len(seconds)
+    assert 'id="video-player"' in page
+    assert "<iframe" not in page and "<video" not in page
+    assert _csp(response, "frame-src") == ["'self'", "https://video.example"]
+    assert _csp(response, "script-src") == ["'self'", "'unsafe-inline'"]
+
+
+def test_report_plays_a_video_file(owner):
+    match_id = _with_player(owner, {**PLAYER, "kind": "video", "url": "https://f.example/m.mp4"})
+    response = owner.get(f"/match/{match_id}/report")
+    assert 'data-src="https://f.example/m.mp4"' in response.text
+    assert 'data-second="785"' in response.text
+    assert _csp(response, "media-src") == ["'self'", "https:"]
+    assert _csp(response, "frame-src") == ["'self'"]
+
+
+@pytest.mark.parametrize("player, mode", [(None, "true"), (PLAYER, "disabled")])
+def test_report_without_a_player_is_as_it_was(owner, monkeypatch, player, mode):
+    match_id = _with_player(owner, player)
+    monkeypatch.setenv("MATCH_VIDEO_PLAYER", mode)
+    response = owner.get(f"/match/{match_id}/report")
+    assert "video-player" not in response.text and "data-player" not in response.text
+    assert 'class="play"' in response.text
+    assert _csp(response, "frame-src") == ["'self'"]
+    form = owner.get(f"/api/v1/matches/{match_id}/video").json()
+    assert form["player_default"] == ("disabled" if mode == "disabled" else "on")
+
+
+def test_the_default_does_not_undo_a_choice(owner, monkeypatch):
+    match_id = _with_player(owner)
+    monkeypatch.setenv("MATCH_VIDEO_PLAYER", "false")
+    assert 'id="video-player"' in _report(owner, match_id)
+
+
+def test_own_csp_is_left_alone(owner, monkeypatch):
+    monkeypatch.setenv("SECURITY_CSP", "default-src 'self'")
+    response = owner.get(f"/match/{_with_player(owner)}/report")
+    assert response.headers["content-security-policy"] == "default-src 'self'"
+
+
+def test_only_the_owner_previews_a_player_and_only_in_a_frame(owner, monkeypatch):
+    match_id = _with_player(owner)
+    path = f"/match/{match_id}/video-preview"
+    params = {"player": json.dumps(PLAYER), "second": 90}
+    response = owner.get(path, params=params)
+    assert response.status_code == 200
+    assert 'src="https://video.example/embed/abc?autoplay=1&amp;start=90"' in response.text
+    assert _csp(response, "frame-src") == ["'self'", "https://video.example"]
+    assert response.headers["x-frame-options"] == "SAMEORIGIN"
+
+    bad = {**params, "player": json.dumps({**PLAYER, "url": "javascript:alert(1)"})}
+    assert owner.get(path, params=bad).status_code == 422
+    direct = owner.get(path, params=params, headers={"Sec-Fetch-Dest": "document"})
+    assert direct.status_code == 403
+    monkeypatch.setenv("MATCH_REPORT_PUBLIC", "true")
+    assert TestClient(create_app()).get(path, params=params).status_code == 404
+    monkeypatch.setenv("MATCH_VIDEO_PLAYER", "disabled")
+    assert owner.get(path, params=params).status_code == 404

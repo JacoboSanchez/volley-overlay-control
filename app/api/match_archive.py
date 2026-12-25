@@ -157,7 +157,7 @@ def _payload(r: MatchReport) -> dict:
         "customization": r.customization or {},
         "audit_log": _shifted(r.audit_log or [], r.date_shift),
         "video_url": stored_video_url(r.video_url),
-        "video_timing": None if timing is None else timing.model_dump(),
+        "video_timing": None if timing is None else timing.model_dump(exclude_unset=True),
         "config": {
             "points_limit": r.points_limit,
             "points_limit_last_set": r.points_limit_last_set,
@@ -548,7 +548,8 @@ def set_video(
     """Replace the (validated) video link of one of *user_id*'s matches.
 
     *timing* belongs to the video, so it goes with the link; *keep_timing*
-    leaves the stored one alone as long as the link stays the same.
+    leaves the stored one alone as long as the link stays the same, and so
+    does a *timing* that leaves out its ``player`` with the stored player.
 
     Returns the storage key of the match's board, ``None`` when the user has
     no such match.
@@ -569,7 +570,15 @@ def set_video(
         if video_url is None or (keep_timing and report.video_url != video_url):
             values["video_timing"] = None
         elif not keep_timing:
-            values["video_timing"] = None if timing is None else timing.model_dump()
+            values["video_timing"] = new = (
+                None if timing is None else timing.model_dump(exclude_unset=True)
+            )
+            stored = stored_video_timing(report.video_timing)
+            if (
+                new is not None and "player" not in new and report.video_url == video_url
+                and stored is not None and "player" in stored.model_fields_set
+            ):
+                new["player"] = stored.model_dump()["player"]
         db.execute(sa_update(MatchReport).where(MatchReport.id == report.id).values(**values))
         return make_skey(user_id, report.oid)
 
@@ -616,7 +625,7 @@ def last_video_time_format(user_id: int) -> VideoTimeFormat | None:
             .order_by(MatchReport.updated_at.desc(), MatchReport.id.desc())
             .limit(1)
         ).first())
-    return None if timing is None else VideoTimeFormat(**timing.model_dump(exclude={"offset"}))
+    return None if timing is None else VideoTimeFormat(**timing.model_dump(exclude={"offset", "player"}))
 
 
 def owner_user_id(match_id: str) -> int | None:

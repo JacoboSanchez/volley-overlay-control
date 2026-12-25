@@ -352,6 +352,17 @@ export const translations: Record<string, TranslationDict> = {
     'video.later': 'One second later',
     'video.check': 'Check: set {n}, the point for {score}',
     'video.tryIt': 'Try it',
+    'video.player': '3. Watch it in the report',
+    'video.playIn': 'Play the video inside the report',
+    'video.playInHint':
+      'Points open in a player on the page. Nothing is loaded from the video site until someone picks a point.',
+    'video.playerAddress': 'Player address',
+    'video.playerOffer': 'Use the address offered',
+    'video.playerPaste': 'Paste the address or the code from the site’s “Embed” option.',
+    'video.preview': 'Video preview',
+    'video.previewHint':
+      'If the video does not play here, its site does not allow it on other pages. Turn the player off and the points will open the site.',
+    'video.badPlayer': 'Enter the player address, starting with https://, or turn the player off.',
     'video.pickPlatform': 'Choose where the video is.',
     'video.badParam':
       'The parameter name can only have letters, numbers, dots, hyphens and underscores.',
@@ -1653,6 +1664,18 @@ export const translations: Record<string, TranslationDict> = {
     'video.later': 'Un segundo después',
     'video.check': 'Comprobación: set {n}, el punto del {score}',
     'video.tryIt': 'Probar',
+    'video.player': '3. Verlo en el informe',
+    'video.playIn': 'Reproducir el vídeo dentro del informe',
+    'video.playInHint':
+      'Los puntos se abren en un reproductor en la propia página. No se carga nada de la web del vídeo hasta que alguien elige un punto.',
+    'video.playerAddress': 'Dirección del reproductor',
+    'video.playerOffer': 'Usar la dirección propuesta',
+    'video.playerPaste': 'Pega la dirección o el código de la opción «Insertar» de la web.',
+    'video.preview': 'Vista previa del vídeo',
+    'video.previewHint':
+      'Si el vídeo no se reproduce aquí, su web no permite verlo en otras páginas. Desactiva el reproductor y los puntos abrirán la web.',
+    'video.badPlayer':
+      'Escribe la dirección del reproductor, que empiece por https://, o desactívalo.',
     'video.pickPlatform': 'Elige dónde está el vídeo.',
     'video.badParam':
       'El nombre del parámetro solo puede tener letras, números, puntos, guiones y guiones bajos.',
@@ -2967,6 +2990,17 @@ export const translations: Record<string, TranslationDict> = {
     'video.later': 'Um segundo depois',
     'video.check': 'Verificação: set {n}, o ponto do {score}',
     'video.tryIt': 'Experimentar',
+    'video.player': '3. Ver no relatório',
+    'video.playIn': 'Reproduzir o vídeo dentro do relatório',
+    'video.playInHint':
+      'Os pontos abrem num leitor na própria página. Nada é carregado do site do vídeo até alguém escolher um ponto.',
+    'video.playerAddress': 'Endereço do leitor',
+    'video.playerOffer': 'Usar o endereço proposto',
+    'video.playerPaste': 'Cole o endereço ou o código da opção “Incorporar” do site.',
+    'video.preview': 'Pré-visualização do vídeo',
+    'video.previewHint':
+      'Se o vídeo não for reproduzido aqui, o site não permite vê-lo noutras páginas. Desative o leitor e os pontos abrirão o site.',
+    'video.badPlayer': 'Introduza o endereço do leitor, a começar por https://, ou desative-o.',
     'video.pickPlatform': 'Escolha onde está o vídeo.',
     'video.badParam':
       'O nome do parâmetro só pode ter letras, números, pontos, hífenes e sublinhados.',
@@ -4272,6 +4306,17 @@ export const translations: Record<string, TranslationDict> = {
     'video.later': 'Un secondo dopo',
     'video.check': 'Verifica: set {n}, il punto del {score}',
     'video.tryIt': 'Prova',
+    'video.player': '3. Guardalo nel referto',
+    'video.playIn': 'Riproduci il video nel referto',
+    'video.playInHint':
+      'I punti si aprono in un lettore nella pagina. Nulla viene caricato dal sito del video finché qualcuno non sceglie un punto.',
+    'video.playerAddress': 'Indirizzo del lettore',
+    'video.playerOffer': 'Usa l’indirizzo proposto',
+    'video.playerPaste': 'Incolla l’indirizzo o il codice dell’opzione “Incorpora” del sito.',
+    'video.preview': 'Anteprima del video',
+    'video.previewHint':
+      'Se il video non parte qui, il suo sito non permette di vederlo in altre pagine. Disattiva il lettore e i punti apriranno il sito.',
+    'video.badPlayer': 'Inserisci l’indirizzo del lettore, che inizi con https://, o disattivalo.',
     'video.pickPlatform': 'Scegli dove si trova il video.',
     'video.badParam':
       'Il nome del parametro può contenere solo lettere, numeri, punti, trattini e trattini bassi.',
@@ -5581,6 +5626,17 @@ export const translations: Record<string, TranslationDict> = {
     'video.later': 'Une seconde plus tard',
     'video.check': 'Vérification : set {n}, le point du {score}',
     'video.tryIt': 'Essayer',
+    'video.player': '3. Le voir dans le rapport',
+    'video.playIn': 'Lire la vidéo dans le rapport',
+    'video.playInHint':
+      'Les points s’ouvrent dans un lecteur sur la page. Rien n’est chargé depuis le site de la vidéo tant que personne ne choisit un point.',
+    'video.playerAddress': 'Adresse du lecteur',
+    'video.playerOffer': 'Utiliser l’adresse proposée',
+    'video.playerPaste': 'Collez l’adresse ou le code de l’option « Intégrer » du site.',
+    'video.preview': 'Aperçu de la vidéo',
+    'video.previewHint':
+      'Si la vidéo ne se lit pas ici, son site ne l’autorise pas sur d’autres pages. Désactivez le lecteur et les points ouvriront le site.',
+    'video.badPlayer': 'Saisissez l’adresse du lecteur, commençant par https://, ou désactivez-le.',
     'video.pickPlatform': 'Choisissez où se trouve la vidéo.',
     'video.badParam':
       'Le nom du paramètre ne peut contenir que des lettres, chiffres, points, tirets et tirets bas.',
@@ -6892,6 +6948,19 @@ export const translations: Record<string, TranslationDict> = {
     'video.later': 'Eine Sekunde später',
     'video.check': 'Prüfen: Satz {n}, der Punkt zum {score}',
     'video.tryIt': 'Testen',
+    'video.player': '3. Im Bericht ansehen',
+    'video.playIn': 'Video im Bericht abspielen',
+    'video.playInHint':
+      'Punkte öffnen sich in einem Player auf der Seite. Von der Videoseite wird nichts geladen, bis jemand einen Punkt wählt.',
+    'video.playerAddress': 'Adresse des Players',
+    'video.playerOffer': 'Vorgeschlagene Adresse verwenden',
+    'video.playerPaste':
+      'Füge die Adresse oder den Code aus der Option „Einbetten“ der Website ein.',
+    'video.preview': 'Videovorschau',
+    'video.previewHint':
+      'Wenn das Video hier nicht läuft, erlaubt seine Website es nicht auf anderen Seiten. Schalte den Player aus, dann öffnen die Punkte die Website.',
+    'video.badPlayer':
+      'Gib die Adresse des Players ein, beginnend mit https://, oder schalte ihn aus.',
     'video.pickPlatform': 'Wähle, wo das Video ist.',
     'video.badParam':
       'Der Parametername darf nur Buchstaben, Ziffern, Punkte, Binde- und Unterstriche enthalten.',

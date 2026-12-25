@@ -667,7 +667,7 @@ REPORT_TEMPLATE = """<!doctype html>
     .print-hidden {{ display: none !important; }}
     @page {{ margin: 16mm; }}
   }}
-</style>
+{player_css}</style>
 </head>
 <body>
 <header>
@@ -721,7 +721,7 @@ REPORT_TEMPLATE = """<!doctype html>
   </div>
 </footer>
 
-<script>
+{player_js}<script>
 (function() {{
   // Progressive enhancement: rewrite the server-rendered UTC
   // timestamps into the viewer's locale/timezone. The UTC original
@@ -793,6 +793,7 @@ REPORT_TEMPLATE = """<!doctype html>
   // Marks the last event opened in the video, to find the way back to it.
   if (timelineSection) {{
     timelineSection.addEventListener('click', (event) => {{
+      if (event.defaultPrevented) return;  // Played on the page.
       const link = event.target.closest('a.play');
       if (!link) return;
       timelineSection.querySelectorAll('.last-played').forEach(el => el.classList.remove('last-played'));

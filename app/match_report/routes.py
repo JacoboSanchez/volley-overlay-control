@@ -37,10 +37,11 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
+from pydantic import ValidationError
 
 from app.api import match_archive
 from app.api.overlay_links_service import configured_public_url
-from app.match_report.access import check_read_access, cookie_user_owns_payload
+from app.match_report.access import check_read_access, cookie_user_owns, cookie_user_owns_payload
 from app.match_report.cards import _render_highlights
 from app.match_report.color_utils import (
     _CHART_FALLBACK_DARK,
@@ -86,7 +87,14 @@ from app.match_report.stats import (
 from app.match_report.team_charts import errors_by_cause, render_team_charts
 from app.match_report.template import REPORT_TEMPLATE as _REPORT_TEMPLATE
 from app.match_report.tournament import SHARE_HEADERS, report_context, report_url
-from app.video_timing import stored_video_timing
+from app.match_report.video_player import (
+    PLAYER_CSS,
+    PLAYER_JS,
+    player_csp,
+    render_player,
+    render_preview,
+)
+from app.video_timing import VideoPlayer, stored_video_timing, video_player_default
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +156,10 @@ def match_report(
     config = payload.get("config", {}) or {}
     video_url = payload.get("video_url")
     video_timing = stored_video_timing(payload.get("video_timing"))
+    if video_timing and video_timing.player and video_player_default() == "disabled":
+        video_timing.player = None
     timeline_video = (video_url, video_timing) if video_url and video_timing else None
+    player = video_timing.player if timeline_video and video_timing else None
     # Only the owner may edit the link, however this page was reached.
     is_owner = cookie_user_owns_payload(request, payload)
     raw_audit = payload.get("audit_log", []) or []
@@ -368,13 +379,16 @@ def match_report(
         f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}'
         + (f' {html.escape(_t(locale, "timelineVideoHint"))}' if timeline_video else "")
         + "</p>"
-        '<div class="timeline">'
+        + (f'<div class="timeline-area">{render_player(player, locale)}' if player else "")
+        + '<div class="timeline">'
         + _render_timeline(
             audit, locale, played_sets, base_ts=effective_started_at,
             names=data.names, set_scores=played_scores, video=timeline_video,
         )
-        + "</div></details>"
+        + ("</div></div></details>" if player else "</div></details>")
     ) if audit else ""
+    if not timeline_section:
+        player = None
 
     # The reports page has the forms, and comes back to this same address.
     back = f"/match/{match_id}/report" + (f"?{request.url.query}" if request.url.query else "")
@@ -451,12 +465,43 @@ def match_report(
         permalink=html.escape(permalink, quote=True),
         tournament_back=tournament_back,
         local_time_js=LOCAL_TIME_JS,
+        player_css=PLAYER_CSS if player else "",
+        player_js=PLAYER_JS if player else "",
     )
     # With the share token in its URL the page must not leak it through a
     # ``Referer`` (team logos can be third-party images) nor be indexed —
     # the same headers the event page itself sends.
+    headers = dict(SHARE_HEADERS) if tournament is not None else {}
+    if player:
+        headers["Content-Security-Policy"] = player_csp(player)
+    return HTMLResponse(content=rendered, headers=headers)
+
+
+@match_report_router.get(
+    "/match/{match_id}/video-preview",
+    response_class=HTMLResponse,
+    summary="The video player its owner is setting up, for the form",
+)
+def video_preview(
+    match_id: str, request: Request, player: str = Query(max_length=4096),
+    second: int = Query(ge=0, le=2_000_000),
+) -> HTMLResponse:
+    """The player the owner is setting up, for the form to show in a frame.
+
+    A page of its own, so that only it has to be allowed to embed a site.
+    """
+    # Not a page to be sent to: it shows whatever address its link carries.
+    if request.headers.get("sec-fetch-dest", "iframe") != "iframe":
+        raise HTTPException(status_code=403, detail="Only for the video form.")
+    if video_player_default() == "disabled" or not cookie_user_owns(request, match_id):
+        raise HTTPException(status_code=404, detail="Match not found.")
+    try:
+        parsed = VideoPlayer.model_validate_json(player)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Not a valid player.") from exc
     return HTMLResponse(
-        content=rendered, headers=SHARE_HEADERS if tournament is not None else None,
+        content=render_preview(parsed, second),
+        headers={**SHARE_HEADERS, "Content-Security-Policy": player_csp(parsed)},
     )
 
 

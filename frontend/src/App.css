@@ -2186,6 +2186,25 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.match-video-player {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.match-video-player .match-video-format {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.match-video-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: none;
+  border-radius: 8px;
+  background: #000;
+}
+
 .match-video-check {
   display: flex;
   flex-wrap: wrap;

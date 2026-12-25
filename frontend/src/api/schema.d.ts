@@ -2247,6 +2247,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/match/{match_id}/video-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The video player its owner is setting up, for the form
+         * @description The player the owner is setting up, for the form to show in a frame.
+         *
+         *     A page of its own, so that only it has to be allowed to embed a site.
+         */
+        get: operations["video_preview_match__match_id__video_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/matches/{public_token}": {
         parameters: {
             query?: never;
@@ -3035,7 +3057,8 @@ export interface components {
          * @description The video of an archived match.
          *
          *     ``video_timing`` makes the report link each point to its moment in the
-         *     video; ``null`` leaves only the plain link. Left out, the stored one stays
+         *     video; ``null`` leaves only the plain link. Its ``player`` plays them
+         *     inside the report; ``null`` turns that off. Left out, the stored one stays
          *     unless the link changes.
          */
         MatchVideoRequest: {
@@ -3056,6 +3079,11 @@ export interface components {
             };
             /** Moments */
             moments: components["schemas"]["VideoMoment"][];
+            /**
+             * Player Default
+             * @enum {string}
+             */
+            player_default: "on" | "off" | "disabled";
             video_timing: components["schemas"]["VideoTiming"] | null;
             /** Video Url */
             video_url: string | null;
@@ -3837,6 +3865,31 @@ export interface components {
             set?: number | null;
         };
         /**
+         * VideoPlayer
+         * @description A player to show inside the report, and how its address takes a time.
+         */
+        VideoPlayer: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "seconds" | "seconds_unit" | "units" | "clock";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "frame" | "video";
+            /** Param */
+            param: string;
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "query" | "fragment";
+            /** Url */
+            url: string;
+        };
+        /**
          * VideoTimeFormat
          * @description How a video site writes a time in its links.
          */
@@ -3868,6 +3921,7 @@ export interface components {
             offset: number;
             /** Param */
             param: string;
+            player?: components["schemas"]["VideoPlayer"] | null;
             /**
              * Position
              * @enum {string}
@@ -9134,6 +9188,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_preview_match__match_id__video_preview_get: {
+        parameters: {
+            query: {
+                player: string;
+                second: number;
+            };
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
                 };
             };
             /** @description Validation Error */

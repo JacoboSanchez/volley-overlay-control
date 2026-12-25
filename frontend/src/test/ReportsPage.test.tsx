@@ -861,6 +861,7 @@ describe('ReportsPage', () => {
       video_url: null,
       video_timing: null,
       last_format: null,
+      player_default: 'on',
       moments: [],
       check: null,
     });

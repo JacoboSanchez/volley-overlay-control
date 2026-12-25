@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import MatchVideoPlayer from './MatchVideoPlayer';
 import type { MatchVideoInfo } from '../api/reports';
 import { useI18n } from '../i18n';
 import {
@@ -7,11 +8,13 @@ import {
   isTimeParam,
   parseClock,
   TIME_FORMATS,
+  presetOf,
   VIDEO_PRESETS,
   videoLinkAt,
   type VideoTimeFormat,
   type VideoTiming,
 } from '../utils/videoTiming';
+import { playerChoice } from '../utils/videoPlayer';
 import { isVideoUrl } from '../utils/videoUrl';
 
 type Moment = MatchVideoInfo['moments'][number];
@@ -30,12 +33,17 @@ export interface TimingDraft {
   offset: number | null;
   /** The text of the time field, which belongs to the moment. */
   time: string;
+  /** Whether the report plays the video; ``null`` until the owner chooses. */
+  player: boolean | null;
+  /** The player's address as typed; ``null`` for the one that is offered. */
+  address: string | null;
 }
 
-export type TimingError = 'video.pickPlatform' | 'video.badParam' | 'video.badTime';
+export type TimingError =
+  'video.pickPlatform' | 'video.badParam' | 'video.badTime' | 'video.badPlayer';
 
 export function timingDraft({ video_timing, last_format, moments }: MatchVideoInfo): TimingDraft {
-  const { offset = null, ...format } = video_timing ?? {};
+  const { offset = null, player, ...format } = video_timing ?? {};
   return {
     on: video_timing !== null,
     format: video_timing ? (format as VideoTimeFormat) : last_format,
@@ -44,6 +52,8 @@ export function timingDraft({ video_timing, last_format, moments }: MatchVideoIn
     moment: 0,
     offset,
     time: offset === null ? '' : timeAt(offset, moments[0]),
+    player: player === undefined ? null : player !== null,
+    address: null,
   };
 }
 
@@ -61,12 +71,22 @@ export function timingForLink(draft: TimingDraft, info: MatchVideoInfo, url: str
 }
 
 /** The timing to store — ``null`` when it is off — or what is missing. */
-export function readTiming(draft: TimingDraft): VideoTiming | null | TimingError {
+export function readTiming(
+  draft: TimingDraft,
+  info: MatchVideoInfo,
+  url: string,
+): VideoTiming | null | TimingError {
   if (!draft.on) return null;
   if (!draft.format) return 'video.pickPlatform';
   if (!isTimeParam(draft.format.param)) return 'video.badParam';
   if (draft.offset === null) return 'video.badTime';
-  return { ...draft.format, offset: draft.offset };
+  const timing = { ...draft.format, offset: draft.offset };
+  // Left out, the server keeps what it has: nothing, or a player that cannot
+  // be used now.
+  if (info.player_default === 'disabled') return timing;
+  const { on, player } = playerChoice(draft, info, url);
+  if (on) return player ? { ...timing, player } : 'video.badPlayer';
+  return draft.player === null ? timing : { ...timing, player: null };
 }
 
 /** Empty for a moment that was over before the recording began. */
@@ -74,9 +94,6 @@ function timeAt(offset: number, moment: Moment | undefined): string {
   const second = offset + (moment?.at ?? 0);
   return second < 0 ? '' : clock(second);
 }
-
-const sameFormat = (a: VideoTimeFormat, b: VideoTimeFormat) =>
-  a.param === b.param && a.format === b.format && a.position === b.position;
 
 export interface MatchVideoTimingProps {
   info: MatchVideoInfo;
@@ -91,7 +108,7 @@ export interface MatchVideoTimingProps {
 /** Sets up how each point of a match opens its video: how the site writes a
  *  time in a link, and where in the video the match is. */
 export default function MatchVideoTiming({
-  info: { moments, check },
+  info,
   url,
   draft,
   onChange,
@@ -99,12 +116,13 @@ export default function MatchVideoTiming({
 }: MatchVideoTimingProps) {
   const { t } = useI18n();
   const id = useId();
+  const { moments, check } = info;
   const { format, offset } = draft;
   const set = (change: Partial<TimingDraft>) => onChange({ ...draft, ...change });
   const setFormat = (change: Partial<VideoTimeFormat>) =>
     format && set({ format: { ...format, ...change }, other: false });
 
-  const preset = format && !draft.other && VIDEO_PRESETS.find((p) => sameFormat(p, format));
+  const preset = presetOf(draft);
   const chosen = preset ? preset.key : format && 'other';
   const platforms = [
     ...VIDEO_PRESETS.map((p) => ({
@@ -115,6 +133,7 @@ export default function MatchVideoTiming({
           format: { param: p.param, format: p.format, position: p.position },
           other: false,
           details: false,
+          address: null,
         }),
     })),
     {
@@ -125,6 +144,7 @@ export default function MatchVideoTiming({
           format: format ?? { param: 't', format: 'seconds', position: 'query' },
           other: true,
           details: true,
+          address: null,
         }),
     },
   ];
@@ -314,6 +334,16 @@ export default function MatchVideoTiming({
               </div>
             </div>
           </div>
+          {format && info.player_default !== 'disabled' && (
+            <MatchVideoPlayer
+              info={info}
+              url={url}
+              draft={draft}
+              onChange={onChange}
+              second={example}
+              invalid={error === 'video.badPlayer'}
+            />
+          )}
           {check && link && isVideoUrl(url.trim()) && (
             <div className="match-video-check">
               <div>

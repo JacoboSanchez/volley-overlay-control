@@ -24,6 +24,14 @@ export const VIDEO_PRESETS = [
   { key: 'file', label: null, param: 't', format: 'seconds', position: 'fragment' },
 ] as const satisfies readonly (VideoTimeFormat & { key: string; label: string | null })[];
 
+export const sameFormat = (a: VideoTimeFormat, b: VideoTimeFormat) =>
+  a.param === b.param && a.format === b.format && a.position === b.position;
+
+/** The platform chosen in the form, if it is one of the presets. */
+export function presetOf({ format, other }: { format: VideoTimeFormat | null; other: boolean }) {
+  return (!other && format && VIDEO_PRESETS.find((p) => sameFormat(p, format))) || null;
+}
+
 export const TIME_FORMATS: readonly VideoTimeFormat['format'][] = [
   'seconds',
   'seconds_unit',

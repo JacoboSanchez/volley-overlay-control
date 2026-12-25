@@ -71,6 +71,7 @@ services:
       # Open the print match-report routes to anonymous reads (off = owner cookie
       # or owner-minted signed URL only).
       MATCH_REPORT_PUBLIC: ${MATCH_REPORT_PUBLIC:-false}
+      MATCH_VIDEO_PLAYER: ${MATCH_VIDEO_PLAYER:-true}
       # ---- Match defaults ----
       MATCH_GAME_POINTS: ${MATCH_GAME_POINTS:-25}
       MATCH_GAME_POINTS_LAST_SET: ${MATCH_GAME_POINTS_LAST_SET:-15}

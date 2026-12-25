@@ -30,6 +30,7 @@ from app.match_report.signing import make_signed_query
 from app.match_report.video import video_moments
 from app.overlay_key import make_skey
 from app.overlay_lifecycle import OverlayLifecycleBusy, overlay_lifecycle_gate
+from app.video_timing import video_player_default
 
 router = APIRouter()
 
@@ -271,6 +272,8 @@ def get_match(
 @router.get(
     "/matches/{match_id}/video",
     response_model=MatchVideoResponse,
+    # A ``player`` nobody has chosen yet is left out, not ``null``.
+    response_model_exclude_unset=True,
     summary="The video of one of the caller's matches, and what editing it needs",
 )
 def get_match_video(match_id: str, user: User = Depends(require_user)) -> MatchVideoResponse:
@@ -283,6 +286,7 @@ def get_match_video(match_id: str, user: User = Depends(require_user)) -> MatchV
         video_url=payload["video_url"],
         video_timing=payload["video_timing"],
         last_format=match_archive.last_video_time_format(user.id),
+        player_default=video_player_default(),
         **video_moments(payload),
     )
 

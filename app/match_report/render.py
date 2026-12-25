@@ -21,8 +21,9 @@ from app.match_report.i18n import t as _t
 from app.match_report.players import player_of
 from app.match_report.stats import _is_score_action, _result_set, _running_score_pair
 from app.match_report.video import event_links
+from app.match_report.video_player import play_attrs
 from app.team_names import raw_team_name, team_placeholder
-from app.video_timing import VideoTiming
+from app.video_timing import VideoPlayer, VideoTiming
 
 
 def __getattr__(name: str) -> Any:
@@ -333,14 +334,18 @@ def _event_detail(record: dict, names: tuple[str, str], locale: str, label: str)
     return _rally_info(label, names[int(params["team"]) - 1], _t(locale, "legendTimeout"))
 
 
-def _play_link(link: tuple[str, int], label: str, *, visible: bool = False) -> str:
-    """A link into the match video: its time, or with *visible* the label."""
+def _play_link(
+    link: tuple[str, int], label: str, player: VideoPlayer | None, *, visible: bool = False,
+) -> str:
+    """A link into the match video: its time, or with *visible* the label.
+
+    With a *player*, the page's script plays it there instead."""
     url, second = link
     text = label if visible else _clock(second)
     # What is read out includes what is seen, for control by voice.
     name = label if visible else f"{label}, {text}"
     return (
-        f'<a class="play" href="{html.escape(url, quote=True)}" target="_blank" '
+        f'<a class="play" href="{html.escape(url, quote=True)}"{play_attrs(player, second)} target="_blank" '
         f'rel="noopener noreferrer" aria-label="{html.escape(name, quote=True)}">'
         '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 14 14" fill="currentColor">'
         f'<path d="M3 1l9 6-9 6z"/></svg><span>{html.escape(text)}</span></a>'
@@ -368,7 +373,8 @@ def _render_timeline(
     an anchor.
 
     *video* is the match video's link and timing: with it, every point and
-    timeout links to the moment of the video where it begins.
+    timeout links to the moment of the video where it begins, or plays it on
+    the page if that timing has a player.
     """
     if not audit:
         return f'<em>{html.escape(_t(locale, "noAudit"))}</em>'
@@ -381,6 +387,7 @@ def _render_timeline(
         )
 
     video_links = event_links(audit, base_ts, video)
+    player = video[1].player if video else None
 
     by_set: dict[int, list[dict]] = {}
     orphans: list[dict] = []
@@ -420,7 +427,7 @@ def _render_timeline(
         play = ""
         if link := video_links.get(id(record)):
             score_text = f"{running[0]}–{running[1]}, " if running and running_html else ""
-            play = _play_link(link, f'{_t(locale, "watchVideo")}: {score_text}{label}')
+            play = _play_link(link, f'{_t(locale, "watchVideo")}: {score_text}{label}', player)
         return (
             f'<li class="timeline-li chip-{chip_kind}{" has-video" if play else ""}">{chip_glyph}'
             f'<span class="ts">{html.escape(rel)}</span>'
@@ -436,7 +443,7 @@ def _render_timeline(
             score = f'<b>{a}–{b}</b>'
         # Beside the fold, not in it: its heading is a control already.
         watch = next((
-            _play_link(video_links[id(r)], _t(locale, "watchSet", n=set_num), visible=True)
+            _play_link(video_links[id(r)], _t(locale, "watchSet", n=set_num), player, visible=True)
             for r in records if id(r) in video_links
         ), "")
         blocks.append(

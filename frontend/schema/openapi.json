@@ -1967,7 +1967,7 @@
         "type": "object"
       },
       "MatchVideoRequest": {
-        "description": "The video of an archived match.\n\n``video_timing`` makes the report link each point to its moment in the\nvideo; ``null`` leaves only the plain link. Left out, the stored one stays\nunless the link changes.",
+        "description": "The video of an archived match.\n\n``video_timing`` makes the report link each point to its moment in the\nvideo; ``null`` leaves only the plain link. Its ``player`` plays them\ninside the report; ``null`` turns that off. Left out, the stored one stays\nunless the link changes.",
         "properties": {
           "video_timing": {
             "anyOf": [
@@ -2032,6 +2032,15 @@
             "title": "Moments",
             "type": "array"
           },
+          "player_default": {
+            "enum": [
+              "on",
+              "off",
+              "disabled"
+            ],
+            "title": "Player Default",
+            "type": "string"
+          },
           "video_timing": {
             "anyOf": [
               {
@@ -2059,6 +2068,7 @@
           "video_url",
           "video_timing",
           "last_format",
+          "player_default",
           "moments",
           "check"
         ],
@@ -4101,6 +4111,55 @@
         "title": "VideoMoment",
         "type": "object"
       },
+      "VideoPlayer": {
+        "description": "A player to show inside the report, and how its address takes a time.",
+        "properties": {
+          "format": {
+            "enum": [
+              "seconds",
+              "seconds_unit",
+              "units",
+              "clock"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "frame",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "param": {
+            "pattern": "^[A-Za-z0-9_.-]{1,32}$",
+            "title": "Param",
+            "type": "string"
+          },
+          "position": {
+            "enum": [
+              "query",
+              "fragment"
+            ],
+            "title": "Position",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "param",
+          "format",
+          "position",
+          "kind",
+          "url"
+        ],
+        "title": "VideoPlayer",
+        "type": "object"
+      },
       "VideoTimeFormat": {
         "description": "How a video site writes a time in its links.",
         "properties": {
@@ -4159,6 +4218,16 @@
             "pattern": "^[A-Za-z0-9_.-]{1,32}$",
             "title": "Param",
             "type": "string"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoPlayer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "position": {
             "enum": [
@@ -17116,6 +17185,67 @@
           }
         },
         "summary": "Point-log CSV export for an archived match"
+      }
+    },
+    "/match/{match_id}/video-preview": {
+      "get": {
+        "description": "The player the owner is setting up, for the form to show in a frame.\n\nA page of its own, so that only it has to be allowed to embed a site.",
+        "operationId": "video_preview_match__match_id__video_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "player",
+            "required": true,
+            "schema": {
+              "maxLength": 4096,
+              "title": "Player",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "second",
+            "required": true,
+            "schema": {
+              "maximum": 2000000,
+              "minimum": 0,
+              "title": "Second",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The video player its owner is setting up, for the form"
       }
     },
     "/matches/{public_token}": {

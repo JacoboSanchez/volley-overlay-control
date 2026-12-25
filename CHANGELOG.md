@@ -33,6 +33,16 @@ archive by hand.
   files fill in how the site writes a time in its links, and any other site can
   be set up with the parameter name, the time format and its place in the link.
   The next video starts with the same settings.
+- **Watch the match video inside the report.** Picking a point or a timeout
+  plays it in a player on the page, beside the timeline or, on a phone, above
+  it, with buttons for the previous and the next one. The address of the player
+  is filled in for YouTube, PeerTube and video files, and for any other site
+  the owner can paste the one it offers for embedding. **Edit video** has the
+  switch and a preview. Nothing is loaded from the video site until someone
+  picks a point. The new `MATCH_VIDEO_PLAYER` variable decides whether the
+  player starts on for each match (`true`, the default), starts off (`false`)
+  or is not available at all (`disabled`). Videos lined up before this change
+  keep opening on their site until the owner saves them again.
 - **Change the date of a match report.** The owner can set when a match was
   played (**Change date**, in the report and in the reports list), for example
   after scoring it later from its video. The whole report moves to that date,

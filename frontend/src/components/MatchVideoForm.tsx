@@ -85,7 +85,7 @@ export default function MatchVideoForm({
       inputRef.current?.focus();
       return;
     }
-    const nextTiming = next && timing ? readTiming(timing) : undefined;
+    const nextTiming = next && info && timing ? readTiming(timing, info, next) : undefined;
     if (typeof nextTiming === 'string') {
       setError(nextTiming);
       return;
@@ -126,7 +126,11 @@ export default function MatchVideoForm({
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
-          if (info && timing) setTiming(timingForLink(timing, info, e.target.value.trim()));
+          if (info && timing) {
+            // An address typed for the player was the other link's.
+            const next = { ...timing, address: null };
+            setTiming(timingForLink(next, info, e.target.value.trim()));
+          }
           setError(null);
         }}
         aria-invalid={error === 'video.invalid'}

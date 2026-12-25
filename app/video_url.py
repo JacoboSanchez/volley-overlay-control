@@ -44,6 +44,18 @@ def normalize_video_url(value: str | None) -> str | None:
     return url
 
 
+def normalize_player_url(value: str) -> str:
+    """The address of an embedded player, which goes in a page of ours.
+
+    Only ``https``: browsers load nothing else in a page served that way. And
+    no user name, which has no place in it.
+    """
+    url = normalize_video_url(value)
+    if url is None or urlsplit(url).scheme != "https" or urlsplit(url).username is not None:
+        raise ValueError("The player address must start with https://.")
+    return url
+
+
 def stored_video_url(value: object) -> str | None:
     """A link read back from storage, ``None`` when it is missing or unsafe."""
     if not isinstance(value, str):

@@ -5,16 +5,18 @@ import MatchVideoForm from '../components/MatchVideoForm';
 import { clock, parseClock, VIDEO_PRESETS, videoLinkAt } from '../utils/videoTiming';
 import cases from './fixtures/videoLinks.json';
 import { renderWithI18n } from './helpers';
+import { offeredAddress, pastedAddress } from '../utils/videoPlayer';
 
 vi.mock('../api/reports', () => ({ getMatchVideo: vi.fn() }));
 
 const URL_A = 'https://video.example/watch?v=a';
 const YOUTUBE = { param: 't', format: 'seconds', position: 'query' } as const;
 const info = (overrides: Partial<MatchVideoInfo> = {}): MatchVideoInfo => ({
-  match: {} as MatchVideoInfo['match'],
+  match: { match_id: 'm1' } as MatchVideoInfo['match'],
   video_url: URL_A,
   video_timing: null,
   last_format: null,
+  player_default: 'on',
   moments: [
     { kind: 'start', at: 0, set: null, score: null },
     { kind: 'point', at: 31, set: 1, score: [1, 0] },
@@ -122,7 +124,7 @@ describe('MatchVideoForm timing', () => {
       target: { value: 'https://video.example/b' },
     });
     arrive(info({ video_timing: { ...YOUTUBE, offset: 754 } }));
-    await screen.findByRole('checkbox');
+    await screen.findByRole('checkbox', { name: 'Open the video at any point' });
     expect(time().value).toBe('');
     press('Save');
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a time');
@@ -163,5 +165,139 @@ describe('MatchVideoForm timing', () => {
     await waitFor(() => expect(getMatchVideo).toHaveBeenCalled());
     await Promise.resolve();
     expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});
+
+describe('the player in the report', () => {
+  const VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
+  const PLAYER = {
+    url: 'https://www.youtube.com/embed/abcdefghijk?autoplay=1',
+    kind: 'frame',
+    param: 'start',
+    format: 'seconds',
+    position: 'query',
+  } as const;
+  const timed = (player?: typeof PLAYER | null) => ({
+    video_url: VIDEO,
+    video_timing: { ...YOUTUBE, offset: 754, ...(player !== undefined && { player }) },
+  });
+  const playIn = () => screen.queryByRole('checkbox', { name: /inside the report/ });
+  const address = () => screen.getByRole('textbox', { name: 'Player address' });
+  async function openVideo(overrides: Partial<MatchVideoInfo>) {
+    vi.mocked(getMatchVideo).mockResolvedValue(info(overrides));
+    renderWithI18n(<MatchVideoForm matchId="m1" url={VIDEO} onSave={onSave} onClose={onClose} />);
+    await screen.findByRole('checkbox', { name: 'Open the video at any point' });
+  }
+  async function saved() {
+    press('Save');
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    return onSave.mock.calls[0]![1] as { player?: unknown };
+  }
+
+  it.each([
+    ['youtube', 'https://youtu.be/abcdefghijk?t=5', PLAYER.url],
+    ['youtube', 'https://www.youtube.com/live/abcdefghijk?si=x', PLAYER.url],
+    ['youtube', 'https://www.youtube.com/playlist?list=abcdefghijk', null],
+    [
+      'peertube',
+      'https://pt.example/w/abcDEF123',
+      'https://pt.example/videos/embed/abcDEF123?autoplay=1',
+    ],
+    ['peertube', 'http://pt.example/w/abcDEF123', null],
+    ['peertube', 'https://pt.example/w/p/abcDEF123', null],
+    ['file', 'https://files.example/match.mp4', 'https://files.example/match.mp4'],
+    ['vimeo', 'https://vimeo.com/123456789', null],
+  ] as const)('%s: %s', (preset, link, expected) => {
+    expect(offeredAddress(preset, link)).toBe(expected);
+  });
+
+  it('takes the address out of the code a site gives', () => {
+    expect(pastedAddress(' <iframe width="1" src="//p.example/e/1?a=1&amp;b=2"></iframe>')).toBe(
+      'https://p.example/e/1?a=1&b=2',
+    );
+    expect(pastedAddress('https://p.example/e/1 ')).toBe('https://p.example/e/1');
+  });
+
+  it('starts on, with the address of the site', async () => {
+    await openVideo(timed());
+    expect(playIn()).toBeChecked();
+    expect(screen.getByText(`${PLAYER.url}&start=3044`)).toBeInTheDocument();
+    expect((await saved()).player).toEqual(PLAYER);
+  });
+
+  it('starts off, without that being a choice', async () => {
+    await openVideo({ ...timed(), player_default: 'off' });
+    expect(playIn()).not.toBeChecked();
+    expect(await saved()).not.toHaveProperty('player');
+  });
+
+  it('keeps what the owner chose, whatever the default', async () => {
+    await openVideo({ ...timed(PLAYER), player_default: 'off' });
+    expect(playIn()).toBeChecked();
+    fireEvent.click(playIn()!);
+    expect((await saved()).player).toBeNull();
+  });
+
+  it('stays off once turned off', async () => {
+    await openVideo(timed(null));
+    expect(playIn()).not.toBeChecked();
+    expect((await saved()).player).toBeNull();
+  });
+
+  it('is not offered when it is disabled', async () => {
+    await openVideo({ ...timed(PLAYER), player_default: 'disabled' });
+    expect(playIn()).toBeNull();
+    expect(await saved()).not.toHaveProperty('player');
+  });
+
+  it('needs an address for any other site', async () => {
+    await openVideo(timed());
+    press('Twitch');
+    expect(playIn()).not.toBeChecked();
+    fireEvent.click(playIn()!);
+    press('Save');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the player address');
+    const url = 'https://player.twitch.tv/?video=1&parent=me.example';
+    fireEvent.change(address(), { target: { value: url } });
+    expect((await saved()).player).toEqual({
+      url,
+      kind: 'frame',
+      param: 'time',
+      format: 'units',
+      position: 'query',
+    });
+  });
+
+  it('keeps an edited address until the link changes', async () => {
+    const own = { ...PLAYER, url: 'https://www.youtube-nocookie.com/embed/abcdefghijk' };
+    await openVideo(timed(own as never));
+    expect(screen.getByText(`${own.url}?start=3044`)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Video link'), {
+      target: { value: 'https://youtu.be/zyxwvutsrqp' },
+    });
+    setTime('1:00');
+    expect((await saved()).player).toEqual({
+      ...PLAYER,
+      url: 'https://www.youtube.com/embed/zyxwvutsrqp?autoplay=1',
+    });
+  });
+
+  it('can be emptied and typed again', async () => {
+    await openVideo(timed());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change' })[1]!);
+    fireEvent.change(address(), { target: { value: '' } });
+    expect(playIn()).toBeChecked();
+    press('Use the address offered');
+    expect((await saved()).player).toEqual(PLAYER);
+  });
+
+  it('is tried in the form', async () => {
+    await openVideo(timed());
+    expect(document.querySelector('iframe')).toBeNull();
+    press('Video preview');
+    const src = new URL(screen.getByTitle('Video preview').getAttribute('src')!, 'https://me');
+    expect(src.pathname).toBe('/match/m1/video-preview');
+    expect(JSON.parse(src.searchParams.get('player')!)).toEqual(PLAYER);
+    expect(src.searchParams.get('second')).toBe('3044');
   });
 });

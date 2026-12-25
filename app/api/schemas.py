@@ -8,7 +8,7 @@ from app.db.models.preset import Preset
 from app.db.models.roster import PlayerRoster
 from app.db.models.team import Team
 from app.id_validation import API_OID_PATTERN
-from app.video_timing import VideoTimeFormat, VideoTiming
+from app.video_timing import PlayerDefault, VideoTimeFormat, VideoTiming
 from app.video_url import normalize_video_url
 
 # Ids are 32-bit integer primary keys; bounding them turns an out-of-range
@@ -214,7 +214,8 @@ class MatchVideoRequest(VideoUrlRequest):
     """The video of an archived match.
 
     ``video_timing`` makes the report link each point to its moment in the
-    video; ``null`` leaves only the plain link. Left out, the stored one stays
+    video; ``null`` leaves only the plain link. Its ``player`` plays them
+    inside the report; ``null`` turns that off. Left out, the stored one stays
     unless the link changes.
     """
 
@@ -252,6 +253,9 @@ class MatchVideoResponse(BaseModel):
     video_timing: VideoTiming | None
     # The time format the caller used last, to start from.
     last_format: VideoTimeFormat | None
+    # Whether the player in the report starts on or off when ``video_timing``
+    # has no ``player`` yet, or is not available (``MATCH_VIDEO_PLAYER``).
+    player_default: PlayerDefault
     # Moments to line the match up with the video. Empty when the match has
     # no point-by-point log, and so nothing to link.
     moments: list[VideoMoment]
