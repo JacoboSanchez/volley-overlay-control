@@ -19,15 +19,23 @@ archive by hand.
 - **Link to the match video.** A match can carry a public link to its video,
   on any platform. The owner and anyone with the control link can set it
   before or during the match, at the top of **Links** (in the settings and
-  behind the share button). When the match ends it moves to the match report, which shows a
-  **Watch video** button, and **Reset** leaves the field empty for the next
-  match. After that only the owner can add, change or remove it: from the
+  behind the share button). When the match ends it moves to the match report,
+  which shows a **Watch video** button, and **Reset** leaves the field empty
+  for the next match. After that only the owner can add, change or remove it: from the
   reports list, from the report itself or from the board until it is reset.
   The public bookmark of a board only shows the link, because its address can
   be guessed.
+- **Open the match video at any point.** The owner can line up the video with
+  the match (**Edit video**), and every point and timeout in the report's
+  timeline then opens the video where it begins: when the previous one ended.
+  Presets for YouTube, PeerTube, Twitch, Vimeo, Dailymotion and plain video
+  files fill in how the site writes a time in its links, and any other site can
+  be set up with the parameter name, the time format and its place in the link.
+  The next video starts with the same settings.
 
 ### Changed
 
+- Timeouts in the report's timeline show the team's name instead of its number.
 - The match report screenshot in the docs shows the owner's new **Add video** button.
 
 ### Fixed
@@ -35,6 +43,8 @@ archive by hand.
 - A match ended by typing in its final score or by lowering the number of
   sets, which creates no report, no longer offers the previous match's report
   as its own.
+- Undoing a mistaken point, timeout or set more than a few seconds later no
+  longer also removes the team's previous one from the match report.
 
 ## [7.9.1] - 2026-12-24
 

@@ -274,7 +274,8 @@ board and cannot touch the owner's account.
 | `GET` | `/matches/facets` | Y | Match modes and team names found in only the caller's archived matches (optionally one overlay of theirs). |
 | `POST` | `/matches/bulk-delete` | Y | Owner-scoped transactional delete of up to 100 archived match ids; ids owned by another account are ignored. |
 | `GET` | `/matches/{id}` | Y | Owner-only (`404` otherwise). |
-| `PATCH` | `/matches/{id}` | Y | Owner-only (`404` otherwise). Set or remove the report's public video link. Body: `{"video_url": str \| null}`. |
+| `PATCH` | `/matches/{id}` | Y | Owner-only (`404` otherwise). Set or remove the report's public video link, and how to open it at each point. Body: `{"video_url": str \| null, "video_timing"?: {"param", "format", "position", "offset"} \| null}`. Without `video_timing` the stored one stays unless the link changes. |
+| `GET` | `/matches/{id}/video` | Y | Owner-only (`404` otherwise). The video link and timing, the time format the caller used last, and the moments to line the match up with. |
 | `DELETE` | `/matches/{id}` | Y | Owner-only delete (§8 / §7.1). |
 | `POST` | `/matches/{id}/sign-url` | Y | Owner mints an HMAC capability URL for the gated match report. Body: `{"ttl_seconds": int}`. Response embeds the time-bounded bearer capability `?exp=&sig=`; the signing key remains server-side in `MATCH_REPORT_SIGNING_SECRET`. |
 | `GET` / `POST` | `/tournaments` | Y | The caller's tournaments (named, shareable sets of their own match reports — §7.2). Creating one mints its `share_token`. |

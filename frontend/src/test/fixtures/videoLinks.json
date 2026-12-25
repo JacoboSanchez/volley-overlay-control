@@ -1,0 +1,82 @@
+[
+  {
+    "url": "https://v.example/watch?v=a",
+    "param": "t",
+    "format": "seconds",
+    "position": "query",
+    "second": 3044,
+    "link": "https://v.example/watch?v=a&t=3044"
+  },
+  {
+    "url": "https://v.example/w/a",
+    "param": "start",
+    "format": "units",
+    "position": "query",
+    "second": 3044,
+    "link": "https://v.example/w/a?start=50m44s"
+  },
+  {
+    "url": "https://v.example/w/a",
+    "param": "t",
+    "format": "units",
+    "position": "query",
+    "second": 3723,
+    "link": "https://v.example/w/a?t=1h2m3s"
+  },
+  {
+    "url": "https://v.example/w/a",
+    "param": "t",
+    "format": "units",
+    "position": "query",
+    "second": 3600,
+    "link": "https://v.example/w/a?t=1h0m0s"
+  },
+  {
+    "url": "https://v.example/w/a",
+    "param": "t",
+    "format": "units",
+    "position": "query",
+    "second": 9,
+    "link": "https://v.example/w/a?t=9s"
+  },
+  {
+    "url": "https://v.example/a",
+    "param": "t",
+    "format": "units",
+    "position": "fragment",
+    "second": 102,
+    "link": "https://v.example/a#t=1m42s"
+  },
+  {
+    "url": "https://v.example/a#t=5&x=1",
+    "param": "t",
+    "format": "seconds",
+    "position": "fragment",
+    "second": 0,
+    "link": "https://v.example/a#x=1&t=0"
+  },
+  {
+    "url": "https://v.example/a?t=5&v=%C3%A9&%74=6#top",
+    "param": "t",
+    "format": "seconds_unit",
+    "position": "query",
+    "second": 61,
+    "link": "https://v.example/a?v=%C3%A9&t=61s#top"
+  },
+  {
+    "url": "https://v.example/a?",
+    "param": "at",
+    "format": "clock",
+    "position": "query",
+    "second": 3723,
+    "link": "https://v.example/a?at=01:02:03"
+  },
+  {
+    "url": "https://v.example/a?list=t&time=1",
+    "param": "t",
+    "format": "clock",
+    "position": "query",
+    "second": 59,
+    "link": "https://v.example/a?list=t&time=1&t=00:00:59"
+  }
+]

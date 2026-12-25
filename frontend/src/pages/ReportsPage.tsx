@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getOverlays } from '../api/overlays';
 import type { OverlayPayload } from '../api/overlays';
-import { deleteMatches, listReports, setMatchVideo } from '../api/reports';
+import { deleteMatches, getMatchVideo, listReports, setMatchVideo } from '../api/reports';
 import type { MatchSummary } from '../api/reports';
 import { listTournaments } from '../api/tournaments';
 import type { Tournament } from '../api/tournaments';
@@ -37,6 +37,8 @@ import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmProvider';
 import { useSelection } from '../hooks/useSelection';
 import { useI18n } from '../i18n';
+import { openPage } from '../utils/openPage';
+import type { VideoTiming } from '../utils/videoTiming';
 import TournamentsPanel from './TournamentsPanel';
 import TournamentView from './TournamentView';
 
@@ -49,6 +51,15 @@ const TABS: readonly Tab[] = ['reports', 'tournaments'];
  *  ``null`` (the state's start) means the overlays have not loaded yet. */
 type Board = { all: true } | { all: false; oid: string };
 const ALL_BOARDS: Board = { all: true };
+
+/** The address of *matchId*'s report that led here, never any other page. */
+function reportToReturnTo(matchId: string): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const back = params.get('return');
+  if (!back || params.get('video') !== matchId) return null;
+  const path = `/match/${matchId}/report`;
+  return back === path || back.startsWith(`${path}?`) ? back : null;
+}
 
 export default function ReportsPage() {
   const { t } = useI18n();
@@ -290,11 +301,36 @@ export default function ReportsPage() {
     await deleteIds(ids);
   }
 
-  async function saveVideo(m: MatchSummary, url: string | null) {
-    await setMatchVideo(m.match_id, url);
+  async function saveVideo(m: MatchSummary, url: string | null, timing?: VideoTiming | null) {
+    await setMatchVideo(m.match_id, url, timing);
     setMatches((rows) =>
       rows.map((row) => (row.match_id === m.match_id ? { ...row, video_url: url } : row)),
     );
+  }
+
+  // ``?video=<match>`` opens that match's video at once: it is where the
+  // report's own "Edit video" leads, and ``return`` the way back to it.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('video');
+    if (!id) return undefined;
+    let current = true;
+    getMatchVideo(id).then(
+      ({ match }) => {
+        if (current) setVideoMatch(match);
+      },
+      () => {
+        if (current) toast(t('acc.reports.errorReports'), 'error');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [t, toast]);
+
+  function closeVideo() {
+    const back = videoMatch && reportToReturnTo(videoMatch.match_id);
+    setVideoMatch(null);
+    if (back) openPage(back);
   }
 
   function selectTab(next: Tab) {
@@ -576,11 +612,7 @@ export default function ReportsPage() {
         )}
       </TabPanel>
 
-      <Dialog
-        open={videoMatch !== null}
-        onClose={() => setVideoMatch(null)}
-        ariaLabelledBy="match-video-title"
-      >
+      <Dialog open={videoMatch !== null} onClose={closeVideo} ariaLabelledBy="match-video-title">
         {videoMatch && (
           <div className="match-video-dialog">
             <h3 className="dialog-title" id="match-video-title">
@@ -590,8 +622,9 @@ export default function ReportsPage() {
             <MatchVideoForm
               key={videoMatch.match_id}
               url={videoMatch.video_url ?? null}
-              onSave={(url) => saveVideo(videoMatch, url)}
-              onClose={() => setVideoMatch(null)}
+              matchId={videoMatch.match_id}
+              onSave={(url, timing) => saveVideo(videoMatch, url, timing)}
+              onClose={closeVideo}
             />
           </div>
         )}

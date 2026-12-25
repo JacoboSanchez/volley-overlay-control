@@ -329,7 +329,8 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/audit?oid=X[&limit=N]` | Most-recent records from the per-overlay action audit log |
 | `/api/v1/audit/consistency?oid=X` | Replay the audit log and report where it disagrees with live state (`app/api/audit_replay.py`) |
 | `/api/v1/matches[?oid=X]` | List archived match snapshots (newest first) |
-| `/api/v1/matches/{match_id}` | Full archived snapshot (final_state, customization, audit_log, config, video_url). `PATCH` — owner edits the video link, also on the board that still shows the match |
+| `/api/v1/matches/{match_id}` | Full archived snapshot (final_state, customization, audit_log, config, video_url). `PATCH` — owner edits the video link and `video_timing`, also on the board that still shows the match |
+| `/api/v1/matches/{match_id}/video` | What the video form needs: link, timing, the last time format used and the moments to line up. `app/video_timing.py` builds the timed links and `frontend/src/utils/videoTiming.ts` mirrors it (shared cases in `frontend/src/test/fixtures/videoLinks.json`); presets exist only in the frontend. `app/match_report/video.py` decides where each event begins |
 | `/api/v1/game/amend-point` | Correct the point type or player of a recorded point (and of its archived report) |
 | `/api/v1/game/undo` | Pop the last forward add_point/add_set/add_timeout and reverse it |
 | `/api/v1/ws?oid=X` | Control WebSocket for real-time state updates |

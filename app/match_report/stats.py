@@ -109,6 +109,26 @@ def _trim_pregame(audit: list[dict]) -> list[dict]:
     return audit[idx:] if idx is not None else []
 
 
+def _effective_started_at(payload: dict, audit: list[dict]) -> float | None:
+    """The match anchor both report surfaces measure time from.
+
+    ``session.match_started_at`` is set by the explicit Start-match
+    button or implicitly by the first scored point, then archived as
+    ``payload.started_at``. Either source is the moment the *match*
+    really began; we just trust it. Legacy snapshots (no anchor
+    stored) fall back to the first scoring action in the (already
+    trimmed) audit so the report still has something honest to show.
+    """
+    payload_started = payload.get("started_at")
+    if isinstance(payload_started, (int, float)):
+        return float(payload_started)
+    for record in audit:
+        ts = record.get("ts")
+        if isinstance(ts, (int, float)):
+            return float(ts)
+    return None
+
+
 def _played_set_count(final_state: dict, fallback: int) -> int:
     """Highest set N with non-zero scoring data, clamped to *fallback*.
 
@@ -142,6 +162,26 @@ def _played_set_count(final_state: dict, fallback: int) -> int:
     return min(highest, fallback) if fallback > 0 else highest
 
 
+# The counter of its team that each action raises.
+_COUNTERS = {"add_point": "score", "add_timeout": "timeouts", "add_set": "sets"}
+
+
+def _outlives_undo(prior: dict, undo: dict) -> bool:
+    """Whether *prior* still counts after *undo*, which then reversed another
+    record, one already gone from the log."""
+    action = prior.get("action")
+    if action != "add_set":
+        sets = (_result_set(prior), _result_set(undo))
+        if None not in sets and sets[0] != sets[1]:
+            return True
+    side = f'team_{(undo.get("params") or {}).get("team")}'
+    before, after = (
+        ((record.get("result") or {}).get(side) or {}).get(_COUNTERS.get(action or ""))
+        for record in (prior, undo)
+    )
+    return isinstance(before, int) and isinstance(after, int) and before <= after
+
+
 def _collapse_undos(audit: list[dict]) -> list[dict]:
     """Drop both halves of every ``undo`` pair from the rendered
     timeline so undone actions never appear in the report.
@@ -152,7 +192,8 @@ def _collapse_undos(audit: list[dict]) -> list[dict]:
       ``action_log.pop_last_forward`` already removed the original
       forward physically and the audit-log just carries the
       trailing undo record. The orphan undo is dropped because
-      the action it referenced no longer exists.
+      the action it referenced no longer exists, and the team's
+      previous one stays (see ``_outlives_undo``).
     * Legacy / archived audit logs that still hold both a forward
       record and the explicit undo that reversed it — typically
       from pre-unification snapshots or replay-style fixtures. We
@@ -184,7 +225,8 @@ def _collapse_undos(audit: list[dict]) -> list[dict]:
                 and prior_params.get("team") == team
                 and not prior_params.get("undo")
             ):
-                del out[index]
+                if not _outlives_undo(prior, record):
+                    del out[index]
                 break
         # No matching forward → orphan undo. Already not appended
         # above; nothing else to do.

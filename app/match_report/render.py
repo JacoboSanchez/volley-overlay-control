@@ -20,7 +20,9 @@ from app.match_report import color_utils as _color_utils
 from app.match_report.i18n import t as _t
 from app.match_report.players import player_of
 from app.match_report.stats import _is_score_action, _result_set, _running_score_pair
+from app.match_report.video import event_links
 from app.team_names import raw_team_name, team_placeholder
+from app.video_timing import VideoTiming
 
 
 def __getattr__(name: str) -> Any:
@@ -318,10 +320,36 @@ def _point_detail(params: dict, names: tuple[str, str], locale: str, label: str)
     )
 
 
+def _event_detail(record: dict, names: tuple[str, str], locale: str, label: str) -> str:
+    params = record["params"]
+    if record["action"] == "add_point":
+        return _point_detail(params, names, locale, label)
+    return (
+        f'<span class="rally-info" title="{html.escape(label)}">'
+        f'<strong>{html.escape(names[int(params["team"]) - 1])}</strong>'
+        f'<span>{html.escape(_t(locale, "legendTimeout"))}</span></span>'
+    )
+
+
+def _play_link(link: tuple[str, int], label: str, *, visible: bool = False) -> str:
+    """A link into the match video: its time, or with *visible* the label."""
+    url, second = link
+    text = label if visible else _format_relative_ts(second, 0).lstrip("+")
+    # What is read out includes what is seen, for control by voice.
+    name = label if visible else f"{label}, {text}"
+    return (
+        f'<a class="play" href="{html.escape(url, quote=True)}" target="_blank" '
+        f'rel="noopener noreferrer" aria-label="{html.escape(name, quote=True)}">'
+        '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 14 14" fill="currentColor">'
+        f'<path d="M3 1l9 6-9 6z"/></svg><span>{html.escape(text)}</span></a>'
+    )
+
+
 def _render_timeline(
     audit: list[dict], locale: str, set_count: int,
     *, base_ts: float | None = None, names: tuple[str, str] | None = None,
     set_scores: tuple[tuple[int, int], ...] = (),
+    video: tuple[str, VideoTiming] | None = None,
 ) -> str:
     """Group the audit by set and emit running-score-aware list items.
 
@@ -336,6 +364,9 @@ def _render_timeline(
     after Start-match reads ``+5:00``, not ``+0:00``. Falls back
     to the first audit record's ts for legacy snapshots without
     an anchor.
+
+    *video* is the match video's link and timing: with it, every point and
+    timeout links to the moment of the video where it begins.
     """
     if not audit:
         return f'<em>{html.escape(_t(locale, "noAudit"))}</em>'
@@ -346,6 +377,8 @@ def _render_timeline(
              if isinstance(r.get("ts"), (int, float))),
             None,
         )
+
+    video_links = event_links(audit, base_ts, video)
 
     by_set: dict[int, list[dict]] = {}
     orphans: list[dict] = []
@@ -375,17 +408,21 @@ def _render_timeline(
         params = record.get("params") or {}
         team = params.get("team")
         detail = html.escape(label)
-        if names and action == "add_point" and team in (1, 2):
-            detail = _point_detail(params, names, locale, label)
+        if names and team in (1, 2) and action in ("add_point", "add_timeout"):
+            detail = _event_detail(record, names, locale, label)
         chip_kind, chip_icon = _chip_classifier(action, team)
         chip_glyph = (
             f'<span class="chip-glyph chip-glyph-{chip_kind}" '
             f'aria-hidden="true">{html.escape(chip_icon)}</span>'
         )
+        play = ""
+        if link := video_links.get(id(record)):
+            score_text = f"{running[0]}–{running[1]}, " if running and running_html else ""
+            play = _play_link(link, f'{_t(locale, "watchVideo")}: {score_text}{label}')
         return (
-            f'<li class="timeline-li chip-{chip_kind}">{chip_glyph}'
+            f'<li class="timeline-li chip-{chip_kind}{" has-video" if play else ""}">{chip_glyph}'
             f'<span class="ts">{html.escape(rel)}</span>'
-            f'{detail}{running_html}</li>'
+            f'{detail}{running_html}{play}</li>'
         )
 
     for set_num in ordered_keys:
@@ -395,8 +432,13 @@ def _render_timeline(
         if 1 <= set_num <= len(set_scores):
             a, b = set_scores[set_num - 1]
             score = f'<b>{a}–{b}</b>'
+        # Beside the fold, not in it: its heading is a control already.
+        watch = next((
+            _play_link(video_links[id(r)], _t(locale, "watchSet", n=set_num), visible=True)
+            for r in records if id(r) in video_links
+        ), "")
         blocks.append(
-            f'<section class="timeline-set"><details><summary>'
+            f'<section class="timeline-set{" has-video" if watch else ""}">{watch}<details><summary>'
             f'<h3>{html.escape(_t(locale, "groupedSetLabel", n=set_num))}</h3>'
             f'{score}</summary><ol>{items}</ol></details></section>'
         )

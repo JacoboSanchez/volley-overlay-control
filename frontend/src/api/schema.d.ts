@@ -1475,8 +1475,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Edit the video link of one of the caller's matches
-         * @description Set or remove (``null``) the public video link shown in the report.
+         * Edit the video of one of the caller's matches
+         * @description Set or remove (``null``) the public video link shown in the report, and
+         *     how to open that video at each point (``video_timing``).
          */
         patch: operations["update_match_api_v1_matches__match_id__patch"];
         trace?: never;
@@ -1499,6 +1500,23 @@ export interface paths {
          *     owner may mint one.
          */
         post: operations["sign_match_url_api_v1_matches__match_id__sign_url_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/{match_id}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The video of one of the caller's matches, and what editing it needs */
+        get: operations["get_match_video_api_v1_matches__match_id__video_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2984,6 +3002,36 @@ export interface components {
             team_2_set_point: boolean;
         };
         /**
+         * MatchVideoRequest
+         * @description The video of an archived match.
+         *
+         *     ``video_timing`` makes the report link each point to its moment in the
+         *     video; ``null`` leaves only the plain link. Left out, the stored one stays
+         *     unless the link changes.
+         */
+        MatchVideoRequest: {
+            video_timing?: components["schemas"]["VideoTiming"] | null;
+            /** Video Url */
+            video_url: string | null;
+        };
+        /**
+         * MatchVideoResponse
+         * @description What the form that edits a match's video needs.
+         */
+        MatchVideoResponse: {
+            check: components["schemas"]["VideoMoment"] | null;
+            last_format: components["schemas"]["VideoTimeFormat"] | null;
+            /** Match */
+            match: {
+                [key: string]: unknown;
+            };
+            /** Moments */
+            moments: components["schemas"]["VideoMoment"][];
+            video_timing: components["schemas"]["VideoTiming"] | null;
+            /** Video Url */
+            video_url: string | null;
+        };
+        /**
          * OverlayOut
          * @description One of the caller's overlays.
          */
@@ -3738,6 +3786,64 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VideoMoment
+         * @description A moment of a match, ``at`` whole seconds from its start.
+         */
+        VideoMoment: {
+            /** At */
+            at: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "start" | "point" | "set_end";
+            /** Score */
+            score?: [
+                number,
+                number
+            ] | null;
+            /** Set */
+            set?: number | null;
+        };
+        /**
+         * VideoTimeFormat
+         * @description How a video site writes a time in its links.
+         */
+        VideoTimeFormat: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "seconds" | "seconds_unit" | "units" | "clock";
+            /** Param */
+            param: string;
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "query" | "fragment";
+        };
+        /**
+         * VideoTiming
+         * @description A :class:`VideoTimeFormat` plus where the match is in the video.
+         */
+        VideoTiming: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "seconds" | "seconds_unit" | "units" | "clock";
+            /** Offset */
+            offset: number;
+            /** Param */
+            param: string;
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "query" | "fragment";
         };
         /**
          * VideoUrlRequest
@@ -7339,7 +7445,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VideoUrlRequest"];
+                "application/json": components["schemas"]["MatchVideoRequest"];
             };
         };
         responses: {
@@ -7386,6 +7492,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: string | number;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_match_video_api_v1_matches__match_id__video_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchVideoResponse"];
                 };
             };
             /** @description Validation Error */

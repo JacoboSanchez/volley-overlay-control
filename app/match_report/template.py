@@ -137,16 +137,6 @@ REPORT_TEMPLATE = """<!doctype html>
     min-width: 40px; padding: 0; border-color: transparent; background: transparent;
     color: var(--muted); font-size: 22px; line-height: 1;
   }}
-  .video-edit {{ width: min(92vw, 460px); }}
-  .video-edit label {{ display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 600; }}
-  .video-edit input {{
-    box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; font: inherit;
-    font-size: 16px; border: 1px solid var(--border); border-radius: 10px;
-    background: var(--bg); color: var(--fg);
-  }}
-  .video-edit .hint {{ margin: 8px 0 0; }}
-  .video-edit .video-error {{ margin: 8px 0 0; font-size: 14px; font-weight: 600; }}
-  .video-edit .video-remove {{ margin-right: auto; }}
   .toolbar .phase-chip {{
     display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px;
     border-radius: 999px; background: var(--surface2); color: var(--muted); font-size: 13px;
@@ -607,6 +597,24 @@ REPORT_TEMPLATE = """<!doctype html>
   .timeline-set .rally-info {{ display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }}
   .timeline-set .rally-info span {{ color: var(--muted); }}
   .timeline-set li .running {{ color: var(--fg); font-weight: 600; }}
+  /* Links into the match video. The whole row is the target. */
+  .timeline-set .play {{
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none;
+    min-height: 32px; min-width: 84px; padding: 0 12px; border: 1px solid var(--border);
+    border-radius: 999px; color: var(--fg); font-size: 13px; font-weight: 600;
+    font-variant-numeric: tabular-nums; text-decoration: none;
+  }}
+  .timeline-set li.has-video {{ position: relative; align-items: center; min-height: 44px; flex-wrap: nowrap; }}
+  .timeline-set li.has-video .play {{ margin-left: auto; }}
+  .timeline-set li.has-video .running + .play {{ margin-left: 8px; }}
+  .timeline-set li.has-video .play::after {{ content: ""; position: absolute; inset: 0; border-radius: 6px; }}
+  .timeline-set li.has-video:hover, .timeline-set li.last-played {{ background: var(--surface2); }}
+  .timeline-set li.has-video:hover .play, .timeline-set .last-played > .play, .timeline-set > .play:hover {{
+    background: var(--fg); color: var(--bg);
+  }}
+  .timeline-set.has-video {{ position: relative; }}
+  .timeline-set.has-video > .play {{ position: absolute; top: 4px; right: 8px; min-height: 36px; }}
+  .timeline-set.has-video summary {{ min-height: 44px; padding-block: 0; padding-right: 170px; line-height: 44px; }}
   @media screen and (max-width: 580px) {{
     body {{ padding: 12px 10px 28px; }}
     .report-fold, .pl-team, .tc-card, .overview > section {{ padding-inline: 10px; }}
@@ -625,11 +633,16 @@ REPORT_TEMPLATE = """<!doctype html>
     .rally-info {{ grid-column: 1; grid-row: 1 / 3; }}
     .timeline-set li:has(.rally-info) .ts {{ grid-column: 2; grid-row: 2; margin: 0; font-size: 11px; text-align: right; }}
     .rally-info + .running {{ grid-column: 2; grid-row: 1; text-align: right; }}
+    .timeline-set li.has-video:has(.rally-info) {{ grid-template-columns: 1fr auto auto; }}
+    .timeline-set .play {{ min-width: 36px; width: 36px; min-height: 36px; padding: 0; }}
+    .timeline-set .play span {{ display: none; }}
+    .timeline-set li.has-video .rally-info ~ .play {{ grid-column: 3; grid-row: 1 / 3; margin-left: 6px; }}
+    .timeline-set.has-video summary {{ padding-right: 52px; }}
     .h2h th, .h2h td {{ padding: 8px 4px; overflow-wrap: anywhere; }}
   }}
   @media print {{
     body {{ padding: 0; max-width: none; background: #fff; }}
-    .toolbar, .more-block, .print-ask, .watch-video {{ display: none; }}
+    .toolbar, .more-block, .print-ask, .watch-video, .timeline-set .play {{ display: none; }}
     .video-print {{ display: block; }}
     .timeline {{ max-height: none; overflow: visible; }}
     .hero, .card, .highlights {{ break-inside: avoid; }}
@@ -668,7 +681,6 @@ REPORT_TEMPLATE = """<!doctype html>
     <a class="toolbar-link" href="{csv_href}" download>{btn_csv}</a>
   </div>
   {print_dialog}
-  {video_dialog}
   <h1 class="sr-only">{match_label}</h1>
 </header>
 
@@ -777,52 +789,13 @@ REPORT_TEMPLATE = """<!doctype html>
     }});
   }}
 
-  // Only on the owner's page: set, change or remove the match video link.
-  const videoEdit = document.getElementById('video-edit');
-  if (videoEdit) {{
-    const form = videoEdit.querySelector('form');
-    const input = videoEdit.querySelector('input');
-    const error = videoEdit.querySelector('.video-error');
-    const buttons = [...videoEdit.querySelectorAll('button')];
-    const showError = (key) => {{
-      error.textContent = key ? error.getAttribute(key) : '';
-      error.hidden = !key;
-      input.setAttribute('aria-invalid', key === 'data-invalid' ? 'true' : 'false');
-    }};
-    const save = async (url) => {{
-      showError(null);
-      buttons.forEach(b => {{ b.disabled = true; }});
-      try {{
-        const res = await fetch(videoEdit.getAttribute('data-endpoint'), {{
-          method: 'PATCH',
-          credentials: 'same-origin',
-          headers: {{ 'Content-Type': 'application/json' }},
-          body: JSON.stringify({{ video_url: url }}),
-        }});
-        if (res.ok) {{
-          window.location.reload();
-          return;
-        }}
-        showError(res.status === 422 ? 'data-invalid' : 'data-failed');
-      }} catch (e) {{
-        showError('data-failed');
-      }}
-      buttons.forEach(b => {{ b.disabled = false; }});
-      input.focus();
-    }};
-    form.addEventListener('submit', (event) => {{
-      event.preventDefault();
-      save(input.value);
-    }});
-    videoEdit.addEventListener('click', (event) => {{
-      const target = event.target.closest('button[data-video]');
-      if (!target) return;
-      if (target.getAttribute('data-video') === 'remove') save(null);
-      else videoEdit.close();
-    }});
-    videoEdit.addEventListener('close', () => {{
-      input.value = input.defaultValue;
-      showError(null);
+  // Marks the last event opened in the video, to find the way back to it.
+  if (timelineSection) {{
+    timelineSection.addEventListener('click', (event) => {{
+      const link = event.target.closest('a.play');
+      if (!link) return;
+      timelineSection.querySelectorAll('.last-played').forEach(el => el.classList.remove('last-played'));
+      link.parentElement.classList.add('last-played');
     }});
   }}
   toolbar.addEventListener('click', async (event) => {{
@@ -841,11 +814,6 @@ REPORT_TEMPLATE = """<!doctype html>
         const question = ask.querySelector('.print-ask-q');
         printReport(window.confirm(question ? question.textContent : ''));
       }}
-      return;
-    }}
-    if (action === 'edit-video') {{
-      if (typeof videoEdit.showModal === 'function') videoEdit.showModal();
-      else videoEdit.setAttribute('open', '');
       return;
     }}
     if (action === 'copy') {{

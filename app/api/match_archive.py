@@ -26,7 +26,7 @@ import datetime
 import logging
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import ColumnElement, false, func, nullslast, or_, select, union
 from sqlalchemy import delete as sa_delete
@@ -43,6 +43,7 @@ from app.db.models.report import MatchReport
 from app.db.models.tournament import TournamentMatch
 from app.overlay_key import is_valid_skey, make_skey, split_skey
 from app.team_names import MAX_TEAM_FILTER, stored_team_name, team_search_key
+from app.video_timing import VideoTimeFormat, VideoTiming, stored_video_timing
 from app.video_url import stored_video_url
 
 logger = logging.getLogger(__name__)
@@ -128,6 +129,7 @@ def summarize(r: MatchReport) -> dict:
 
 
 def _payload(r: MatchReport) -> dict:
+    timing = stored_video_timing(r.video_timing)
     return {
         "match_id": r.match_id,
         "oid": make_skey(r.user_id, r.oid),
@@ -139,6 +141,7 @@ def _payload(r: MatchReport) -> dict:
         "customization": r.customization or {},
         "audit_log": r.audit_log or [],
         "video_url": stored_video_url(r.video_url),
+        "video_timing": None if timing is None else timing.model_dump(),
         "config": {
             "points_limit": r.points_limit,
             "points_limit_last_set": r.points_limit_last_set,
@@ -524,20 +527,50 @@ def video_url_of(match_id: str) -> str | None:
         ).scalar_one_or_none())
 
 
-def set_video_url(user_id: int, match_id: str, video_url: str | None) -> str | None:
+def set_video(
+    user_id: int, match_id: str, video_url: str | None,
+    timing: VideoTiming | None = None, *, keep_timing: bool = False,
+) -> str | None:
     """Replace the (validated) video link of one of *user_id*'s matches.
+
+    *timing* belongs to the video, so it goes with the link; *keep_timing*
+    leaves the stored one alone as long as the link stays the same.
 
     Returns the storage key of the match's board, ``None`` when the user has
     no such match.
     """
     with session_scope() as db:
-        oid = db.execute(
-            sa_update(MatchReport)
+        report = db.scalars(
+            select(MatchReport)
             .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
-            .values(video_url=video_url)
-            .returning(MatchReport.oid)
-        ).scalar_one_or_none()
-    return None if oid is None else make_skey(user_id, oid)
+            .options(load_only(
+                MatchReport.oid, MatchReport.video_url, MatchReport.video_timing,
+                raiseload=True,
+            ))
+            .with_for_update()
+        ).one_or_none()
+        if report is None:
+            return None
+        values: dict[str, Any] = {"video_url": video_url}
+        if video_url is None or (keep_timing and report.video_url != video_url):
+            values["video_timing"] = None
+        elif not keep_timing:
+            values["video_timing"] = None if timing is None else timing.model_dump()
+        db.execute(sa_update(MatchReport).where(MatchReport.id == report.id).values(**values))
+        return make_skey(user_id, report.oid)
+
+
+def last_video_time_format(user_id: int) -> VideoTimeFormat | None:
+    """The format of the newest of *user_id*'s reports that has one: most
+    people keep their videos on one site."""
+    with session_scope() as db:
+        timing = stored_video_timing(db.scalars(
+            select(MatchReport.video_timing)
+            .where(MatchReport.user_id == user_id, MatchReport.video_timing.is_not(None))
+            .order_by(MatchReport.updated_at.desc(), MatchReport.id.desc())
+            .limit(1)
+        ).first())
+    return None if timing is None else VideoTimeFormat(**timing.model_dump(exclude={"offset"}))
 
 
 def owner_user_id(match_id: str) -> int | None:
@@ -554,6 +587,16 @@ def owner_user_id(match_id: str) -> int | None:
         return db.execute(
             select(MatchReport.user_id).where(MatchReport.match_id == match_id)
         ).scalars().first()
+
+
+def load_summary(user_id: int, match_id: str) -> dict | None:
+    """What the reports list shows of one of *user_id*'s matches."""
+    with session_scope() as db:
+        row = db.execute(
+            select(*SUMMARY_COLUMNS)
+            .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
+        ).one_or_none()
+        return None if row is None else present_summary(summarize(cast(MatchReport, row)))
 
 
 def load_match(match_id: str) -> dict | None:

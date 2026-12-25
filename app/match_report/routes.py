@@ -48,7 +48,6 @@ from app.match_report.color_utils import (
     _chart_color,
     _ensure_distinct_chart_colors,
 )
-from app.match_report.controls import video_dialog
 from app.match_report.export import csv_filename, render_point_log_csv
 from app.match_report.i18n import pick_locale
 from app.match_report.i18n import t as _t
@@ -78,6 +77,7 @@ from app.match_report.sections import (
 from app.match_report.stats import (
     _collapse_undos,
     _compute_stats,
+    _effective_started_at,
     _initial_serve_from_pregame,
     _played_set_count,
     _safe_int,
@@ -86,30 +86,11 @@ from app.match_report.stats import (
 from app.match_report.team_charts import errors_by_cause, render_team_charts
 from app.match_report.template import REPORT_TEMPLATE as _REPORT_TEMPLATE
 from app.match_report.tournament import SHARE_HEADERS, report_context, report_url
+from app.video_timing import stored_video_timing
 
 logger = logging.getLogger(__name__)
 
 match_report_router = APIRouter()
-
-
-def _effective_started_at(payload: dict, audit: list[dict]) -> float | None:
-    """The match anchor both report surfaces measure time from.
-
-    ``session.match_started_at`` is set by the explicit Start-match
-    button or implicitly by the first scored point, then archived as
-    ``payload.started_at``. Either source is the moment the *match*
-    really began; we just trust it. Legacy snapshots (no anchor
-    stored) fall back to the first scoring action in the (already
-    trimmed) audit so the report still has something honest to show.
-    """
-    payload_started = payload.get("started_at")
-    if isinstance(payload_started, (int, float)):
-        return float(payload_started)
-    for record in audit:
-        ts = record.get("ts")
-        if isinstance(ts, (int, float)):
-            return float(ts)
-    return None
 
 
 @match_report_router.get(
@@ -166,6 +147,8 @@ def match_report(
     final = payload.get("final_state", {}) or {}
     config = payload.get("config", {}) or {}
     video_url = payload.get("video_url")
+    video_timing = stored_video_timing(payload.get("video_timing"))
+    timeline_video = (video_url, video_timing) if video_url and video_timing else None
     # Only the owner may edit the link, however this page was reached.
     is_owner = cookie_user_owns_payload(request, payload)
     raw_audit = payload.get("audit_log", []) or []
@@ -382,14 +365,23 @@ def match_report(
     timeline_section = (
         '<details class="report-fold" id="report-timeline-section">'
         f'<summary>{html.escape(_t(locale, "pointLog"))}</summary>'
-        f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}</p>'
+        f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}'
+        + (f' {html.escape(_t(locale, "timelineVideoHint"))}' if timeline_video else "")
+        + "</p>"
         '<div class="timeline">'
         + _render_timeline(
             audit, locale, played_sets, base_ts=effective_started_at,
-            names=data.names, set_scores=played_scores,
+            names=data.names, set_scores=played_scores, video=timeline_video,
         )
         + "</div></details>"
     ) if audit else ""
+
+    # The reports page has the form, and comes back to this same address.
+    edit_video_href = "/reports?" + urlencode({
+        "video": match_id,
+        "return": f"/match/{match_id}/report"
+        + (f"?{request.url.query}" if request.url.query else ""),
+    })
 
     rendered = _REPORT_TEMPLATE.format(
         # ``locale`` derives from the ``?lang=`` param / ``Accept-Language``
@@ -448,12 +440,8 @@ def match_report(
         print_button_attrs=' aria-haspopup="dialog"' if timeline_section else "",
         print_dialog=_print_dialog(locale) if timeline_section else "",
         edit_video_button=(
-            '<button type="button" data-action="edit-video" aria-haspopup="dialog">'
-            f'{html.escape(_t(locale, "editVideo" if video_url else "addVideo"))}</button>'
-            if is_owner else ""
-        ),
-        video_dialog=(
-            video_dialog(locale, payload.get("match_id", match_id), video_url)
+            f'<a class="toolbar-link" href="{html.escape(edit_video_href, quote=True)}">'
+            f'{html.escape(_t(locale, "editVideo" if video_url else "addVideo"))}</a>'
             if is_owner else ""
         ),
         btn_copy=html.escape(_t(locale, "copyLink")),

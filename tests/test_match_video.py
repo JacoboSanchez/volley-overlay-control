@@ -2,14 +2,26 @@
 
 from __future__ import annotations
 
+import html
+import json
+import re
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from app.api import match_archive
 from app.api.game_service import GameService
 from app.api.session_manager import SessionManager
 from app.bootstrap import create_app
+from app.db.engine import session_scope
+from app.db.models.report import MatchReport
+from app.match_report.stats import _collapse_undos
+from app.match_report.video import event_links, event_starts, video_moments
 from app.overlay_key import make_skey, split_skey
+from app.video_timing import VideoTiming, link_at, stored_video_timing
 from app.video_url import MAX_VIDEO_URL_LENGTH, normalize_video_url, stored_video_url
 from tests.conftest import login_client, make_user
 from tests.helpers.matches import archive_match
@@ -133,7 +145,7 @@ def test_link_survives_a_restart(session, mock_conf, api_backend):
 def test_restart_reads_the_link_edited_in_the_report(session, mock_conf, api_backend):
     GameService.set_video_url(session, URL)
     match_id = _finish(session).last_match_id
-    match_archive.set_video_url(split_skey(session.oid)[0], match_id, OTHER)
+    match_archive.set_video(split_skey(session.oid)[0], match_id, OTHER)
     restored = _reload(session, mock_conf, api_backend)
     state = GameService.get_state(restored)
     assert (state.last_match_id, state.video_url) == (match_id, OTHER)
@@ -173,7 +185,7 @@ def test_typed_ending_after_an_undo_is_not_the_undone_report(session):
 def test_board_takes_the_link_the_report_kept(session):
     """Two edits at once: the one that reaches the board last may be older."""
     match_id = _finish(session).last_match_id
-    match_archive.set_video_url(split_skey(session.oid)[0], match_id, OTHER)
+    match_archive.set_video(split_skey(session.oid)[0], match_id, OTHER)
     GameService.sync_report_video_url(session, match_id)
     assert GameService.get_state(session).video_url == OTHER
 
@@ -287,22 +299,191 @@ def test_report_links_to_the_video_and_only_the_owner_edits(owner, monkeypatch):
     page = _report(TestClient(create_app()), match_id)
     assert f'class="watch-video" href="{escaped}" target="_blank" rel="noopener noreferrer"' in page
     assert "Watch video" in page
-    assert 'data-action="edit-video"' not in page
-    assert 'id="video-edit"' not in page
+    assert 'href="/reports?' not in page
 
     page = _report(owner, match_id)
-    assert ">Edit video</button>" in page
-    assert f'data-endpoint="/api/v1/matches/{match_id}"' in page
-    assert 'data-video="remove"' in page
+    assert ">Edit video</a>" in page
 
 
 def test_report_without_a_link_has_no_button(owner):
     page = _report(owner, archive_match(owner.test_user_id))
     assert 'class="watch-video"' not in page
-    assert ">Add video</button>" in page
-    assert 'data-video="remove"' not in page
+    assert ">Add video</a>" in page
 
 
 def test_report_never_renders_an_unsafe_stored_link(owner):
     match_id = archive_match(owner.test_user_id, video_url="javascript:alert(1)")
     assert "javascript:alert" not in _report(owner, match_id)
+
+
+# --- opening the video at a point --------------------------------------------
+
+TIMING = {"param": "t", "format": "seconds", "position": "query", "offset": 754}
+LINK_CASES = json.loads(
+    (Path(__file__).parent.parent / "frontend/src/test/fixtures/videoLinks.json").read_text()
+)
+
+
+def _event(action, ts, team=1, score=(0, 0), set_=1, **params):
+    return {
+        "ts": ts, "action": action, "params": {"team": team, **params},
+        "result": {
+            "current_set": set_, "score_set": set_,
+            "team_1": {"score": score[0]}, "team_2": {"score": score[1]},
+        },
+    }
+
+
+LOG = [
+    _event("add_point", 1031, 1, (1, 0)),
+    _event("add_point", 1058, 2, (1, 1)),
+    _event("change_serve", 1070, 1, (1, 1)),
+    _event("add_timeout", 1075, 2, (1, 1)),
+    _event("add_point", 1120, 1, (25, 1)),
+    _event("add_point", 1400, 2, (0, 1), set_=2),
+]
+
+
+def _archived(user_id, log=LOG, started_at=1000.0):
+    match_id = archive_match(user_id, video_url=URL)
+    with session_scope() as db:
+        db.execute(
+            update(MatchReport).where(MatchReport.match_id == match_id)
+            .values(audit_log=log, started_at=started_at)
+        )
+    return match_id
+
+
+@pytest.mark.parametrize("case", LINK_CASES, ids=lambda c: c["link"])
+def test_link_at_writes_the_time_as_the_site_does(case):
+    timing = VideoTiming(offset=case["second"], **{k: case[k] for k in ("param", "format", "position")})
+    assert link_at(case["url"], timing, 0) == (case["link"], case["second"])
+
+
+def test_no_link_before_the_recording():
+    timing = VideoTiming(**{**TIMING, "offset": -30})
+    assert link_at(URL, timing, 29) is None
+    assert link_at(URL, timing, 30.9) == ("https://video.example/watch?v=abc&t=0", 0)
+
+
+@pytest.mark.parametrize("change", [
+    {"param": ""}, {"param": "a&b"}, {"param": "t\n"}, {"param": "é"}, {"param": "a" * 33},
+    {"format": "x"}, {"position": "path"}, {"offset": 864_001}, {"offset": None},
+])
+def test_unusable_timing_is_refused_and_never_read_back(owner, change):
+    match_id = _archived(owner.test_user_id)
+    bad = {**TIMING, **change}
+    body = {"video_url": URL, "video_timing": bad}
+    assert owner.patch(f"/api/v1/matches/{match_id}", json=body).status_code == 422
+    assert stored_video_timing(bad) is None
+
+
+def test_every_event_begins_where_the_previous_one_ended():
+    # The change of serve is neither linked nor a beginning.
+    assert event_starts(LOG, 1000.0) == [0.0, 31.0, None, 58.0, 75.0, 120.0]
+
+
+def test_a_match_started_by_its_first_point_opens_a_little_earlier():
+    assert event_starts(LOG, 1031.0)[:2] == [-10.0, 0.0]
+    assert [m["kind"] for m in video_moments(
+        {"audit_log": LOG, "started_at": 1031.0},
+    )["moments"]] == ["point", "set_end"]
+
+
+def test_moments_to_line_up_with(owner):
+    match_id = _archived(owner.test_user_id)
+    body = owner.get(f"/api/v1/matches/{match_id}/video").json()
+    assert body["match"]["match_id"] == match_id
+    assert body["match"]["oid"] == "court1"
+    assert (body["video_url"], body["video_timing"], body["last_format"]) == (URL, None, None)
+    assert body["moments"] == [
+        {"kind": "start", "at": 0, "set": None, "score": None},
+        {"kind": "point", "at": 31, "set": 1, "score": [1, 0]},
+        {"kind": "set_end", "at": 120, "set": 1, "score": [25, 1]},
+    ]
+    # Not the first point of set 2, though it is later.
+    assert body["check"] == {"kind": "point", "at": 75, "set": 1, "score": [25, 1]}
+
+    empty = owner.get(f"/api/v1/matches/{archive_match(owner.test_user_id)}/video").json()
+    assert (empty["moments"], empty["check"]) == ([], None)
+
+
+def test_timing_goes_with_its_link(owner):
+    match_id = _archived(owner.test_user_id)
+    path = f"/api/v1/matches/{match_id}"
+
+    def patch(**body):
+        assert owner.patch(path, json=body).status_code == 204
+        return owner.get(path).json()["video_timing"]
+
+    assert patch(video_url=URL, video_timing=TIMING) == TIMING
+    assert patch(video_url=URL) == TIMING
+    # The format is offered for the next match; the offset is that match's own.
+    other = _archived(owner.test_user_id)
+    offered = owner.get(f"/api/v1/matches/{other}/video").json()["last_format"]
+    assert offered == {"param": "t", "format": "seconds", "position": "query"}
+
+    assert patch(video_url=OTHER) is None
+    assert patch(video_url=OTHER, video_timing=TIMING) == TIMING
+    assert patch(video_url=OTHER, video_timing=None) is None
+    assert patch(video_url=None, video_timing=TIMING) is None
+
+
+def test_only_the_owner_reads_what_editing_needs(owner, db_session):
+    match_id = _archived(owner.test_user_id)
+    stranger = TestClient(create_app())
+    path = f"/api/v1/matches/{match_id}/video"
+    assert stranger.get(path).status_code == 401
+    login_client(stranger, db_session, "stranger")
+    assert stranger.get(path).status_code == 404
+
+
+def test_report_links_every_point_and_timeout(owner):
+    match_id = _archived(owner.test_user_id)
+    assert 'class="play"' not in _report(owner, match_id)
+    owner.patch(
+        f"/api/v1/matches/{match_id}", json={"video_url": URL, "video_timing": TIMING},
+    )
+    page = _report(owner, match_id)
+    links = re.findall(r'<a class="play" href="([^"]*)"[^>]*aria-label="([^"]*)"', page)
+    base = "https://video.example/watch?v=abc&amp;t="
+    assert links == [
+        (f"{base}754", "Watch set 1"),
+        (f"{base}754", "Watch video: 1–0, Point — Team 1, 12:34"),
+        (f"{base}785", "Watch video: 1–1, Point — Team 2, 13:05"),
+        (f"{base}812", "Watch video: Timeout — Team 2, 13:32"),
+        (f"{base}829", "Watch video: 25–1, Point — Team 1, 13:49"),
+        (f"{base}874", "Watch set 2"),
+        (f"{base}874", "Watch video: 0–1, Point — Team 2, 14:34"),
+    ]
+    assert "Pick any point or timeout to watch it." in page
+    # The plain button still opens the video as it was given.
+    assert f'class="watch-video" href="{URL.replace("&", "&amp;")}"' in page
+
+
+def test_report_leads_its_owner_to_the_form_and_back(owner):
+    match_id = _archived(owner.test_user_id)
+    href = html.unescape(re.search(r'href="(/reports\?[^"]*)"', _report(owner, match_id))[1])
+    query = parse_qs(urlsplit(href).query)
+    assert query == {"video": [match_id], "return": [f"/match/{match_id}/report?lang=en"]}
+
+
+def test_a_rally_the_recording_begins_in_opens_at_its_start():
+    timing = VideoTiming(**{**TIMING, "offset": -20})
+    links = event_links(LOG, 1000.0, (URL, timing))
+    # The first point ended 11 seconds into the video, and is seen in it.
+    assert links[id(LOG[0])] == ("https://video.example/watch?v=abc&t=0", 0)
+    late = VideoTiming(**{**TIMING, "offset": -40})
+    assert id(LOG[0]) not in event_links(LOG, 1000.0, (URL, late))
+
+
+@pytest.mark.parametrize("logged", [True, False])
+def test_an_undone_point_does_not_take_a_valid_one_with_it(logged):
+    # The live log has already lost the undone point; an old one still has it.
+    mistake = _event("add_point", 1060, 1, (2, 1))
+    undo = _event("add_point", 1070, 1, (1, 1), undo=True)
+    log = [*LOG[:2], *([mistake] if logged else []), undo]
+    assert _collapse_undos(log) == LOG[:2]
+    # Nor one of the previous set.
+    undo = _event("add_point", 1410, 1, (0, 1), set_=2, undo=True)
+    assert _collapse_undos([*LOG, undo]) == LOG

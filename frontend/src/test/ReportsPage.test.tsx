@@ -11,6 +11,7 @@ vi.mock('../api/http', () => ({
 vi.mock('../api/overlays', () => ({
   getOverlays: vi.fn(),
 }));
+vi.mock('../utils/openPage', () => ({ openPage: vi.fn() }));
 vi.mock('../api/reports', () => ({
   listReports: vi.fn(),
   listReportDays: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock('../api/reports', () => ({
   deleteMatch: vi.fn(),
   deleteMatches: vi.fn(),
   setMatchVideo: vi.fn(),
+  getMatchVideo: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock('../api/tournaments', () => ({
@@ -31,6 +33,7 @@ vi.mock('../api/tournaments', () => ({
 import * as overlaysApi from '../api/overlays';
 import * as tournamentsApi from '../api/tournaments';
 import * as reportsApi from '../api/reports';
+import { openPage } from '../utils/openPage';
 
 const overlay = (oid: string) =>
   ({ oid, description: null }) as unknown as overlaysApi.OverlayPayload;
@@ -789,13 +792,58 @@ describe('ReportsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     const link = await screen.findByRole('link', { name: 'Watch video' });
     expect(link).toHaveAttribute('href', 'https://video.example/a');
-    expect(reportsApi.setMatchVideo).toHaveBeenCalledWith('m1', 'https://video.example/a');
+    expect(reportsApi.setMatchVideo).toHaveBeenCalledWith(
+      'm1',
+      'https://video.example/a',
+      undefined,
+    );
     expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(reportsApi.setMatchVideo).toHaveBeenLastCalledWith('m1', null));
+    await waitFor(() =>
+      expect(reportsApi.setMatchVideo).toHaveBeenLastCalledWith('m1', null, undefined),
+    );
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Watch video' })).toBeNull());
+  });
+
+  it.each([
+    ['/match/m9/report?lang=es', '/match/m9/report?lang=es'],
+    ['https://evil.example/match/m9/report', null],
+    ['/match/m9/reports-elsewhere', null],
+  ])('opens the video of a report and goes back to it: %s', async (back, expected) => {
+    window.history.replaceState(
+      null,
+      '',
+      `/reports?${new URLSearchParams({ video: 'm9', return: back })}`,
+    );
+    vi.mocked(reportsApi.getMatchVideo).mockResolvedValue({
+      match: {
+        match_id: 'm9',
+        oid: 'o1',
+        ended_at: null,
+        duration_s: null,
+        winning_team: 1,
+        team_1_name: 'Otters',
+      },
+      video_url: null,
+      video_timing: null,
+      last_format: null,
+      moments: [],
+      check: null,
+    });
+    try {
+      await renderLoaded();
+      expect(await screen.findByText(/^Otters – /)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      if (expected) expect(openPage).toHaveBeenCalledWith(expected);
+      else expect(openPage).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, '', '/');
+      vi.mocked(openPage).mockClear();
+      vi.mocked(reportsApi.getMatchVideo).mockReturnValue(new Promise(() => {}));
+    }
   });
 
   it('keeps the video dialog open when saving fails', async () => {

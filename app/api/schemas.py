@@ -7,6 +7,7 @@ from app.db.models.preset import Preset
 from app.db.models.roster import PlayerRoster
 from app.db.models.team import Team
 from app.id_validation import API_OID_PATTERN
+from app.video_timing import VideoTimeFormat, VideoTiming
 from app.video_url import normalize_video_url
 
 # Ids are 32-bit integer primary keys; bounding them turns an out-of-range
@@ -206,6 +207,41 @@ class VideoUrlRequest(BaseModel):
     @classmethod
     def validate_video_url(cls, v: str | None) -> str | None:
         return normalize_video_url(v)
+
+
+class MatchVideoRequest(VideoUrlRequest):
+    """The video of an archived match.
+
+    ``video_timing`` makes the report link each point to its moment in the
+    video; ``null`` leaves only the plain link. Left out, the stored one stays
+    unless the link changes.
+    """
+
+    video_timing: VideoTiming | None = None
+
+
+class VideoMoment(BaseModel):
+    """A moment of a match, ``at`` whole seconds from its start."""
+
+    kind: Literal["start", "point", "set_end"]
+    at: int
+    set: int | None = None
+    score: tuple[int, int] | None = None
+
+
+class MatchVideoResponse(BaseModel):
+    """What the form that edits a match's video needs."""
+
+    match: dict[str, Any]
+    video_url: str | None
+    video_timing: VideoTiming | None
+    # The time format the caller used last, to start from.
+    last_format: VideoTimeFormat | None
+    # Moments to line the match up with the video. Empty when the match has
+    # no point-by-point log, and so nothing to link.
+    moments: list[VideoMoment]
+    # A late point to try the link with; its ``at`` is where it begins.
+    check: VideoMoment | None
 
 
 class SetRulesRequest(BaseModel):

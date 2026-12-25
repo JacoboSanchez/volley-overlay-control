@@ -1951,6 +1951,105 @@
         "title": "MatchPointInfo",
         "type": "object"
       },
+      "MatchVideoRequest": {
+        "description": "The video of an archived match.\n\n``video_timing`` makes the report link each point to its moment in the\nvideo; ``null`` leaves only the plain link. Left out, the stored one stays\nunless the link changes.",
+        "properties": {
+          "video_timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "video_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Url"
+          }
+        },
+        "required": [
+          "video_url"
+        ],
+        "title": "MatchVideoRequest",
+        "type": "object"
+      },
+      "MatchVideoResponse": {
+        "description": "What the form that edits a match's video needs.",
+        "properties": {
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoMoment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoTimeFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match": {
+            "additionalProperties": true,
+            "title": "Match",
+            "type": "object"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/VideoMoment"
+            },
+            "title": "Moments",
+            "type": "array"
+          },
+          "video_timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "video_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Url"
+          }
+        },
+        "required": [
+          "match",
+          "video_url",
+          "video_timing",
+          "last_format",
+          "moments",
+          "check"
+        ],
+        "title": "MatchVideoResponse",
+        "type": "object"
+      },
       "OverlayOut": {
         "description": "One of the caller's overlays.",
         "properties": {
@@ -3929,6 +4028,139 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VideoMoment": {
+        "description": "A moment of a match, ``at`` whole seconds from its start.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "start",
+              "point",
+              "set_end"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "set": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set"
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "VideoMoment",
+        "type": "object"
+      },
+      "VideoTimeFormat": {
+        "description": "How a video site writes a time in its links.",
+        "properties": {
+          "format": {
+            "enum": [
+              "seconds",
+              "seconds_unit",
+              "units",
+              "clock"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "param": {
+            "pattern": "^[A-Za-z0-9_.-]{1,32}$",
+            "title": "Param",
+            "type": "string"
+          },
+          "position": {
+            "enum": [
+              "query",
+              "fragment"
+            ],
+            "title": "Position",
+            "type": "string"
+          }
+        },
+        "required": [
+          "param",
+          "format",
+          "position"
+        ],
+        "title": "VideoTimeFormat",
+        "type": "object"
+      },
+      "VideoTiming": {
+        "description": "A :class:`VideoTimeFormat` plus where the match is in the video.",
+        "properties": {
+          "format": {
+            "enum": [
+              "seconds",
+              "seconds_unit",
+              "units",
+              "clock"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 864000.0,
+            "minimum": -86400.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "param": {
+            "pattern": "^[A-Za-z0-9_.-]{1,32}$",
+            "title": "Param",
+            "type": "string"
+          },
+          "position": {
+            "enum": [
+              "query",
+              "fragment"
+            ],
+            "title": "Position",
+            "type": "string"
+          }
+        },
+        "required": [
+          "param",
+          "format",
+          "position",
+          "offset"
+        ],
+        "title": "VideoTiming",
         "type": "object"
       },
       "VideoUrlRequest": {
@@ -13244,7 +13476,7 @@
         ]
       },
       "patch": {
-        "description": "Set or remove (``null``) the public video link shown in the report.",
+        "description": "Set or remove (``null``) the public video link shown in the report, and\nhow to open that video at each point (``video_timing``).",
         "operationId": "update_match_api_v1_matches__match_id__patch",
         "parameters": [
           {
@@ -13277,7 +13509,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VideoUrlRequest"
+                "$ref": "#/components/schemas/MatchVideoRequest"
               }
             }
           },
@@ -13298,7 +13530,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Edit the video link of one of the caller's matches",
+        "summary": "Edit the video of one of the caller's matches",
         "tags": [
           "Scoreboard API v1"
         ]
@@ -13387,6 +13619,64 @@
           }
         },
         "summary": "Mint a shareable signed report URL",
+        "tags": [
+          "Scoreboard API v1"
+        ]
+      }
+    },
+    "/api/v1/matches/{match_id}/video": {
+      "get": {
+        "operationId": "get_match_video_api_v1_matches__match_id__video_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "vsession",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vsession"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchVideoResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The video of one of the caller's matches, and what editing it needs",
         "tags": [
           "Scoreboard API v1"
         ]

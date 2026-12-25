@@ -26,37 +26,3 @@ def scope_tabs(
         f'<div class="pl-tabs" role="radiogroup" aria-label="{escape(heading)}">'
         f'{"".join(choices)}</div>'
     )
-
-
-def video_dialog(locale: str, match_id: str, video_url: str | None) -> str:
-    """The owner's form to set, change or remove the match video link.
-
-    Saved by the page script through ``PATCH /api/v1/matches/{id}``, which is
-    what enforces the ownership.
-    """
-
-    def label(key: str) -> str:
-        return escape(t(locale, key), quote=True)
-
-    remove = (
-        f'<button type="button" class="video-remove" data-video="remove">{label("videoRemove")}</button>'
-        if video_url else ""
-    )
-    return (
-        '<dialog class="print-ask video-edit" id="video-edit" aria-labelledby="video-edit-title" '
-        f'data-endpoint="/api/v1/matches/{escape(match_id, quote=True)}">'
-        "<form>"
-        f'<p class="print-ask-q" id="video-edit-title">{label("matchVideo")}</p>'
-        f'<label for="video-edit-url">{label("videoLink")}</label>'
-        '<input id="video-edit-url" type="text" inputmode="url" autocomplete="off" '
-        'autocapitalize="off" spellcheck="false" placeholder="https://" autofocus '
-        f'aria-describedby="video-edit-hint" value="{escape(video_url or "", quote=True)}">'
-        f'<p class="hint" id="video-edit-hint">{label("videoPublicHint")}</p>'
-        f'<p class="video-error" role="alert" hidden data-invalid="{label("videoInvalid")}" '
-        f'data-failed="{label("videoSaveFailed")}"></p>'
-        '<div class="print-ask-actions">'
-        f"{remove}"
-        f'<button type="button" data-video="cancel">{label("cancel")}</button>'
-        f'<button type="submit" class="print-ask-yes">{label("save")}</button>'
-        "</div></form></dialog>"
-    )

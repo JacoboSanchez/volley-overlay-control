@@ -1,19 +1,38 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { getMatchVideo, type MatchVideoInfo } from '../api/reports';
 import { useI18n } from '../i18n';
+import type { VideoTiming } from '../utils/videoTiming';
 import { isVideoUrl, MAX_VIDEO_URL_LENGTH } from '../utils/videoUrl';
+import MatchVideoTiming, {
+  readTiming,
+  timingDraft,
+  timingForLink,
+  type TimingDraft,
+  type TimingError,
+} from './MatchVideoTiming';
+
+type FormError = TimingError | 'video.invalid' | 'video.saveFailed' | 'video.timingFailed';
+
+const isTimingError = (error: FormError | null): error is TimingError =>
+  error === 'video.pickPlatform' || error === 'video.badParam' || error === 'video.badTime';
 
 export interface MatchVideoFormProps {
+  /** The match whose points can also be lined up with the video. Without it
+   *  only the link is edited, and the timing is left as it is. */
+  matchId?: string;
   /** The link the report has now, ``null`` for none. */
   url: string | null;
   /** Text to start from instead of *url*. */
   initialDraft?: string | undefined;
-  /** Store the link (``null`` removes it). A rejection keeps the form open. */
-  onSave: (url: string | null) => Promise<void>;
+  /** Store the video, as ``setMatchVideo`` takes it. A rejection keeps the
+   *  form open. */
+  onSave: (url: string | null, timing?: VideoTiming | null) => Promise<void>;
   onClose: () => void;
 }
 
 /** Edits the video link of a match that already has a report. */
 export default function MatchVideoForm({
+  matchId,
   url,
   initialDraft,
   onSave,
@@ -23,9 +42,30 @@ export default function MatchVideoForm({
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(initialDraft ?? url ?? '');
-  const [error, setError] = useState<'video.invalid' | 'video.saveFailed' | null>(null);
+  const [error, setError] = useState<FormError | null>(null);
   const saving = useRef(false);
   const mounted = useRef(true);
+  // Until it arrives the link can already be edited; the timing cannot, and
+  // is left alone.
+  const [info, setInfo] = useState<MatchVideoInfo | null>(null);
+  const [timing, setTiming] = useState<TimingDraft | null>(null);
+  useEffect(() => {
+    if (!matchId) return undefined;
+    let current = true;
+    getMatchVideo(matchId).then(
+      (loaded) => {
+        if (!current) return;
+        setInfo(loaded);
+        setTiming(timingDraft(loaded));
+      },
+      () => {
+        if (current) setError('video.timingFailed');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [matchId]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -46,10 +86,15 @@ export default function MatchVideoForm({
       inputRef.current?.focus();
       return;
     }
+    const nextTiming = next && timing ? readTiming(timing) : undefined;
+    if (typeof nextTiming === 'string') {
+      setError(nextTiming);
+      return;
+    }
     saving.current = true;
     setError(null);
     try {
-      await onSave(next || null);
+      await onSave(next || null, nextTiming);
       // Dismissed while saving: another match's form may be open by now.
       if (mounted.current) onClose();
     } catch {
@@ -82,6 +127,7 @@ export default function MatchVideoForm({
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
+          if (info && timing) setTiming(timingForLink(timing, info, e.target.value.trim()));
           setError(null);
         }}
         aria-invalid={error === 'video.invalid'}
@@ -90,6 +136,18 @@ export default function MatchVideoForm({
       <p className="match-video-hint" id={`${id}-hint`}>
         {t('video.publicHint')}
       </p>
+      {info && timing && info.moments.length > 0 && (
+        <MatchVideoTiming
+          info={info}
+          url={draft}
+          draft={timing}
+          onChange={(next) => {
+            setTiming(next);
+            setError(null);
+          }}
+          error={isTimingError(error) ? error : null}
+        />
+      )}
       {error && (
         <p className="match-video-error" role="alert">
           {t(error)}
