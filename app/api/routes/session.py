@@ -6,7 +6,12 @@ from fastapi import APIRouter, Depends
 from starlette.concurrency import run_in_threadpool
 
 from app import overlays_service
-from app.api.dependencies import BoardAccess, board_access, get_mutation_session
+from app.api.dependencies import (
+    BoardAccess,
+    board_access,
+    get_mutation_session,
+    reject_public_bookmark,
+)
 from app.api.game_service import GameService
 from app.api.routes.lifespan import get_init_lock
 from app.api.schemas import ActionResponse, InitRequest, SetRulesRequest, VideoUrlRequest
@@ -173,6 +178,7 @@ async def set_rules(
 @router.post(
     "/session/video",
     response_model=ActionResponse,
+    dependencies=[Depends(reject_public_bookmark)],
     summary="Set the public video link of the match on the board",
 )
 async def set_video_url(
@@ -184,6 +190,7 @@ async def set_video_url(
     It is copied into the match's report when the match finishes. From then
     on it is edited in the report, by its owner
     (``PATCH /matches/{match_id}``), and this route answers
-    ``success: false``. A reset clears it.
+    ``success: false``. A reset clears it. Only the owner and the control
+    link may use it, not the public ``?u=&oid=`` bookmark (``403``).
     """
     return await run_in_threadpool(GameService.set_video_url, session, req.video_url)

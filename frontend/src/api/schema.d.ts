@@ -1785,7 +1785,8 @@ export interface paths {
          *     It is copied into the match's report when the match finishes. From then
          *     on it is edited in the report, by its owner
          *     (``PATCH /matches/{match_id}``), and this route answers
-         *     ``success: false``. A reset clears it.
+         *     ``success: false``. A reset clears it. Only the owner and the control
+         *     link may use it, not the public ``?u=&oid=`` bookmark (``403``).
          */
         post: operations["set_video_url_api_v1_session_video_post"];
         delete?: never;
@@ -8073,24 +8074,24 @@ export interface operations {
     set_video_url_api_v1_session_video_post: {
         parameters: {
             query?: {
-                /** @description Overlay ID */
-                oid?: string | null;
-                /** @description Alias of `oid` for backward compatibility */
-                control?: string | null;
                 /** @description Username for a public ?u=&oid= board URL */
                 u?: string | null;
                 /** @description Control capability token (shareable board link) */
                 c?: string | null;
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
             };
             header?: {
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
                 /** @description Apply only when the current game-state revision matches. */
                 "X-Expected-State-Revision"?: number | null;
                 /** @description Ephemeral browser-tab id for audit attribution. */
                 "X-Client-ID"?: string | null;
                 /** @description Optional operator-supplied display label; never account identity. */
                 "X-Client-Label"?: string | null;
-                /** @description Control capability token (alternative to ?c=) */
-                "x-control-token"?: string | null;
             };
             path?: never;
             cookie?: {

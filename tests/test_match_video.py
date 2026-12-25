@@ -216,6 +216,25 @@ def test_whoever_holds_the_control_link_can_set_it(owner, db_session):
     assert owner.get("/api/v1/state?oid=court1").status_code == 200
 
 
+def test_public_bookmark_cannot_set_it(owner):
+    created = owner.post("/api/v1/overlays", json={"oid": "court1", "description": ""}).json()
+    response = owner.patch("/api/v1/overlays/court1", json={"public_control": True})
+    assert response.status_code == 200, response.text
+    _init(owner)
+    visitor = TestClient(create_app())
+    query = "u=owner&oid=court1"
+    # The bookmark does open the board...
+    assert visitor.get(f"/api/v1/state?{query}").status_code == 200
+    # ...but not the link, not even with the owner's cookie alongside.
+    for client in (visitor, owner):
+        denied = client.post(f"/api/v1/session/video?{query}", json={"video_url": URL})
+        assert denied.status_code == 403
+    assert visitor.get(f"/api/v1/state?{query}").json()["video_url"] is None
+    token = created["control_token"]
+    allowed = visitor.post(f"/api/v1/session/video?{query}&c={token}", json={"video_url": URL})
+    assert allowed.status_code == 200
+
+
 def test_owner_edits_a_report_and_its_board_follows(owner):
     _init(owner)
     for _ in range(3):

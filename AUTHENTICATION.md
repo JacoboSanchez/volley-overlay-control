@@ -228,7 +228,7 @@ board and cannot touch the owner's account.
 | `GET` | `/audit/consistency` | B | Replays the board's audit log and reports where it disagrees with the live state. |
 | `GET` | `/matches/live/stats` | B | Live stats for the *active* board session, computed from its audit log — not an archived match. |
 | `POST` | `/session/rules` | B | Update the board's match rules (mode, points, sets). |
-| `POST` | `/session/video` | B | Set or remove the public video link of the match on the board. Refused (`success: false`) once the match has a report: from then on only `PATCH /matches/{id}` changes it. |
+| `POST` | `/session/video` | B, except `?u=&oid=` | Set or remove the public video link of the match on the board. The public bookmark gets `403`: it can be guessed, and the link ends up in the public report. Refused (`success: false`) once the match has a report: from then on only `PATCH /matches/{id}` changes it. |
 | `POST` | `/game/add-point` | B | |
 | `POST` | `/game/amend-point` | B | Corrects a point of the current match, and the match's report once it is over. |
 | `POST` | `/game/add-set` | B | |

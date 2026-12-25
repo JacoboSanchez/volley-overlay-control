@@ -14,12 +14,15 @@ export interface MatchVideo {
   startedAt: number | null;
   /** Whether the viewer owns the reports, so can still edit that link. */
   owner: boolean;
+  /** Whether the viewer may set the link at all: not from the board's public
+   *  bookmark, whose address can be guessed. */
+  editable: boolean;
   /** Set the link of a match that has no report yet (``null`` removes it). */
   save: (url: string | null) => Promise<ActionResponse>;
 }
 
-/** The match video at the top of the board's links: a field anyone with the
- *  board can fill in, then a card once the link is in the match report. */
+/** The match video at the top of the board's links: a field for the owner
+ *  and the control link, then a card once the link is in the match report. */
 export default function MatchVideoField({ video }: { video: MatchVideo }) {
   const { t } = useI18n();
   // A link still in the field when the match ended elsewhere, which the
@@ -29,6 +32,8 @@ export default function MatchVideoField({ video }: { video: MatchVideo }) {
   useEffect(() => {
     if (!reportId) setUnsent(null);
   }, [reportId]);
+
+  if (!video.editable && !video.url) return null;
 
   return (
     <>
@@ -41,8 +46,20 @@ export default function MatchVideoField({ video }: { video: MatchVideo }) {
             unsent={unsent}
             onDone={() => setUnsent(null)}
           />
-        ) : (
+        ) : video.editable ? (
           <VideoInput video={video} onUnsent={setUnsent} />
+        ) : (
+          <>
+            <p className="match-video-label">{t('video.title')}</p>
+            <a
+              className="link-text"
+              href={video.url ?? undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {video.url}
+            </a>
+          </>
         )}
       </div>
       <p className="match-video-heading">{t('video.shareLinks')}</p>

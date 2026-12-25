@@ -16,6 +16,7 @@ const video = (overrides: Partial<MatchVideo> = {}): MatchVideo => ({
   reportId: null,
   startedAt: 1000,
   owner: true,
+  editable: true,
   save,
   ...overrides,
 });
@@ -107,6 +108,21 @@ describe('MatchVideoField, before and during the match', () => {
     type('https://vid');
     rerender(<MatchVideoField video={video({ url: URL_A })} />);
     expect(field().value).toBe('https://vid');
+  });
+});
+
+describe('MatchVideoField, from the public bookmark', () => {
+  const visitor = { owner: false, editable: false };
+
+  it('shows the link but no field', () => {
+    renderWithI18n(<MatchVideoField video={video({ ...visitor, url: URL_A })} />);
+    expect(screen.getByRole('link', { name: URL_A })).toHaveAttribute('href', URL_A);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('shows nothing when there is no link', () => {
+    renderWithI18n(<MatchVideoField video={video(visitor)} />);
+    expect(screen.queryByText('Match video')).toBeNull();
   });
 });
 

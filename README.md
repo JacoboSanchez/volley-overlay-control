@@ -508,7 +508,7 @@ Because whatever answers gets to set most of this app's configuration — includ
 | `/api/v1/app-config` | Runtime SPA bootstrap config (currently `{ title }`). Used by the SPA on load. |
 | `/api/v1/_log` | `POST` endpoint for SPA client-side error reports. Rate-limited per peer IP; unauthenticated by design. |
 | `/api/v1/ws?oid=X` | WebSocket for real-time state updates (frontend; cookie-authenticated). |
-| `/api/v1/session/video?oid=X` | `POST` — set or remove (`null`) the public video link of the match on the board, before or during the match. |
+| `/api/v1/session/video?oid=X` | `POST` — set or remove (`null`) the public video link of the match on the board, before or during the match. Owner or control link only, not the public bookmark. |
 | `/api/v1/session/rules?oid=X` | `POST` — update match rules (`mode` indoor/beach, `points_limit`, `points_limit_last_set`, `sets_limit`, `reset_to_defaults`). Backs the React config panel's "Match rules" section. |
 | `/api/v1/audit?oid=X[&limit=N]` | `GET` — recent records from the per-OID action audit log (default `limit=100`, max `1000`). |
 | `/api/v1/audit/consistency?oid=X` | `GET` — rebuild the match from the audit log and list any field where it disagrees with the live scoreboard. |

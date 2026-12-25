@@ -17,12 +17,14 @@ archive by hand.
 ### Added
 
 - **Link to the match video.** A match can carry a public link to its video,
-  on any platform. Anyone with the control board can set it before or during
-  the match, at the top of **Links** (in the settings and behind the share
-  button). When the match ends it moves to the match report, which shows a
+  on any platform. The owner and anyone with the control link can set it
+  before or during the match, at the top of **Links** (in the settings and
+  behind the share button). When the match ends it moves to the match report, which shows a
   **Watch video** button, and **Reset** leaves the field empty for the next
   match. After that only the owner can add, change or remove it: from the
   reports list, from the report itself or from the board until it is reset.
+  The public bookmark of a board only shows the link, because its address can
+  be guessed.
 
 ### Changed
 

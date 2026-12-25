@@ -14820,9 +14820,45 @@
     },
     "/api/v1/session/video": {
       "post": {
-        "description": "Set or remove (``null``) the video link before or during the match.\n\nIt is copied into the match's report when the match finishes. From then\non it is edited in the report, by its owner\n(``PATCH /matches/{match_id}``), and this route answers\n``success: false``. A reset clears it.",
+        "description": "Set or remove (``null``) the video link before or during the match.\n\nIt is copied into the match's report when the match finishes. From then\non it is edited in the report, by its owner\n(``PATCH /matches/{match_id}``), and this route answers\n``success: false``. A reset clears it. Only the owner and the control\nlink may use it, not the public ``?u=&oid=`` bookmark (``403``).",
         "operationId": "set_video_url_api_v1_session_video_post",
         "parameters": [
+          {
+            "description": "Username for a public ?u=&oid= board URL",
+            "in": "query",
+            "name": "u",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Username for a public ?u=&oid= board URL",
+              "title": "U"
+            }
+          },
+          {
+            "description": "Control capability token (shareable board link)",
+            "in": "query",
+            "name": "c",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Control capability token (shareable board link)",
+              "title": "C"
+            }
+          },
           {
             "description": "Overlay ID",
             "in": "query",
@@ -14860,9 +14896,9 @@
             }
           },
           {
-            "description": "Username for a public ?u=&oid= board URL",
-            "in": "query",
-            "name": "u",
+            "description": "Control capability token (alternative to ?c=)",
+            "in": "header",
+            "name": "x-control-token",
             "required": false,
             "schema": {
               "anyOf": [
@@ -14873,26 +14909,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Username for a public ?u=&oid= board URL",
-              "title": "U"
-            }
-          },
-          {
-            "description": "Control capability token (shareable board link)",
-            "in": "query",
-            "name": "c",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Control capability token (shareable board link)",
-              "title": "C"
+              "description": "Control capability token (alternative to ?c=)",
+              "title": "X-Control-Token"
             }
           },
           {
@@ -14953,24 +14971,6 @@
               ],
               "description": "Optional operator-supplied display label; never account identity.",
               "title": "X-Client-Label"
-            }
-          },
-          {
-            "description": "Control capability token (alternative to ?c=)",
-            "in": "header",
-            "name": "x-control-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Control capability token (alternative to ?c=)",
-              "title": "X-Control-Token"
             }
           },
           {

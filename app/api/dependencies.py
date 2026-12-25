@@ -148,6 +148,20 @@ def board_access(
     return BoardAccess(token=token, public_user=u, user=user, db=db)
 
 
+def reject_public_bookmark(access: BoardAccess = Depends(board_access)) -> None:
+    """403 for a board opened through its public ``?u=&oid=`` bookmark.
+
+    For what outlives the board: that address can be guessed, so it must not
+    decide what the owner's public match report shows. Like the skey
+    resolution, a control token takes precedence over the bookmark.
+    """
+    if access.public_user and not access.token:
+        raise HTTPException(
+            status_code=403,
+            detail="The public bookmark cannot do this. Use the control link.",
+        )
+
+
 def board_skey(
     oid: str | None = Query(None, description="Overlay ID"),
     control: str | None = Query(None, description="Alias of `oid` for backward compatibility"),

@@ -576,9 +576,18 @@ export default function App({
       reportId,
       startedAt: matchStartedAt,
       owner: !isCapabilityMode,
+      editable: !publicUser || !!controlToken,
       save: actions.setVideoUrl,
     }),
-    [actions.setVideoUrl, isCapabilityMode, matchStartedAt, reportId, videoUrl],
+    [
+      actions.setVideoUrl,
+      controlToken,
+      isCapabilityMode,
+      matchStartedAt,
+      publicUser,
+      reportId,
+      videoUrl,
+    ],
   );
 
   if (!oid || (error && !state)) {
