@@ -211,6 +211,23 @@ The OBS output link (`/overlay/{public_token}`) is a third, separate token. It
 is **output only** — it renders the scoreboard and cannot change anything — so
 it is safe to embed in a browser source or share with a streaming partner.
 
+### Lining up a match video
+
+Every point and timeout of a report can open the match video at its moment. The match owner sets it up once per match, after it has ended:
+
+1. In the report or the reports list, open **Add video** (**Edit video** if it already has one), paste the link and turn on **Open the video at any point**. For a live stream, wait until its recording is available: times can move while it is live or if it is trimmed.
+2. Choose where the video is. For a site that is not listed, choose **Other** and enter how it writes a time in its links.
+3. Pick a moment, find it in the video and enter its time:
+   - **Match start** is when **Start** was pressed on the board. It is not offered if nobody pressed it.
+   - **First point scored** is the best choice then. Enter the time at which the rally *ends*, not the serve.
+   - **End of set 1** is better if the first points were entered late or several at once, or if the recording starts after them. A delay in the moment you use shifts every point by as much.
+4. Press **Try it**. It opens a point from late in the match, where a wrong time shows best. Adjust with **−1 s** and **+1 s**.
+5. Choose whether to **Play the video inside the report**. **Video preview** shows whether the site allows it. If it does not, turn the player off and the points open the site instead.
+
+If the times are right at first and wrong later, the recording has a cut or a pause. One time lines up the whole match, so that cannot be corrected.
+
+Each point opens when the previous one ended. The first point of a set opens 20 seconds before it was entered, to skip the break, and so does the first point of a match without **Start**.
+
 ---
 
 ## Usage
