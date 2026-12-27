@@ -297,7 +297,7 @@ Key variables:
 - **Error tracking:** Sentry is inert unless `SENTRY_DSN` is configured. `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`, and `SENTRY_TRACES_SAMPLE_RATE` tune it; the setup scrubs bodies, cookies, query strings, and capability-bearing URL paths (`/overlay/`, `/follow/`, `/ws/`, `/api/state/`, `/api/teams/`, `/matches/`, `/match/`) from error events and sampled transactions alike.
 - **Match behaviour:** `MATCH_GAME_POINTS`, `MATCH_GAME_POINTS_LAST_SET`, `MATCH_SETS`, `STALE_SET_THRESHOLD_MINUTES` (minutes a single set may run before the control-UI abandoned-match prompt fires; `0` disables).
 - **Overlay / serving:** `OVERLAY_PUBLIC_URL` (public base URL for OBS output links behind a proxy), `APP_PORT`, `ENABLE_MULTITHREAD`, `LOGGING_LEVEL`.
-- **Reports:** `MATCH_REPORT_PUBLIC=true` opens `/match/{id}/report` to anyone with the link (otherwise owner-cookie, signed URL, or a tournament share link — no env var involved).
+- **Reports:** `MATCH_REPORT_PUBLIC=true` opens `/match/{id}/report` to anyone with the link (otherwise owner-cookie, signed URL, or a tournament share link — no env var involved). `MATCH_VIDEO_PLAYER` (`true` / `false` / `disabled`) is how the video player starts for each match, or that there is none; a choice stored with a match wins over `true` and `false`.
 
 Full list in [README.md](README.md).
 
@@ -336,6 +336,7 @@ inventory; this table is a "what exists" index only.
 | `/api/v1/game/undo` | Pop the last forward add_point/add_set/add_timeout and reverse it |
 | `/api/v1/ws?oid=X` | Control WebSocket for real-time state updates |
 | `/match/{match_id}/report` | Print-friendly HTML match report (gated: owner cookie, signed URL, tournament `?t=` token, or `MATCH_REPORT_PUBLIC=true`) |
+| `/match/{match_id}/video-preview` | The video player alone, for the frame in **Edit video** (owner cookie only; `404` when the player is `disabled`, `403` as a page of its own) |
 | `/event/{share_token}` | Public tournament page — member matches by phase with phase/day/team filters, group-stage standings and the champion / leader card (capability token) |
 | `/overlay/{public_token}` | Overlay HTML template for OBS browser sources (capability token) |
 | `/follow/{public_token}` | Lightweight spectator view over the same feed |
@@ -435,6 +436,7 @@ Use `app/oid_utils.py` for `extract_oid()` and `compose_output()` — do not imp
 - **Credentials never compare with `==`.** User passwords (`app/auth/service.py` via `app/auth/passwords.verify_password`) go through `app.password_hash.verify_password`, which accepts a scrypt hash record (constant-time compare). Per-user passwords are stored as scrypt hashes (`users.password_hash`).
 - **Overlay templates and scripts are trusted code.** They run on the app origin with the viewing owner's session (see [AUTHENTICATION.md §2.5.1](AUTHENTICATION.md#251-overlay-templates-and-scripts-are-trusted-code)). Never add a way to upload or store template HTML/JS, never mark operator data `|safe`/`Markup`, never interpolate operator data into an inline `<script>` except via `|tojson`, and write text in overlay JS with `textContent`, never `innerHTML` and friends; `tests/test_template_trust_boundary.py` enforces this.
 - **Every mutation must leave a truthful audit snapshot.** The audit log is the source of truth for undo, reports and `audit_replay` (folding the visible records' post-state snapshots must reproduce `State`); `tests/test_audit_replay.py` random-walks the real `GameService` to enforce it. A new mutation path must audit *after* it mutates, with `target_set` set to the set it changed; an undo must pop only a forward it actually reverses; and anything that hides a record without writing one (the rapid-pair collapse) is only sound while the pair is adjacent in the log.
+- **A report with a video player moves its timeline.** The server renders the timeline once, folded at the end of the report. `PLAYER_JS` (`app/match_report/video_player.py`) puts it beside the player and hides the fold, `beforeprint` puts it back and `afterprint` moves it again; without scripts it stays at the end. Keep the `report-timeline-section` id, and check paper after changing either. Nothing may load from the video site before the reader plays something.
 - **Undo is a per-call flag, not a stack** — `add_game`, `add_set`, and `add_timeout` reverse only the most recent action of that type. `add_game(undo=True)` additionally falls back to `current_set - 1` when the current set has no score for the requested team, so a set-winning point can be undone after the session has advanced. The bundled React UI tracks its own short history of forward actions in `App.tsx` to drive the bottom-bar undo button — that stack is client-side only and does not survive page reloads or other clients.
 
 ---
