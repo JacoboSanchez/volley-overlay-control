@@ -580,7 +580,10 @@ def test_report_plays_the_video(owner):
     assert re.findall(r'data-player="([^"]*)"', page) == [f"{embed}{s}" for s in seconds]
     # The links still work without the player, and nothing loads by itself.
     assert page.count('class="play" href="https://video.example/watch') == len(seconds)
-    assert 'id="video-player"' in page
+    # In sight, right under the result, which has no button to the site then.
+    assert page.index('class="card hero"') < page.index('id="match-video"') < page.index('id="report-details"')
+    assert 'class="watch-video"' not in page
+    assert 'class="video-print"' in page
     assert "<iframe" not in page and "<video" not in page
     assert _csp(response, "frame-src") == ["'self'", "https://video.example"]
     assert _csp(response, "script-src") == ["'self'", "'unsafe-inline'"]
@@ -601,10 +604,21 @@ def test_report_without_a_player_is_as_it_was(owner, monkeypatch, player, mode):
     monkeypatch.setenv("MATCH_VIDEO_PLAYER", mode)
     response = owner.get(f"/match/{match_id}/report")
     assert "video-player" not in response.text and "data-player" not in response.text
+    assert 'class="watch-video"' in response.text
     assert 'class="play"' in response.text
     assert _csp(response, "frame-src") == ["'self'"]
     form = owner.get(f"/api/v1/matches/{match_id}/video").json()
     assert form["player_default"] == ("disabled" if mode == "disabled" else "on")
+
+
+def test_there_is_no_player_with_nothing_to_play(owner):
+    match_id = archive_match(owner.test_user_id, "court2")
+    owner.patch(f"/api/v1/matches/{match_id}", json={
+        "video_url": URL, "video_timing": {**TIMING, "player": PLAYER},
+    })
+    page = _report(owner, match_id)
+    assert "video-player" not in page
+    assert 'class="watch-video"' in page
 
 
 def test_the_default_does_not_undo_a_choice(owner, monkeypatch):

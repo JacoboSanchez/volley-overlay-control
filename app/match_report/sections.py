@@ -172,7 +172,7 @@ def _section(heading: str, body: str, *, hint: str = "") -> str:
 
 def render_hero(
     data: ReportData, *, logos: tuple[str, str], winner: int | None,
-    meta_html: str, foot: str, video_url: str | None = None,
+    meta_html: str, foot: str, video_url: str | None = None, video_button: bool = True,
 ) -> str:
     """The result at a glance: teams, sets won, per-set scores.
 
@@ -180,13 +180,17 @@ def render_hero(
     which gets its initials instead). *meta_html* is trusted markup — the
     caller builds it from escaped pieces. *video_url* is the validated public
     link to the match video; on paper it is written out instead of a button.
+    *video_button* is off when the page plays the video itself.
     """
     locale = data.locale
-    video = (
+    button = (
         f'<a class="watch-video" href="{_esc(video_url, quote=True)}" target="_blank" '
         'rel="noopener noreferrer"><span aria-hidden="true">\u25b6</span> '
         f'{_esc(_t(locale, "watchVideo"))}</a>'
-        f'<p class="video-print">{_esc(_t(locale, "matchVideo"))}: {_esc(video_url)}</p>'
+        if video_url and video_button else ""
+    )
+    video = (
+        f'{button}<p class="video-print">{_esc(_t(locale, "matchVideo"))}: {_esc(video_url)}</p>'
         if video_url else ""
     )
 

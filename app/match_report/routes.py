@@ -379,16 +379,15 @@ def match_report(
         f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}'
         + (f' {html.escape(_t(locale, "timelineVideoHint"))}' if timeline_video else "")
         + "</p>"
-        + (f'<div class="timeline-area">{render_player(player, locale)}' if player else "")
-        + '<div class="timeline">'
+        '<div class="timeline">'
         + _render_timeline(
             audit, locale, played_sets, base_ts=effective_started_at,
             names=data.names, set_scores=played_scores, video=timeline_video,
         )
-        + ("</div></div></details>" if player else "</div></details>")
+        + "</div></details>"
     ) if audit else ""
-    if not timeline_section:
-        player = None
+    if 'class="play"' not in timeline_section:
+        player = None  # Nothing to play.
 
     # The reports page has the forms, and comes back to this same address.
     back = f"/match/{match_id}/report" + (f"?{request.url.query}" if request.url.query else "")
@@ -424,6 +423,7 @@ def match_report(
             data,
             logos=(_render_logo(customization, 1), _render_logo(customization, 2)),
             winner=winner, meta_html=hero_meta, foot=hero_foot, video_url=video_url,
+            video_button=player is None,
         ),
         overview=overview,
         details_heading=html.escape(_t(locale, "reportDetails")),
@@ -465,6 +465,7 @@ def match_report(
         permalink=html.escape(permalink, quote=True),
         tournament_back=tournament_back,
         local_time_js=LOCAL_TIME_JS,
+        video_section=render_player(player, video_url or "", locale) if player else "",
         player_css=PLAYER_CSS if player else "",
         player_js=PLAYER_JS if player else "",
     )

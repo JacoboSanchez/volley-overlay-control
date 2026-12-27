@@ -686,6 +686,7 @@ REPORT_TEMPLATE = """<!doctype html>
 </header>
 
 {hero_html}
+{video_section}
 {overview}
 <details class="report-fold" id="report-details">
 <summary>{details_heading}</summary>

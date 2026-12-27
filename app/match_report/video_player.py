@@ -34,22 +34,33 @@ def player_csp(player: VideoPlayer) -> str:
     return page_csp(frame_src=csp_origin(player.url) or "'none'")
 
 
-def render_player(player: VideoPlayer, locale: str) -> str:
-    """The player, hidden until ``PLAYER_JS`` has something to play."""
+def render_player(player: VideoPlayer, video_url: str, locale: str) -> str:
+    """The section that plays the video, right under the result.
+
+    ``PLAYER_JS`` puts the points beside the player, taking them from the
+    timeline. Without scripts the section is hidden, and the timeline still
+    links to the video.
+    """
     def text(key: str) -> str:
         return html.escape(_t(locale, key), quote=True)
 
     src = f' data-src="{html.escape(player.url, quote=True)}"' if player.kind == "video" else ""
     return (
-        f'<section class="video-player" id="video-player" aria-label="{text("matchVideo")}"{src} hidden>'
-        '<div class="vp-screen"></div>'
-        '<div class="vp-now" role="status"><b></b><span></span></div>'
-        f'<button type="button" class="vp-close" aria-label="{text("close")}">×</button>'
+        '<noscript><style>.match-video { display: none; }</style></noscript>'
+        f'<section class="block match-video" id="match-video"><h2>{text("matchVideo")}</h2>'
+        '<div class="card match-video-card">'
+        f'<div class="video-player" id="video-player"{src}>'
+        '<div class="vp-screen"><button type="button" class="vp-start">'
+        '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 14 14" fill="currentColor">'
+        f'<path d="M3 1l9 6-9 6z"/></svg><span>{text("watchVideo")}</span></button></div>'
+        f'<div class="vp-now" role="status"><b></b><span>{text("timelineVideoHint")}</span></div>'
+        f'<button type="button" class="vp-close" aria-label="{text("close")}" hidden>×</button>'
         '<div class="vp-actions">'
-        f'<button type="button" data-step="-1">{text("videoPrevious")}</button>'
+        f'<button type="button" data-step="-1" disabled>{text("videoPrevious")}</button>'
         f'<button type="button" data-step="1">{text("videoNext")}</button>'
-        f'<a class="vp-site" target="_blank" rel="noopener noreferrer">{text("videoOnSite")}</a>'
-        '</div></section>'
+        f'<a class="vp-site" href="{html.escape(video_url, quote=True)}" target="_blank" '
+        f'rel="noopener noreferrer">{text("videoOnSite")}</a>'
+        '</div></div></div></section>'
     )
 
 
@@ -73,9 +84,9 @@ def render_preview(player: VideoPlayer, second: int) -> str:
 
 
 PLAYER_CSS = """
-  .video-player { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-bottom: 12px; }
-  .video-player[hidden] { display: none; }
-  .vp-screen { grid-column: 1 / 3; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; }
+  .match-video-card { display: grid; gap: 14px; padding: 14px; }
+  .video-player { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .vp-screen { grid-column: 1 / 3; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #10131a; }
   .vp-screen > * { display: block; width: 100%; height: 100%; border: 0; }
   .vp-now { padding-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
   .vp-now b { display: block; font-size: 15px; }
@@ -88,42 +99,56 @@ PLAYER_CSS = """
   }
   .video-player button:disabled { opacity: 0.45; cursor: default; }
   .video-player .vp-close { padding: 0; border: 0; background: none; font-size: 24px; }
+  .video-player .vp-close[hidden] { display: none; }
+  .video-player .vp-start {
+    display: flex; flex-direction: column; gap: 10px; border: 0; border-radius: 0; background: none;
+    color: #fff; font-size: 17px;
+  }
+  .video-player .vp-start:hover { background: #ffffff1a; }
+  .video-player .vp-start:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
   .vp-site { margin-left: auto; }
+  .match-video .timeline { padding: 6px 8px; max-height: min(420px, 50vh); }
   /* Side by side, also on a phone on its side; else above the points. */
   @media screen and (min-width: 900px), screen and (min-width: 640px) and (max-height: 640px) {
-    .timeline-area.playing {
-      display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start;
-    }
-    .playing .timeline { max-height: min(520px, 94vh); }
-    .playing .chip-glyph { display: none; }
-    .playing .timeline-set .play { min-width: 78px; padding: 0 9px; }
+    .match-video-card { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+    /* As tall as the player, whose size does not depend on the list. */
+    .match-video-card { position: relative; }
+    .match-video .timeline { position: absolute; inset: 14px 14px 14px calc(55.5% + 7px); max-height: none; }
+    .match-video .chip-glyph { display: none; }
+    .match-video .timeline-set .play { min-width: 78px; padding: 0 9px; }
   }
-  @media screen and (max-width: 639px), screen and (max-width: 899px) and (min-height: 641px) {
-    .playing .video-player {
-      position: sticky; top: 0; z-index: 2; margin-inline: -14px; padding: 0 14px 10px;
-      border-bottom: 1px solid var(--border); background: var(--surface);
-    }
-    .playing .vp-screen { margin-inline: -14px; border-radius: 0; }
-    .playing .timeline { max-height: none; }
-  }
-  @media screen and (max-width: 580px) {
-    .playing .video-player { margin-inline: -10px; padding-inline: 10px; }
-    .playing .vp-screen { margin-inline: -10px; }
-  }
-  @media print { .video-player { display: none; } }
+  @media screen and (max-width: 580px) { .match-video-card { padding: 10px; } }
+  @media print { .match-video { display: none; } }
 """
 
 PLAYER_JS = (
     """<script>
 (() => {
   const player = document.getElementById('video-player');
-  const area = player.parentElement;
-  const list = area.querySelector('.timeline');
   const screen = player.querySelector('.vp-screen');
+  const poster = screen.firstElementChild;
+  const close = player.querySelector('.vp-close');
   const [title, detail] = player.querySelector('.vp-now').children;
+  const hint = detail.textContent;
   const steps = player.querySelectorAll('[data-step]');
-  const events = [...list.querySelectorAll('li.has-video')];
+  const site = player.querySelector('.vp-site');
+  const siteHref = site.href;
   let current = -1;
+
+  // The points go beside the video. On paper there is no video, and they are
+  // the timeline at the end of the report again.
+  const fold = document.getElementById('report-timeline-section');
+  const list = fold.querySelector('.timeline');
+  const events = [...list.querySelectorAll('li.has-video')];
+  const besideVideo = () => { player.after(list); fold.hidden = true; };
+  besideVideo();
+  events[0].closest('details').open = true;
+  window.addEventListener('beforeprint', () => { fold.append(list); fold.hidden = false; });
+  window.addEventListener('afterprint', () => {
+    const { scrollTop } = list;
+    besideVideo();
+    list.scrollTop = scrollTop;
+  });
 
   const show = (link) => {
     if (player.dataset.src) {
@@ -156,34 +181,25 @@ PLAYER_JS = (
   const play = (index) => {
     const event = events[index];
     const link = event.querySelector('.play');
-    const opening = player.hidden;
     current = index;
     list.querySelectorAll('.last-played').forEach((el) => el.classList.remove('last-played'));
     event.classList.add('last-played');
     event.closest('details').open = true;
-    player.hidden = false;
-    area.classList.add('playing');
+    close.hidden = false;
     const set = event.closest('.timeline-set').querySelector('h3');
     const score = event.querySelector('.running');
     title.textContent = [set && set.textContent, score && score.textContent.replace(/[()]/g, '')]
       .filter(Boolean).join(', ');
     detail.textContent = [...event.querySelectorAll('.rally-info > *')].map((el) => el.textContent).join(': ');
     steps.forEach((step) => { step.disabled = !events[index + Number(step.dataset.step)]; });
-    player.querySelector('.vp-site').href = link.href;
+    site.href = link.href;
     show(link);
 
-    // Keep the event in sight, and the player with it when it opens.
+    // Keep the event in sight, and the player too.
     const row = event.getBoundingClientRect();
-    if (getComputedStyle(player).position === 'sticky') {
-      const covered = player.offsetHeight;
-      if (opening || row.top < covered || row.bottom > window.innerHeight) {
-        window.scrollBy(0, row.top - covered - row.height);
-      }
-    } else {
-      const box = list.getBoundingClientRect();
-      if (row.top < box.top || row.bottom > box.bottom) list.scrollTop += row.top - box.top - box.height / 4;
-      if (opening) player.scrollIntoView({ block: 'nearest' });
-    }
+    const box = list.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom) list.scrollTop += row.top - box.top - box.height / 4;
+    if (screen.getBoundingClientRect().top < 0) screen.scrollIntoView();
   };
 
   list.addEventListener('click', (click) => {
@@ -197,16 +213,20 @@ PLAYER_JS = (
   player.addEventListener('click', (click) => {
     const button = click.target.closest('button');
     if (!button) return;
-    if (button.dataset.step) {
+    if (button === poster) {
+      play(0);
+    } else if (button.dataset.step) {
       play(current + Number(button.dataset.step));
-      return;
+    } else {
+      const video = screen.querySelector('video');
+      if (video) video.pause();
+      screen.replaceChildren(poster);
+      close.hidden = true;
+      title.textContent = '';
+      detail.textContent = hint;
+      site.href = siteHref;
+      events[current].querySelector('.play').focus();
     }
-    const video = screen.querySelector('video');
-    if (video) video.pause();
-    screen.replaceChildren();
-    player.hidden = true;
-    area.classList.remove('playing');
-    events[current].querySelector('.play').focus();
   });
 })();
 </script>
