@@ -20,12 +20,9 @@ _MARKERS = ("add_point", "add_timeout", "add_set")
 # The events that get a link.
 _LINKED = ("add_point", "add_timeout")
 
-# Without the Start button the match starts with its first point, which is
-# when that rally ends: open the video this much earlier instead.
-UNSEEN_RALLY_SECONDS = 10
-
 # The break between sets is not worth watching: the first event of a set opens
-# this long before it was logged.
+# this long before it was logged. So does the first of a match without the
+# Start button, whose clock starts with that event, when its rally ends.
 SET_START_SECONDS = 20
 
 
@@ -39,8 +36,8 @@ def event_starts(audit: list[dict], base_ts: float | None) -> list[float | None]
 
     An event is logged when it ends, so it begins where the previous one
     ended, and the first one at the start of the match. After the end of a
-    set it begins ``SET_START_SECONDS`` before it was logged. ``None`` for a
-    record that gets no link.
+    set, or if it started the clock itself, it begins ``SET_START_SECONDS``
+    before it was logged. ``None`` for a record that gets no link.
     """
     if base_ts is None:
         return [None] * len(audit)
@@ -51,7 +48,7 @@ def event_starts(audit: list[dict], base_ts: float | None) -> list[float | None]
         action = record.get("action")
         end = _seconds(record, base_ts)
         if previous is None:
-            begin = -float(UNSEEN_RALLY_SECONDS) if end is not None and end < 1 else 0.0
+            begin = -float(SET_START_SECONDS) if end is not None and end < 1 else 0.0
         else:
             begin = previous
             set_ended = last["action"] == "add_set" or _result_set(last) != _result_set(record)

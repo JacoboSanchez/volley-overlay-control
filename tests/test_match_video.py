@@ -389,7 +389,7 @@ def test_a_set_opens_shortly_before_its_first_event():
 
 
 def test_a_match_started_by_its_first_point_opens_a_little_earlier():
-    assert event_starts(LOG, 1031.0)[:2] == [-10.0, 0.0]
+    assert event_starts(LOG, 1031.0)[:2] == [-20.0, 0.0]
     assert [m["kind"] for m in video_moments(
         {"audit_log": LOG, "started_at": 1031.0},
     )["moments"]] == ["point", "set_end"]
