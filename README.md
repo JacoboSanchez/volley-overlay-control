@@ -32,6 +32,10 @@ It includes 31 overlay style templates served **in-process** directly to OBS bro
 |---|---|
 | ![Account overlays page listing the signed-in user's overlays with copyable OBS output URLs](docs/screenshots/05-manage-page.png) | <p align="center"><img src="docs/screenshots/08-match-report.png" alt="Match result, per-set scores, team comparison and lead chart for the selected set" width="65%"></p> |
 
+**Match video inside the report:** when a match has a video, its report plays it at any point or timeout (see `MATCH_VIDEO_PLAYER`). The video shown here is simulated.
+
+<p align="center"><img src="docs/screenshots/21-match-video.png" alt="Match report with the video player under the result and, beside it, the points of the set, each with its time in the video" width="85%"></p>
+
 | Season statistics of a roster (`/teams/rosters/{id}`) | Analyst screen, for a second person |
 |---|---|
 | ![Statistics of a team's players across its finished matches, with a chart by match](docs/screenshots/18-roster-statistics.png) | <p align="center"><img src="docs/screenshots/19-analyst-screen.png" alt="Analyst screen on a phone: how the point was won, which player scored it, and the points still to fill in" width="60%"></p> |
