@@ -114,7 +114,7 @@ PLAYER_CSS = """
     /* As tall as the player, whose size does not depend on the list. */
     .match-video-card { position: relative; }
     .match-video .timeline { position: absolute; inset: 14px 14px 14px calc(55.5% + 7px); max-height: none; }
-    .match-video .chip-glyph { display: none; }
+    .match-video .chip-glyph, .match-video .timeline-legend { display: none; }
     .match-video .timeline-set .play { min-width: 78px; padding: 0 9px; }
   }
   @media screen and (max-width: 580px) { .match-video-card { padding: 10px; } }
@@ -142,7 +142,6 @@ PLAYER_JS = (
   const events = [...list.querySelectorAll('li.has-video')];
   const besideVideo = () => { player.after(list); fold.hidden = true; };
   besideVideo();
-  events[0].closest('details').open = true;
   window.addEventListener('beforeprint', () => { fold.append(list); fold.hidden = false; });
   window.addEventListener('afterprint', () => {
     const { scrollTop } = list;
