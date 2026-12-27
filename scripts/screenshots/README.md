@@ -86,6 +86,7 @@ the account overlays page.)
 | `18-roster-statistics.png` | Season statistics of a roster at `/teams/rosters/{id}`, with six finished matches. `seedPlayerStats()` seeds them after every other shot, so its board and team appear in none. | 1024×1100 (compact desktop) |
 | `19-analyst-screen.png` | Analyst screen at `/board?oid=…&view=analyst` with the type chosen and the player still to pick. | 390×844 (mobile-portrait) |
 | `20-error-cause-picker.png` | Second step of the per-point classification dialog, asking what the opponent error was, with "Detailed opponent errors" enabled. | 844×390 (mobile-landscape) |
+| `21-match-video.png` | Match report playing its video. **Not made by `run.sh`**: the demo match lasts a few seconds, so its points would all have the same video time. Taken by hand with a longer match and a simulated player. | 1100×880 at 2× |
 
 The control board shots default to **844×390** because the operator's
 primary use case is a phone held sideways during a match. The account pages
