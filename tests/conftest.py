@@ -230,6 +230,21 @@ def db_session(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_login_sweep_at_startup(monkeypatch):
+    """Keep the app's start-up sweep of expired logins out of the tests.
+
+    It runs in a worker thread as soon as a ``TestClient`` is entered. Here
+    every session shares one connection (see ``db_session``), so its
+    transaction could collide with the one the test thread had open: at random,
+    "cannot start a transaction within a transaction". In production each
+    session has its own connection. ``test_db_scaling.py`` tests the sweep.
+    """
+    from app.api.routes import lifespan
+
+    monkeypatch.setattr(lifespan, "AUTH_SESSION_SWEEP_INTERVAL_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
 def isolate_webhook_dispatcher():
     """Reset the process-wide webhook dispatcher around every test.
 
