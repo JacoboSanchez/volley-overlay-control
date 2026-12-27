@@ -358,7 +358,7 @@ export default function MatchVideoTiming({
               </div>
               <a
                 className="match-video-try"
-                href={link.before + link.time + link.after}
+                href={new URL(link.before + link.time + link.after).href}
                 target="_blank"
                 rel="noopener noreferrer"
               >

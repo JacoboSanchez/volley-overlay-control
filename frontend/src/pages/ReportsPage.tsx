@@ -71,7 +71,8 @@ function reportToReturnTo({ what, match: { match_id: matchId } }: Editing): stri
   const back = params.get('return');
   if (!back || params.get(what) !== matchId) return null;
   const path = `/match/${matchId}/report`;
-  return back === path || back.startsWith(`${path}?`) ? back : null;
+  if (back === path) return path;
+  return back.startsWith(`${path}?`) ? `${path}?${back.slice(path.length + 1)}` : null;
 }
 
 export default function ReportsPage() {
