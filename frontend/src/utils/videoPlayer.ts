@@ -4,6 +4,7 @@
 
 import type { MatchVideoInfo } from '../api/reports';
 import type { components } from '../api/schema';
+import { iframeSrc } from './iframeSrc';
 import { presetOf, sameFormat, type VideoTimeFormat } from './videoTiming';
 import { isVideoUrl } from './videoUrl';
 
@@ -43,10 +44,7 @@ export function offeredAddress(preset: Preset | undefined, link: string): string
 export function pastedAddress(text: string): string {
   const value = text.trim();
   if (!value.startsWith('<')) return value;
-  const src = new DOMParser()
-    .parseFromString(value, 'text/html')
-    .querySelector('iframe')
-    ?.getAttribute('src');
+  const src = iframeSrc(value);
   return src ? src.trim().replace(/^\/\//, 'https://') : value;
 }
 
