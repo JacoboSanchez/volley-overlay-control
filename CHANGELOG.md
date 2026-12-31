@@ -26,11 +26,12 @@ archive by hand.
   [#715](https://github.com/JacoboSanchez/volley-overlay-control/pull/715)
 - **Frontend (dev-only):** `vite` `8.3.8` → `8.4.6`, `jsdom` `31.0.1` →
   `31.3.0`, `js-yaml` `4.3.2` → `4.3.3` (a security fix),
-  `typescript-eslint` `8.74.0` → `8.79.0` and
+  `globals` `17.15.0` → `17.15.1`, `typescript-eslint` `8.74.0` → `8.79.0` and
   `eslint-config-prettier` `10.1.8` → `10.3.0`. ESLint stays on 9 and
   TypeScript on 5: plugins the project uses do not accept the next majors
   yet, so Dependabot no longer proposes them.
   [#711](https://github.com/JacoboSanchez/volley-overlay-control/pull/711),
+  [#712](https://github.com/JacoboSanchez/volley-overlay-control/pull/712),
   [#713](https://github.com/JacoboSanchez/volley-overlay-control/pull/713),
   [#718](https://github.com/JacoboSanchez/volley-overlay-control/pull/718),
   [#674](https://github.com/JacoboSanchez/volley-overlay-control/pull/674),
