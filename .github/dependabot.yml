@@ -28,6 +28,18 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    # Majors that cannot install yet, so their PRs only ever fail ``npm ci``.
+    # Minor and patch updates still arrive. Drop an entry once its blockers
+    # publish a release whose peer range accepts the new major:
+    #   - eslint 10: eslint-plugin-jsx-a11y and eslint-plugin-react stop at 9.
+    #   - typescript 6/7: openapi-typescript stops at 5.
+    ignore:
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       eslint:
         patterns:

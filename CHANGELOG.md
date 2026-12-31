@@ -14,6 +14,26 @@ archive by hand.
 
 ## [Unreleased]
 
+### Dependencies
+
+- **Backend (runtime):** `urllib3` `2.8.0` → `2.8.1`, which fixes four
+  security issues, `fastapi` `0.168.3` → `0.169.1`, `starlette` `1.10.0` →
+  `1.11.2` and `python-dotenv` `1.2.4` → `1.2.5`. The committed API contract
+  is unchanged.
+  [#714](https://github.com/JacoboSanchez/volley-overlay-control/pull/714),
+  [#716](https://github.com/JacoboSanchez/volley-overlay-control/pull/716),
+  [#717](https://github.com/JacoboSanchez/volley-overlay-control/pull/717),
+  [#715](https://github.com/JacoboSanchez/volley-overlay-control/pull/715)
+- **Frontend (dev-only):** `vite` `8.3.8` → `8.4.6`, `jsdom` `31.0.1` →
+  `31.3.0`, `typescript-eslint` `8.74.0` → `8.79.0` and
+  `eslint-config-prettier` `10.1.8` → `10.3.0`. ESLint stays on 9 and
+  TypeScript on 5: plugins the project uses do not accept the next majors
+  yet, so Dependabot no longer proposes them.
+  [#711](https://github.com/JacoboSanchez/volley-overlay-control/pull/711),
+  [#713](https://github.com/JacoboSanchez/volley-overlay-control/pull/713),
+  [#674](https://github.com/JacoboSanchez/volley-overlay-control/pull/674),
+  [#705](https://github.com/JacoboSanchez/volley-overlay-control/pull/705)
+
 ## [7.9.1] - 2026-12-24
 
 ### Changed
