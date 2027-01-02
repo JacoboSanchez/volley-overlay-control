@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { getMatchVideo, type MatchVideoInfo } from '../api/reports';
 import MatchVideoForm from '../components/MatchVideoForm';
 import { clock, parseClock, VIDEO_PRESETS, videoLinkAt } from '../utils/videoTiming';
@@ -78,6 +78,14 @@ describe('MatchVideoForm timing', () => {
     press('Save');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onSave).toHaveBeenCalledExactlyOnceWith(URL_A, { ...YOUTUBE, offset: 755 });
+  });
+
+  it('has the check with the time it is about, before the player', async () => {
+    fireEvent.click(await open());
+    press('YouTube');
+    setTime('12:34');
+    const lineUp = screen.getByRole('group', { name: '2. Line up the match and the video' });
+    expect(within(lineUp).getByRole('link', { name: /Try it/ })).toBeInTheDocument();
   });
 
   it('lines up any of the moments, and shows the same offset at the others', async () => {

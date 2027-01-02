@@ -333,6 +333,31 @@ export default function MatchVideoTiming({
                 </button>
               </div>
             </div>
+            {check && link && isVideoUrl(url.trim()) && (
+              <div className="match-video-check">
+                <div>
+                  <strong>
+                    {t('video.check', { n: check.set ?? 1, score: check.score?.join('–') ?? '' })}
+                  </strong>
+                  <span className="match-video-hint">
+                    {link.before}
+                    <mark>{link.time}</mark>
+                    {link.after}
+                  </span>
+                </div>
+                <a
+                  className="match-video-try"
+                  href={new URL(link.before + link.time + link.after).href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span className="material-icons" aria-hidden="true">
+                    play_arrow
+                  </span>
+                  {t('video.tryIt')}
+                </a>
+              </div>
+            )}
           </div>
           {format && info.player_default !== 'disabled' && (
             <MatchVideoPlayer
@@ -343,31 +368,6 @@ export default function MatchVideoTiming({
               second={example}
               invalid={error === 'video.badPlayer'}
             />
-          )}
-          {check && link && isVideoUrl(url.trim()) && (
-            <div className="match-video-check">
-              <div>
-                <strong>
-                  {t('video.check', { n: check.set ?? 1, score: check.score?.join('–') ?? '' })}
-                </strong>
-                <span className="match-video-hint">
-                  {link.before}
-                  <mark>{link.time}</mark>
-                  {link.after}
-                </span>
-              </div>
-              <a
-                className="match-video-try"
-                href={new URL(link.before + link.time + link.after).href}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <span className="material-icons" aria-hidden="true">
-                  play_arrow
-                </span>
-                {t('video.tryIt')}
-              </a>
-            </div>
           )}
         </>
       )}
