@@ -3,6 +3,7 @@ import type { ActionResponse, MatchMode, SetRulesPayload } from '../../api/board
 import type { SetSummaryStyle } from '../../api/board';
 import type { Settings, SetSetting } from '../../hooks/useSettings';
 import { asString } from '../../utils/coerce';
+import type { MatchVideo } from '../MatchVideoField';
 import type { ConfigModel } from '../TeamCard';
 import type { SectionId } from './sections';
 import type { ConfigOptions } from './useConfigOptions';
@@ -38,6 +39,7 @@ export interface ConfigSectionBodyProps {
   /** Queued rule writes from ``useGameState`` — see MatchRulesSection. */
   setRules: (payload: SetRulesPayload) => Promise<ActionResponse>;
   setAutoSwapSides: (enabled: boolean) => Promise<ActionResponse>;
+  matchVideo?: MatchVideo | undefined;
   onShowShortcuts?: (() => void) | undefined;
   setSummaryStyle?: SetSummaryStyle | undefined;
   onChangeSetSummaryStyle?: ((style: SetSummaryStyle) => void) | undefined;
@@ -61,6 +63,7 @@ export default function ConfigSectionBody({
   autoSwapSides = null,
   setRules,
   setAutoSwapSides,
+  matchVideo,
   onShowShortcuts,
   setSummaryStyle,
   onChangeSetSummaryStyle,
@@ -143,7 +146,7 @@ export default function ConfigSectionBody({
         />
       );
     case 'links':
-      return <LinksSection links={options.links} />;
+      return <LinksSection links={options.links} video={matchVideo} />;
     default:
       return null;
   }

@@ -35,6 +35,10 @@ class MatchReport(Base, TimestampMixin):
     started_at: Mapped[float | None] = mapped_column(Float)
     ended_at: Mapped[float | None] = mapped_column(Float)
     duration_s: Mapped[float | None] = mapped_column(Float)
+    # Seconds the owner moved the match in time. ``started_at`` and
+    # ``ended_at`` include it; ``audit_log`` keeps the times of the board, and
+    # is moved when it is read. Whole seconds, to leave no rounding behind.
+    date_shift: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     winning_team: Mapped[int | None] = mapped_column(Integer)
     final_state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     customization: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
@@ -42,6 +46,11 @@ class MatchReport(Base, TimestampMixin):
     points_limit: Mapped[int | None] = mapped_column(Integer)
     points_limit_last_set: Mapped[int | None] = mapped_column(Integer)
     sets_limit: Mapped[int | None] = mapped_column(Integer)
+    # Public link to the match video, see :mod:`app.video_url`.
+    video_url: Mapped[str | None] = mapped_column(Text)
+    # How to open that video at a moment of the match (a
+    # :class:`app.video_timing.VideoTiming`), ``None`` for only the plain link.
+    video_timing: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     # Team names, copied out of ``customization`` when the row is written (see
     # the listener below) so the team filter and the name suggestions are plain
     # column reads. ``*_name`` is what lists show (``None`` = unnamed);

@@ -1474,6 +1474,32 @@ export interface paths {
         delete: operations["delete_match_api_v1_matches__match_id__delete"];
         options?: never;
         head?: never;
+        /**
+         * Edit the video of one of the caller's matches
+         * @description Set or remove (``null``) the public video link shown in the report, and
+         *     how to open that video at each point (``video_timing``).
+         */
+        patch: operations["update_match_api_v1_matches__match_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/matches/{match_id}/date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change when one of the caller's matches was played
+         * @description Move the whole report to a new start time: its end and the time of each
+         *     point move with it.
+         */
+        put: operations["set_match_date_api_v1_matches__match_id__date_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -1495,6 +1521,23 @@ export interface paths {
          *     owner may mint one.
          */
         post: operations["sign_match_url_api_v1_matches__match_id__sign_url_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/{match_id}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The video of one of the caller's matches, and what editing it needs */
+        get: operations["get_match_video_api_v1_matches__match_id__video_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1759,6 +1802,32 @@ export interface paths {
          *     keep one custom limit in a single request.
          */
         post: operations["set_rules_api_v1_session_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the public video link of the match on the board
+         * @description Set or remove (``null``) the video link before or during the match.
+         *
+         *     It is copied into the match's report when the match finishes. From then
+         *     on it is edited in the report, by its owner
+         *     (``PATCH /matches/{match_id}``), and this route answers
+         *     ``success: false``. A reset clears it. Only the owner and the control
+         *     link may use it, not the public ``?u=&oid=`` bookmark (``403``).
+         */
+        post: operations["set_video_url_api_v1_session_video_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2170,6 +2239,28 @@ export interface paths {
          *     renders, just in rows.
          */
         get: operations["match_report_csv_match__match_id__report_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/match/{match_id}/video-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The video player its owner is setting up, for the form
+         * @description The player the owner is setting up, for the form to show in a frame.
+         *
+         *     A page of its own, so that only it has to be allowed to embed a site.
+         */
+        get: operations["video_preview_match__match_id__video_preview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2766,6 +2857,8 @@ export interface components {
             simple_mode: boolean;
             team_1: components["schemas"]["TeamState"];
             team_2: components["schemas"]["TeamState"];
+            /** Video Url */
+            video_url?: string | null;
             /** Visible */
             visible: boolean;
         };
@@ -2925,6 +3018,14 @@ export interface components {
             must_change_password: boolean;
             user: components["schemas"]["UserOut"];
         };
+        /**
+         * MatchDateRequest
+         * @description When an archived match started, in Unix seconds.
+         */
+        MatchDateRequest: {
+            /** Started At */
+            started_at: number;
+        };
         /** MatchFacets */
         MatchFacets: {
             /** Modes */
@@ -2950,6 +3051,42 @@ export interface components {
             team_2_match_point: boolean;
             /** Team 2 Set Point */
             team_2_set_point: boolean;
+        };
+        /**
+         * MatchVideoRequest
+         * @description The video of an archived match.
+         *
+         *     ``video_timing`` makes the report link each point to its moment in the
+         *     video; ``null`` leaves only the plain link. Its ``player`` plays them
+         *     inside the report; ``null`` turns that off. Left out, the stored one stays
+         *     unless the link changes.
+         */
+        MatchVideoRequest: {
+            video_timing?: components["schemas"]["VideoTiming"] | null;
+            /** Video Url */
+            video_url: string | null;
+        };
+        /**
+         * MatchVideoResponse
+         * @description What the form that edits a match's video needs.
+         */
+        MatchVideoResponse: {
+            check: components["schemas"]["VideoMoment"] | null;
+            last_format: components["schemas"]["VideoTimeFormat"] | null;
+            /** Match */
+            match: {
+                [key: string]: unknown;
+            };
+            /** Moments */
+            moments: components["schemas"]["VideoMoment"][];
+            /**
+             * Player Default
+             * @enum {string}
+             */
+            player_default: "on" | "off" | "disabled";
+            video_timing: components["schemas"]["VideoTiming"] | null;
+            /** Video Url */
+            video_url: string | null;
         };
         /**
          * OverlayOut
@@ -3706,6 +3843,98 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VideoMoment
+         * @description A moment of a match, ``at`` whole seconds from its start.
+         */
+        VideoMoment: {
+            /** At */
+            at: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "start" | "point" | "set_end";
+            /** Score */
+            score?: [
+                number,
+                number
+            ] | null;
+            /** Set */
+            set?: number | null;
+        };
+        /**
+         * VideoPlayer
+         * @description A player to show inside the report, and how its address takes a time.
+         */
+        VideoPlayer: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "seconds" | "seconds_unit" | "units" | "clock";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "frame" | "video";
+            /** Param */
+            param: string;
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "query" | "fragment";
+            /** Url */
+            url: string;
+        };
+        /**
+         * VideoTimeFormat
+         * @description How a video site writes a time in its links.
+         */
+        VideoTimeFormat: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "seconds" | "seconds_unit" | "units" | "clock";
+            /** Param */
+            param: string;
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "query" | "fragment";
+        };
+        /**
+         * VideoTiming
+         * @description A :class:`VideoTimeFormat` plus where the match is in the video.
+         */
+        VideoTiming: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "seconds" | "seconds_unit" | "units" | "clock";
+            /** Offset */
+            offset: number;
+            /** Param */
+            param: string;
+            player?: components["schemas"]["VideoPlayer"] | null;
+            /**
+             * Position
+             * @enum {string}
+             */
+            position: "query" | "fragment";
+        };
+        /**
+         * VideoUrlRequest
+         * @description A match's public video link; ``null`` or empty removes it.
+         */
+        VideoUrlRequest: {
+            /** Video Url */
+            video_url: string | null;
         };
         /** VisibilityRequest */
         VisibilityRequest: {
@@ -7286,6 +7515,76 @@ export interface operations {
             };
         };
     };
+    update_match_api_v1_matches__match_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchVideoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_match_date_api_v1_matches__match_id__date_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchDateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sign_match_url_api_v1_matches__match_id__sign_url_post: {
         parameters: {
             query?: {
@@ -7311,6 +7610,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: string | number;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_match_video_api_v1_matches__match_id__video_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchVideoResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7973,6 +8305,59 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetRulesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_video_url_api_v1_session_video_post: {
+        parameters: {
+            query?: {
+                /** @description Username for a public ?u=&oid= board URL */
+                u?: string | null;
+                /** @description Control capability token (shareable board link) */
+                c?: string | null;
+                /** @description Overlay ID */
+                oid?: string | null;
+                /** @description Alias of `oid` for backward compatibility */
+                control?: string | null;
+            };
+            header?: {
+                /** @description Control capability token (alternative to ?c=) */
+                "x-control-token"?: string | null;
+                /** @description Apply only when the current game-state revision matches. */
+                "X-Expected-State-Revision"?: number | null;
+                /** @description Ephemeral browser-tab id for audit attribution. */
+                "X-Client-ID"?: string | null;
+                /** @description Optional operator-supplied display label; never account identity. */
+                "X-Client-Label"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                vsession?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoUrlRequest"];
             };
         };
         responses: {
@@ -8803,6 +9188,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_preview_match__match_id__video_preview_get: {
+        parameters: {
+            query: {
+                player: string;
+                second: number;
+            };
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
                 };
             };
             /** @description Validation Error */

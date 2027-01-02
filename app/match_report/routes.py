@@ -37,10 +37,11 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
+from pydantic import ValidationError
 
 from app.api import match_archive
 from app.api.overlay_links_service import configured_public_url
-from app.match_report.access import check_read_access
+from app.match_report.access import check_read_access, cookie_user_owns, cookie_user_owns_payload
 from app.match_report.cards import _render_highlights
 from app.match_report.color_utils import (
     _CHART_FALLBACK_DARK,
@@ -77,6 +78,7 @@ from app.match_report.sections import (
 from app.match_report.stats import (
     _collapse_undos,
     _compute_stats,
+    _effective_started_at,
     _initial_serve_from_pregame,
     _played_set_count,
     _safe_int,
@@ -85,30 +87,18 @@ from app.match_report.stats import (
 from app.match_report.team_charts import errors_by_cause, render_team_charts
 from app.match_report.template import REPORT_TEMPLATE as _REPORT_TEMPLATE
 from app.match_report.tournament import SHARE_HEADERS, report_context, report_url
+from app.match_report.video_player import (
+    PLAYER_CSS,
+    PLAYER_JS,
+    player_csp,
+    render_player,
+    render_preview,
+)
+from app.video_timing import VideoPlayer, stored_video_timing, video_player_default
 
 logger = logging.getLogger(__name__)
 
 match_report_router = APIRouter()
-
-
-def _effective_started_at(payload: dict, audit: list[dict]) -> float | None:
-    """The match anchor both report surfaces measure time from.
-
-    ``session.match_started_at`` is set by the explicit Start-match
-    button or implicitly by the first scored point, then archived as
-    ``payload.started_at``. Either source is the moment the *match*
-    really began; we just trust it. Legacy snapshots (no anchor
-    stored) fall back to the first scoring action in the (already
-    trimmed) audit so the report still has something honest to show.
-    """
-    payload_started = payload.get("started_at")
-    if isinstance(payload_started, (int, float)):
-        return float(payload_started)
-    for record in audit:
-        ts = record.get("ts")
-        if isinstance(ts, (int, float)):
-            return float(ts)
-    return None
 
 
 @match_report_router.get(
@@ -164,6 +154,14 @@ def match_report(
     customization = payload.get("customization", {}) or {}
     final = payload.get("final_state", {}) or {}
     config = payload.get("config", {}) or {}
+    video_url = payload.get("video_url")
+    video_timing = stored_video_timing(payload.get("video_timing"))
+    if video_timing and video_timing.player and video_player_default() == "disabled":
+        video_timing.player = None
+    timeline_video = (video_url, video_timing) if video_url and video_timing else None
+    player = video_timing.player if timeline_video and video_timing else None
+    # Only the owner may edit the link, however this page was reached.
+    is_owner = cookie_user_owns_payload(request, payload)
     raw_audit = payload.get("audit_log", []) or []
     # The "match" only exists from the first scored point onward — see
     # ``_first_scoring_index`` for the rationale. Every audit consumer
@@ -378,14 +376,29 @@ def match_report(
     timeline_section = (
         '<details class="report-fold" id="report-timeline-section">'
         f'<summary>{html.escape(_t(locale, "pointLog"))}</summary>'
-        f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}</p>'
+        f'<p class="hint">{html.escape(_t(locale, "timelineHint"))}'
+        + (f' {html.escape(_t(locale, "timelineVideoHint"))}' if timeline_video else "")
+        + "</p>"
         '<div class="timeline">'
         + _render_timeline(
             audit, locale, played_sets, base_ts=effective_started_at,
-            names=data.names, set_scores=played_scores,
+            names=data.names, set_scores=played_scores, video=timeline_video,
         )
         + "</div></details>"
     ) if audit else ""
+    if 'class="play"' not in timeline_section:
+        player = None  # Nothing to play.
+
+    # The reports page has the forms, and comes back to this same address.
+    back = f"/match/{match_id}/report" + (f"?{request.url.query}" if request.url.query else "")
+    edit_buttons = "".join(
+        f'<a class="toolbar-link" href="/reports?'
+        f'{html.escape(urlencode({form: match_id, "return": back}), quote=True)}">'
+        f'{html.escape(_t(locale, label))}</a>'
+        for form, label in (
+            ("date", "changeDate"), ("video", "editVideo" if video_url else "addVideo"),
+        )
+    ) if is_owner else ""
 
     rendered = _REPORT_TEMPLATE.format(
         # ``locale`` derives from the ``?lang=`` param / ``Accept-Language``
@@ -409,7 +422,8 @@ def match_report(
         hero_html=render_hero(
             data,
             logos=(_render_logo(customization, 1), _render_logo(customization, 2)),
-            winner=winner, meta_html=hero_meta, foot=hero_foot,
+            winner=winner, meta_html=hero_meta, foot=hero_foot, video_url=video_url,
+            video_button=player is None,
         ),
         overview=overview,
         details_heading=html.escape(_t(locale, "reportDetails")),
@@ -443,6 +457,7 @@ def match_report(
         # No timeline, no "include it in the printout?" question.
         print_button_attrs=' aria-haspopup="dialog"' if timeline_section else "",
         print_dialog=_print_dialog(locale) if timeline_section else "",
+        edit_buttons=edit_buttons,
         btn_copy=html.escape(_t(locale, "copyLink")),
         btn_copy_ok=html.escape(_t(locale, "copyLinkOk")),
         btn_csv=html.escape(_t(locale, "downloadCsv")),
@@ -450,12 +465,44 @@ def match_report(
         permalink=html.escape(permalink, quote=True),
         tournament_back=tournament_back,
         local_time_js=LOCAL_TIME_JS,
+        video_section=render_player(player, video_url or "", locale) if player else "",
+        player_css=PLAYER_CSS if player else "",
+        player_js=PLAYER_JS if player else "",
     )
     # With the share token in its URL the page must not leak it through a
     # ``Referer`` (team logos can be third-party images) nor be indexed —
     # the same headers the event page itself sends.
+    headers = dict(SHARE_HEADERS) if tournament is not None else {}
+    if player:
+        headers["Content-Security-Policy"] = player_csp(player)
+    return HTMLResponse(content=rendered, headers=headers)
+
+
+@match_report_router.get(
+    "/match/{match_id}/video-preview",
+    response_class=HTMLResponse,
+    summary="The video player its owner is setting up, for the form",
+)
+def video_preview(
+    match_id: str, request: Request, player: str = Query(max_length=4096),
+    second: int = Query(ge=0, le=2_000_000),
+) -> HTMLResponse:
+    """The player the owner is setting up, for the form to show in a frame.
+
+    A page of its own, so that only it has to be allowed to embed a site.
+    """
+    # Not a page to be sent to: it shows whatever address its link carries.
+    if request.headers.get("sec-fetch-dest", "iframe") != "iframe":
+        raise HTTPException(status_code=403, detail="Only for the video form.")
+    if video_player_default() == "disabled" or not cookie_user_owns(request, match_id):
+        raise HTTPException(status_code=404, detail="Match not found.")
+    try:
+        parsed = VideoPlayer.model_validate_json(player)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Not a valid player.") from exc
     return HTMLResponse(
-        content=rendered, headers=SHARE_HEADERS if tournament is not None else None,
+        content=render_preview(parsed, second),
+        headers={**SHARE_HEADERS, "Content-Security-Policy": player_csp(parsed)},
     )
 
 

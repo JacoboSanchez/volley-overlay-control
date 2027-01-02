@@ -751,6 +751,30 @@ that another roster was chosen. They do not change when the owner edits,
 deletes or switches off the chosen one; `GET /board/rosters` then returns
 `null` for it.
 
+### Match video
+
+A match can have a public link to its video, and settings that open it at each
+point.
+
+- `POST /session/video?oid=<OID>` sets the link before or during the match
+  (`components/MatchVideoField.tsx`, in **Links**). Once the match has a
+  report, its owner uses `PATCH /matches/{id}`.
+- `GET /matches/{id}/video` returns what the form needs: the link, its
+  `video_timing`, the `last_format` used, the `moments` that can be lined up,
+  a point to `check` and `player_default` (from `MATCH_VIDEO_PLAYER`).
+- `components/MatchVideoForm.tsx` is the form, with `MatchVideoTiming.tsx` for
+  the site and the time, and `MatchVideoPlayer.tsx` for the player.
+  `/reports?video=<match>` opens it, and `return` leads back to the report.
+- The server detects no platform. The presets are in `utils/videoTiming.ts`,
+  whose links must match those of `app/video_timing.py`: both are tested with
+  `test/fixtures/videoLinks.json`. `utils/videoPlayer.ts` works out the
+  address of the player, or takes the one the owner pastes.
+- In a `PATCH`, `video_timing.player: null` means the owner turned the player
+  off. Leave the key out if they have not chosen: the server then keeps what
+  is stored while the link stays the same.
+- The report itself is not part of the SPA. Its player is in
+  `app/match_report/video_player.py`.
+
 ### Tournaments
 
 Owner-only (`vsession` cookie). A tournament — an **Event** in the UI

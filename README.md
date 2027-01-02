@@ -32,6 +32,10 @@ It includes 31 overlay style templates served **in-process** directly to OBS bro
 |---|---|
 | ![Account overlays page listing the signed-in user's overlays with copyable OBS output URLs](docs/screenshots/05-manage-page.png) | <p align="center"><img src="docs/screenshots/08-match-report.png" alt="Match result, per-set scores, team comparison and lead chart for the selected set" width="65%"></p> |
 
+**Match video inside the report:** when a match has a video, its report plays it at any point or timeout (see `MATCH_VIDEO_PLAYER`). The video shown here is simulated.
+
+<p align="center"><img src="docs/screenshots/21-match-video.png" alt="Match report with the video player under the result and, beside it, the points of the set, each with its time in the video" width="85%"></p>
+
 | Season statistics of a roster (`/teams/rosters/{id}`) | Analyst screen, for a second person |
 |---|---|
 | ![Statistics of a team's players across its finished matches, with a chart by match](docs/screenshots/18-roster-statistics.png) | <p align="center"><img src="docs/screenshots/19-analyst-screen.png" alt="Analyst screen on a phone: how the point was won, which player scored it, and the points still to fill in" width="60%"></p> |
@@ -81,7 +85,7 @@ placement and adjust the offset to leave a safe margin.
 ### Match History
 *   **Auto-archive on match end**: Every finished match is recorded as a row in the `match_reports` table (DB-backed, scoped to the owning user) with the final state, customization, audit log, and config — frozen so cosmetic edits made afterwards do not retroactively rewrite history. Browse your own reports from the account area via the server-filtered and paginated `GET /api/v1/matches`, fetch or delete one via `GET`/`DELETE /api/v1/matches/{id}`, or delete a selected group transactionally via `POST /api/v1/matches/bulk-delete`.
 *   **Finding reports**: The account **Reports** page lists matches from **All scoreboards** (with a Scoreboard column) or from one. Filter by **Days** — a calendar where a click picks one day, a second click (or Shift-click) a range, and Ctrl/⌘-click adds single days (**Pick several days** on a phone) — by **Event**, by **Team** (either side, ignoring case and accents, with suggestions from your archive) and, when the listed matches are of more than one type, by **Type**. Each active filter shows as a removable chip, with **Clear filters** beside them. The event **Add matches** picker has the same filters.
-*   **Print-friendly per-match report** at `/match/{match_id}/report` (designed for the browser's "Save as PDF" workflow). The summary compares the teams and shows the lead and last ten points of the selected set. Expand the details for match and set charts, key moments and errors by cause. When players are recorded, a separate section shows their statistics and lists each error with the set and score. The timeline includes the point type, error cause and player whenever recorded. Matches archived with only a result keep a compact score comparison. **Copy link** copies a full address (based on `OVERLAY_PUBLIC_URL` when set, otherwise the address the report was opened on), and **Print** asks whether to include the action timeline, with **Yes** and **No**. The route is gated: the owner's session cookie, an owner-minted signed share URL (`POST /api/v1/matches/{match_id}/sign-url`, HMAC-keyed by the separately persisted `MATCH_REPORT_SIGNING_SECRET`), a tournament share link (below), or fully open when `MATCH_REPORT_PUBLIC=true`.
+*   **Print-friendly per-match report** at `/match/{match_id}/report` (designed for the browser's "Save as PDF" workflow). The summary compares the teams and shows the lead and last ten points of the selected set. Expand the details for match and set charts, key moments and errors by cause. When players are recorded, a separate section shows their statistics and lists each error with the set and score. The timeline includes the point type, error cause and player whenever recorded. Matches archived with only a result keep a compact score comparison. A match with a video link (any http/https address, set on the board's **Links** or by the owner afterwards) shows a **Watch video** button. The owner can also line the video up with the match, and then every point and timeout in the timeline opens it at that moment, on any site that accepts a time in its links. If the site can be embedded, they play in a **Match video** section right under the result instead, with the points beside the player (see `MATCH_VIDEO_PLAYER`); nothing is loaded from the video site until someone plays it. The owner can also change when the match was played (**Change date**), for a match scored later from its video. **Copy link** copies a full address (based on `OVERLAY_PUBLIC_URL` when set, otherwise the address the report was opened on), and **Print** asks whether to include the action timeline, with **Yes** and **No**. The route is gated: the owner's session cookie, an owner-minted signed share URL (`POST /api/v1/matches/{match_id}/sign-url`, HMAC-keyed by the separately persisted `MATCH_REPORT_SIGNING_SECRET`), a tournament share link (below), or fully open when `MATCH_REPORT_PUBLIC=true`.
 *   **Events — one link for a chosen set of reports**: On the account **Reports** page, open the **Events** tab and choose **New event**: give it a name and tick the scoreboards whose finished matches should join on their own. Each event has one permanent share link (`/event/<token>`) that lists just its matches and opens their reports without a login — nothing else in your account is exposed, and `MATCH_REPORT_PUBLIC` is not needed. Inside an event, **Add matches** picks finished matches from all your scoreboards at once and files them under a phase in the same step (selecting matches in the report list and choosing **Add to event…** works too); the **Matches** tab shows them in the sections of the shared page, and a selection bar moves them between phases or takes them out. On the **Phases** tab, list the phases in playing order (an event without phases is a plain list; common sets such as **Group stage · Semi-finals · Final** are offered as a one-click start), mark a phase as a **Group stage, with standings** to get its standings table, and choose under **The event is won by** the phase that names the winner (the winner of its latest match, or the standings leader when it is a group stage). The shared page groups matches by phase (latest first) and can be filtered by phase, day and team; with a filter on, the header counts only the matches listed ("6 of 9 matches"), and dates follow the visitor's own date format. **Sharing and settings** holds the share link, **Add new matches automatically** (with the phase those matches are filed under) and the name. **Regenerate link** revokes the old link; deleting an event keeps its reports.
 *   **Per-OID action audit log** capturing every state mutation with a compact post-state snapshot, stored as append-only database rows keyed by the per-user storage key. Exposed read-only via `GET /api/v1/audit?oid=...`.
 *   **Outbound webhooks** on `set_end`, `match_end`, `timeout`, and `serve_change` events. Configure via `WEBHOOKS_URL` (single endpoint) or `WEBHOOKS_JSON` (multi-target with per-event filtering); bodies are HMAC-SHA256-signed when a secret is set.
@@ -206,6 +210,23 @@ toggled per overlay from the dashboard.
 The OBS output link (`/overlay/{public_token}`) is a third, separate token. It
 is **output only** — it renders the scoreboard and cannot change anything — so
 it is safe to embed in a browser source or share with a streaming partner.
+
+### Lining up a match video
+
+Every point and timeout of a report can open the match video at its moment. The match owner sets it up once per match, after it has ended:
+
+1. In the report or the reports list, open **Add video** (**Edit video** if it already has one), paste the link and turn on **Open the video at any point**. For a live stream, wait until its recording is available: times can move while it is live or if it is trimmed.
+2. Choose where the video is. For a site that is not listed, choose **Other** and enter how it writes a time in its links.
+3. Pick a moment, find it in the video and enter its time:
+   - **Match start** is when **Start** was pressed on the board. It is not offered if nobody pressed it.
+   - **First point scored** is the best choice then. Enter the time at which the rally *ends*, not the serve.
+   - **End of set 1** is better if the first points were entered late or several at once, or if the recording starts after them. A delay in the moment you use shifts every point by as much.
+4. Press **Try it**. It opens a point from late in the match, where a wrong time shows best. Adjust with **−1 s** and **+1 s**.
+5. Choose whether to **Play the video inside the report**. **Video preview** shows whether the site allows it. If it does not, turn the player off and the points open the site instead.
+
+If the times are right at first and wrong later, the recording has a cut or a pause. One time lines up the whole match, so that cannot be corrected.
+
+Each point opens when the previous one ended. The first point of a set opens 20 seconds before it was entered, to skip the break, and so does the first point of a match without **Start**.
 
 ---
 
@@ -367,6 +388,7 @@ Configure the application using the following environment variables:
 | `WEBHOOKS_JSON` | *(Optional)* JSON list of webhook targets, e.g. `[{"url":"…","secret":"…","events":["set_end"],"timeout_s":5}]`. Takes precedence over `WEBHOOKS_URL`. | |
 | `WEBHOOKS_ALLOW_PRIVATE_IPS` | If `true`, allows webhook targets whose host resolves to private / loopback / link-local IPs. Default: `false` — such targets are rejected with a logged warning to block accidental SSRF (`http://localhost/admin`, cloud metadata at `169.254.169.254`, etc.). Trusted-LAN deployments that need to call internal receivers opt in here. | `false` |
 | `MATCH_REPORT_PUBLIC` | If `true`, `/match/{id}/report` is reachable by anyone, with no cookie or signed URL required. When unset, the report is reachable only by its owner's session cookie or an owner-minted signed share URL. | `false` |
+| `MATCH_VIDEO_PLAYER` | The player that shows the match video inside the report. `true`: it starts on for each match with a video that can be embedded. `false`: it starts off. Either way the owner decides for each match in **Edit video**, and that choice stays when the variable changes. `disabled`: there is no player in any report and the form does not offer it. The report's CSP allows only the site of its own video; with a custom `SECURITY_CSP`, add the sites to its `frame-src` (`media-src` for video files). | `true` |
 | `METRICS_ENABLED` | Expose Prometheus metrics at `/metrics`. Set `false` to return 404. | `true` |
 | `METRICS_TOKEN` | *(Optional)* Require `Authorization: Bearer <token>` on `/metrics`. Compared in constant time; never accepted in the query string. | *(unset → open)* |
 
@@ -508,6 +530,7 @@ Because whatever answers gets to set most of this app's configuration — includ
 | `/api/v1/app-config` | Runtime SPA bootstrap config (currently `{ title }`). Used by the SPA on load. |
 | `/api/v1/_log` | `POST` endpoint for SPA client-side error reports. Rate-limited per peer IP; unauthenticated by design. |
 | `/api/v1/ws?oid=X` | WebSocket for real-time state updates (frontend; cookie-authenticated). |
+| `/api/v1/session/video?oid=X` | `POST` — set or remove (`null`) the public video link of the match on the board, before or during the match. Owner or control link only, not the public bookmark. |
 | `/api/v1/session/rules?oid=X` | `POST` — update match rules (`mode` indoor/beach, `points_limit`, `points_limit_last_set`, `sets_limit`, `reset_to_defaults`). Backs the React config panel's "Match rules" section. |
 | `/api/v1/audit?oid=X[&limit=N]` | `GET` — recent records from the per-OID action audit log (default `limit=100`, max `1000`). |
 | `/api/v1/audit/consistency?oid=X` | `GET` — rebuild the match from the audit log and list any field where it disagrees with the live scoreboard. |
@@ -515,7 +538,9 @@ Because whatever answers gets to set most of this app's configuration — includ
 | `/api/v1/matches/days` | `GET` — distinct local calendar days containing the user's archived matches (optional OID/mode/`not_in_tournament`/`tournament_id`/`no_tournament`/`team` filters). |
 | `/api/v1/matches/facets[?oid=X]` | `GET` — the match modes and team names found among the user's archived matches; backs the Type filter and the team suggestions. |
 | `/api/v1/matches/bulk-delete` | `POST` — transactionally delete up to 100 selected reports owned by the caller. |
-| `/api/v1/matches/{match_id}` | `GET`/`DELETE` — full archived match snapshot, or delete it. |
+| `/api/v1/matches/{match_id}` | `GET`/`PATCH`/`DELETE` — full archived match snapshot, edit its public video link and timing, or delete it. |
+| `/api/v1/matches/{match_id}/video` | `GET` — the match's video, plus the moments used to line it up with the match. |
+| `/api/v1/matches/{match_id}/date` | `PUT` — move the match to another start time; durations and video times stay. |
 | `/api/v1/matches/{match_id}/sign-url` | `POST` — owner mints an HMAC-signed share URL for the printable report. |
 | `/api/v1/tournaments[/{id}]` | `GET`/`POST`/`PATCH`/`DELETE` — the user's events (called *tournaments* in the API): named sets of their match reports with a permanent share link, optional phases, auto-add scoreboards and the phase automatically added matches are filed under. `POST` can create the phases in the same request. |
 | `/api/v1/tournaments/{id}/matches[/remove\|/phase]` | `POST` — add matches (optionally under a `phase_id`), remove them, or file them under a phase. |

@@ -111,6 +111,7 @@ class TestGameSessionMeta:
             "first_server": session.first_server,
             "selected_team_group_id": None,
             "roster_ids": [None, None],
+            "video_url": None,
             "state_revision": 0,
             "state_fingerprint": None,
         }

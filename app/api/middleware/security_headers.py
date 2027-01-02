@@ -23,7 +23,9 @@ Headers applied only to HTML responses:
   ``img-src`` allows ``https:`` and ``data:`` so team logos still load
   from operator-selected CDNs and embedded data URLs. ``frame-src`` allows
   ``'self'`` plus the exact HTTP(S) origin configured by
-  ``OVERLAY_PUBLIC_URL`` for split-host preview deployments.
+  ``OVERLAY_PUBLIC_URL`` for split-host preview deployments. A match report
+  whose video plays in it sets its own, with that player added
+  (:func:`page_csp`).
   Overlay routes (``/overlay/*``) get a relaxed ``frame-ancestors *``
   because OBS browser sources embed them off-origin.
 * ``X-Frame-Options: SAMEORIGIN`` for non-overlay routes (legacy
@@ -187,12 +189,18 @@ def _augment_directive(parts: list[str], name: str, *extras: str) -> None:
 def _overlay_public_origin() -> str | None:
     """Return the configured overlay HTTP(S) origin as a safe CSP source.
 
-    ``OVERLAY_PUBLIC_URL`` is also used to build the iframe URL. CSP needs
-    only its origin, never its path/query/fragment. Reconstructing that origin
-    from parsed components prevents whitespace or directive delimiters in a
-    malformed operator value from becoming header syntax.
+    ``OVERLAY_PUBLIC_URL`` is also used to build the iframe URL.
     """
-    raw = EnvVarsManager.get_env_var("OVERLAY_PUBLIC_URL", "")
+    return csp_origin(EnvVarsManager.get_env_var("OVERLAY_PUBLIC_URL", ""))
+
+
+def csp_origin(raw: object) -> str | None:
+    """Return the HTTP(S) origin of the URL *raw* as a safe CSP source.
+
+    CSP needs only its origin, never its path/query/fragment. Reconstructing
+    that origin from parsed components prevents whitespace or directive
+    delimiters in a malformed value from becoming header syntax.
+    """
     if not isinstance(raw, str) or not raw.strip():
         return None
 
@@ -243,13 +251,25 @@ def _overlay_public_origin() -> str | None:
     return f"{scheme}://{host}{port_suffix}"
 
 
-def _build_default_csp() -> str:
-    """Return the baseline CSP with the configured preview origin allowed."""
+def _build_default_csp(**sources: str) -> str:
+    """Return the baseline CSP with the configured preview origin allowed.
+
+    *sources* are extra ones by directive, ``_`` for ``-``.
+    """
     parts = [part.strip() for part in _DEFAULT_CSP.split(";") if part.strip()]
     overlay_origin = _overlay_public_origin()
     if overlay_origin is not None:
         _augment_directive(parts, "frame-src", overlay_origin)
+    for directive, source in sources.items():
+        _augment_directive(parts, directive.replace("_", "-"), source)
     return "; ".join(parts)
+
+
+def page_csp(**sources: str) -> str:
+    """The CSP of one page that needs more than the others, to be set on its
+    response: ``page_csp(frame_src="https://video.example")``. An operator's
+    ``SECURITY_CSP`` is used as it is."""
+    return _env("SECURITY_CSP", "") or _build_default_csp(**sources)
 
 
 def _build_html_csp(path: str) -> str:

@@ -15,15 +15,22 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app import tournaments_service
 from app.api import match_archive
+from app.api.game_service import GameService
 from app.api.match_rules import MatchMode
+from app.api.schemas import MatchDateRequest, MatchVideoRequest, MatchVideoResponse
+from app.api.session_manager import SessionManager
 from app.auth.dependencies import require_user
 from app.db.engine import get_db
 from app.db.models.user import User
 from app.match_report.signing import make_signed_query
+from app.match_report.video import video_moments
 from app.overlay_key import make_skey
+from app.overlay_lifecycle import OverlayLifecycleBusy, overlay_lifecycle_gate
+from app.video_timing import video_player_default
 
 router = APIRouter()
 
@@ -260,6 +267,81 @@ def get_match(
     if payload is None or not _owns(payload.get("oid"), user):
         raise HTTPException(status_code=404, detail="Match not found.")
     return match_archive.present_summary(payload)
+
+
+@router.get(
+    "/matches/{match_id}/video",
+    response_model=MatchVideoResponse,
+    # A ``player`` nobody has chosen yet is left out, not ``null``.
+    response_model_exclude_unset=True,
+    summary="The video of one of the caller's matches, and what editing it needs",
+)
+def get_match_video(match_id: str, user: User = Depends(require_user)) -> MatchVideoResponse:
+    found = match_archive.load_owned_match(user.id, match_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Match not found.")
+    summary, payload = found
+    return MatchVideoResponse(
+        match=summary,
+        video_url=payload["video_url"],
+        video_timing=payload["video_timing"],
+        last_format=match_archive.last_video_time_format(user.id),
+        player_default=video_player_default(),
+        **video_moments(payload),
+    )
+
+
+@router.patch(
+    "/matches/{match_id}",
+    status_code=204,
+    summary="Edit the video of one of the caller's matches",
+)
+async def update_match(
+    match_id: str, body: MatchVideoRequest, user: User = Depends(require_user),
+) -> None:
+    """Set or remove (``null``) the public video link shown in the report, and
+    how to open that video at each point (``video_timing``)."""
+    skey = await run_in_threadpool(_save_video, match_id, body, user)
+    # The match may still be on its board (finished, not reset yet). A board
+    # that is not loaded reads the link from the report when it opens.
+    try:
+        lease = overlay_lifecycle_gate.begin_use(skey)
+    except OverlayLifecycleBusy:
+        return  # The board is being deleted.
+    try:
+        session = SessionManager.peek(skey)
+        if session is not None:
+            async with session.lock:
+                await run_in_threadpool(
+                    GameService.sync_report_video_url, session, match_id,
+                )
+    finally:
+        lease.release()
+
+
+def _save_video(match_id: str, body: MatchVideoRequest, user: User) -> str:
+    """Store the video and return the storage key of the match's board."""
+    skey = match_archive.set_video(
+        user.id, match_id, body.video_url, body.video_timing,
+        keep_timing="video_timing" not in body.model_fields_set,
+    )
+    if skey is None:
+        raise HTTPException(status_code=404, detail="Match not found.")
+    return skey
+
+
+@router.put(
+    "/matches/{match_id}/date",
+    status_code=204,
+    summary="Change when one of the caller's matches was played",
+)
+def set_match_date(
+    match_id: str, body: MatchDateRequest, user: User = Depends(require_user),
+) -> None:
+    """Move the whole report to a new start time: its end and the time of each
+    point move with it."""
+    if not match_archive.set_start(user.id, match_id, body.started_at):
+        raise HTTPException(status_code=404, detail="Match not found.")
 
 
 @router.delete("/matches/{match_id}", status_code=204, summary="Delete one of the caller's matches")

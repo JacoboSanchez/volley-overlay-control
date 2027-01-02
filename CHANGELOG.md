@@ -14,6 +14,56 @@ archive by hand.
 
 ## [Unreleased]
 
+### Added
+
+- **Link to the match video.** A match can carry a public link to its video,
+  on any platform. The owner and anyone with the control link can set it
+  before or during the match, at the top of **Links** (in the settings and
+  behind the share button). When the match ends it moves to the match report,
+  which shows a **Watch video** button, and **Reset** leaves the field empty
+  for the next match. After that only the owner can add, change or remove it: from the
+  reports list, from the report itself or from the board until it is reset.
+  The public bookmark of a board only shows the link, because its address can
+  be guessed.
+- **Open the match video at any point.** The owner can line up the video with
+  the match (**Edit video**), and every point and timeout in the report's
+  timeline then opens the video where it begins: when the previous one ended,
+  or 20 seconds before the first point of a set, to skip the break.
+  Presets for YouTube, PeerTube, Twitch, Vimeo, Dailymotion and plain video
+  files fill in how the site writes a time in its links, and any other site can
+  be set up with the parameter name, the time format and its place in the link.
+  The next video starts with the same settings.
+- **Watch the match video inside the report.** A **Match video** section right
+  under the result has the player and, beside it or, on a phone, below it, the
+  points and timeouts of the match: picking one plays it, and there are buttons
+  for the previous and the next one. It takes the place of the **Watch video**
+  button and of the timeline at the end, which is still there on paper. The address of the player
+  is filled in for YouTube, PeerTube and video files, and for any other site
+  the owner can paste the one it offers for embedding. **Edit video** has the
+  switch and a preview. Nothing is loaded from the video site until someone
+  plays it. The new `MATCH_VIDEO_PLAYER` variable decides whether the
+  player starts on for each match (`true`, the default), starts off (`false`)
+  or is not available at all (`disabled`). Videos lined up before this change
+  keep opening on their site until the owner saves them again.
+- **Change the date of a match report.** The owner can set when a match was
+  played (**Change date**, in the report and in the reports list), for example
+  after scoring it later from its video. The whole report moves to that date,
+  also in the filters and events, and keeps its duration and its video times.
+
+### Changed
+
+- Timeouts in the report's timeline show the team's name instead of its number.
+- The match report screenshot in the docs shows the owner's new **Change date**
+  and **Add video** buttons.
+
+### Fixed
+
+- A match ended by typing in its final score or by lowering the number of
+  sets, which creates no report, no longer offers the previous match's report
+  as its own.
+- Undoing a mistaken point, timeout or set more than a few seconds later no
+  longer also removes the team's previous one from the match report.
+
 ## [7.9.1] - 2026-12-24
 
 ### Changed

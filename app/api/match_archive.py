@@ -24,12 +24,14 @@ from __future__ import annotations
 
 import datetime
 import logging
+import math
 import re
 from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import ColumnElement, false, func, nullslast, or_, select, union
 from sqlalchemy import delete as sa_delete
+from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session, load_only
 from sqlalchemy.sql import Select
 
@@ -42,6 +44,8 @@ from app.db.models.report import MatchReport
 from app.db.models.tournament import TournamentMatch
 from app.overlay_key import is_valid_skey, make_skey, split_skey
 from app.team_names import MAX_TEAM_FILTER, stored_team_name, team_search_key
+from app.video_timing import VideoTimeFormat, VideoTiming, stored_video_timing
+from app.video_url import stored_video_url
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +62,13 @@ SUMMARY_COLUMNS = (
     MatchReport.match_id,
     MatchReport.user_id,
     MatchReport.oid,
+    MatchReport.started_at,
     MatchReport.ended_at,
     MatchReport.duration_s,
     MatchReport.winning_team,
     MatchReport.final_state,
     MatchReport.customization,
+    MatchReport.video_url,
 )
 
 
@@ -107,6 +113,7 @@ def summarize(r: MatchReport) -> dict:
     return {
         "match_id": r.match_id,
         "oid": make_skey(r.user_id, r.oid),
+        "started_at": r.started_at,
         "ended_at": r.ended_at,
         "duration_s": r.duration_s,
         "winning_team": r.winning_team,
@@ -120,10 +127,25 @@ def summarize(r: MatchReport) -> dict:
         # it so the reports list can filter by match type. ``None`` for
         # matches archived before the mode was recorded.
         "mode": (fs.get("config") or {}).get("mode"),
+        "video_url": stored_video_url(r.video_url),
     }
 
 
+# When the match really ended on its board, whatever date its report has now.
+_board_ended_at = MatchReport.ended_at - MatchReport.date_shift
+
+
+def _shifted(audit: list[Any], seconds: int) -> list[Any]:
+    if not seconds:
+        return audit
+    return [
+        {**r, "ts": r["ts"] + seconds} if isinstance(r.get("ts"), (int, float)) else r
+        for r in audit
+    ]
+
+
 def _payload(r: MatchReport) -> dict:
+    timing = stored_video_timing(r.video_timing)
     return {
         "match_id": r.match_id,
         "oid": make_skey(r.user_id, r.oid),
@@ -133,7 +155,9 @@ def _payload(r: MatchReport) -> dict:
         "winning_team": r.winning_team,
         "final_state": r.final_state or {},
         "customization": r.customization or {},
-        "audit_log": r.audit_log or [],
+        "audit_log": _shifted(r.audit_log or [], r.date_shift),
+        "video_url": stored_video_url(r.video_url),
+        "video_timing": None if timing is None else timing.model_dump(exclude_unset=True),
         "config": {
             "points_limit": r.points_limit,
             "points_limit_last_set": r.points_limit_last_set,
@@ -151,6 +175,7 @@ def archive_match(
     points_limit: int | None = None,
     points_limit_last_set: int | None = None,
     sets_limit: int | None = None,
+    video_url: str | None = None,
 ) -> str | None:
     """Insert a snapshot of *oid*'s (a storage key) match. Returns the match_id.
 
@@ -180,6 +205,7 @@ def archive_match(
                 points_limit=points_limit,
                 points_limit_last_set=points_limit_last_set,
                 sets_limit=sets_limit,
+                video_url=video_url,
             )
             db.add(report)
             db.flush()
@@ -202,7 +228,7 @@ def amend_point(oid: str, ts: float, tags: dict) -> None:
             select(MatchReport).where(
                 MatchReport.user_id == user_id,
                 MatchReport.oid == raw_oid,
-                MatchReport.ended_at >= ts,
+                _board_ended_at >= ts,
             )
         ):
             # A new list: the JSON column does not notice changes in place.
@@ -464,7 +490,7 @@ def list_facets(oid: str | None = None, *, user_id: int | None = None) -> dict[s
         return {"modes": [m for m in VALID_MODES if m in present], "teams": teams}
 
 
-def _latest_match_stmt(oid: str) -> Select[Any] | None:
+def _latest_match_stmt(oid: str, since: float | None = None) -> Select[Any] | None:
     """Build the newest-match query, or ``None`` when the key matches nothing.
 
     ``ended_at`` is nullable, and PostgreSQL sorts nulls *first* under
@@ -473,10 +499,15 @@ def _latest_match_stmt(oid: str) -> Select[Any] | None:
     and be served as the latest report. ``list_matches`` already gets the
     same guarantee from its ``coalesce`` ordering; both answer "which match
     is newest?" and must agree.
+
+    *since*, a time of the board, leaves out what ended before it (undated
+    rows included).
     """
     stmt = _scope_predicates(select(MatchReport.match_id), oid, None)
     if stmt is None:
         return None
+    if since is not None:
+        stmt = stmt.where(_board_ended_at >= since)
     return stmt.order_by(
         nullslast(MatchReport.ended_at.desc()), MatchReport.id.desc(),
     ).limit(1)
@@ -489,6 +520,112 @@ def latest_match_id(oid: str) -> str | None:
         return None
     with session_scope() as db:
         return db.execute(stmt).scalars().first()
+
+
+def finished_match_report(oid: str, finished_at: float) -> tuple[str, str | None] | None:
+    """``(match_id, video_url)`` of the report of the match that finished on
+    *oid* at *finished_at*, or ``None`` if it was not archived."""
+    stmt = _latest_match_stmt(oid, finished_at)
+    if stmt is None:
+        return None
+    with session_scope() as db:
+        row = db.execute(stmt.add_columns(MatchReport.video_url)).first()
+        return None if row is None else (row.match_id, stored_video_url(row.video_url))
+
+
+def video_url_of(match_id: str) -> str | None:
+    """The video link of *match_id*'s report."""
+    with session_scope() as db:
+        return stored_video_url(db.execute(
+            select(MatchReport.video_url).where(MatchReport.match_id == match_id)
+        ).scalar_one_or_none())
+
+
+def set_video(
+    user_id: int, match_id: str, video_url: str | None,
+    timing: VideoTiming | None = None, *, keep_timing: bool = False,
+) -> str | None:
+    """Replace the (validated) video link of one of *user_id*'s matches.
+
+    *timing* belongs to the video, so it goes with the link; *keep_timing*
+    leaves the stored one alone as long as the link stays the same, and so
+    does a *timing* that leaves out its ``player`` with the stored player.
+
+    Returns the storage key of the match's board, ``None`` when the user has
+    no such match.
+    """
+    with session_scope() as db:
+        report = db.scalars(
+            select(MatchReport)
+            .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
+            .options(load_only(
+                MatchReport.oid, MatchReport.video_url, MatchReport.video_timing,
+                raiseload=True,
+            ))
+            .with_for_update()
+        ).one_or_none()
+        if report is None:
+            return None
+        values: dict[str, Any] = {"video_url": video_url}
+        if video_url is None or (keep_timing and report.video_url != video_url):
+            values["video_timing"] = None
+        elif not keep_timing:
+            values["video_timing"] = new = (
+                None if timing is None else timing.model_dump(exclude_unset=True)
+            )
+            stored = stored_video_timing(report.video_timing)
+            if (
+                new is not None and "player" not in new and report.video_url == video_url
+                and stored is not None and "player" in stored.model_fields_set
+            ):
+                new["player"] = stored.model_dump()["player"]
+        db.execute(sa_update(MatchReport).where(MatchReport.id == report.id).values(**values))
+        return make_skey(user_id, report.oid)
+
+
+def set_start(user_id: int, match_id: str, started_at: float) -> bool:
+    """Move one of *user_id*'s matches in time, to start at *started_at*.
+
+    Everything moves together, so durations and the match's place in its
+    video stay. A match without a start time is moved by its end. Returns
+    whether the user has such a match.
+    """
+    with session_scope() as db:
+        report = db.scalars(
+            select(MatchReport)
+            .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
+            .options(load_only(
+                MatchReport.started_at, MatchReport.ended_at, MatchReport.date_shift,
+                raiseload=True,
+            ))
+            .with_for_update()
+        ).one_or_none()
+        if report is None:
+            return False
+        current = report.started_at if report.started_at is not None else report.ended_at
+        # Up, so that it never shows the minute before the one asked for.
+        shift = 0 if current is None else math.ceil(started_at - current)
+        db.execute(sa_update(MatchReport).where(MatchReport.id == report.id).values(
+            started_at=None if report.started_at is None else report.started_at + shift,
+            ended_at=started_at if report.ended_at is None else report.ended_at + shift,
+            date_shift=report.date_shift + shift,
+            # Says nothing about its video: see ``last_video_time_format``.
+            updated_at=MatchReport.updated_at,
+        ))
+        return True
+
+
+def last_video_time_format(user_id: int) -> VideoTimeFormat | None:
+    """The format of the newest of *user_id*'s reports that has one: most
+    people keep their videos on one site."""
+    with session_scope() as db:
+        timing = stored_video_timing(db.scalars(
+            select(MatchReport.video_timing)
+            .where(MatchReport.user_id == user_id, MatchReport.video_timing.is_not(None))
+            .order_by(MatchReport.updated_at.desc(), MatchReport.id.desc())
+            .limit(1)
+        ).first())
+    return None if timing is None else VideoTimeFormat(**timing.model_dump(exclude={"offset", "player"}))
 
 
 def owner_user_id(match_id: str) -> int | None:
@@ -505,6 +642,17 @@ def owner_user_id(match_id: str) -> int | None:
         return db.execute(
             select(MatchReport.user_id).where(MatchReport.match_id == match_id)
         ).scalars().first()
+
+
+def load_owned_match(user_id: int, match_id: str) -> tuple[dict, dict] | None:
+    """One of *user_id*'s matches: what the reports list shows of it, and its
+    full snapshot."""
+    with session_scope() as db:
+        row = db.scalars(
+            select(MatchReport)
+            .where(MatchReport.match_id == match_id, MatchReport.user_id == user_id)
+        ).one_or_none()
+        return None if row is None else (present_summary(summarize(row)), _payload(row))
 
 
 def load_match(match_id: str) -> dict | None:

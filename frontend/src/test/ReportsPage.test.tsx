@@ -11,12 +11,16 @@ vi.mock('../api/http', () => ({
 vi.mock('../api/overlays', () => ({
   getOverlays: vi.fn(),
 }));
+vi.mock('../utils/openPage', () => ({ openPage: vi.fn() }));
 vi.mock('../api/reports', () => ({
   listReports: vi.fn(),
   listReportDays: vi.fn(),
   listReportFacets: vi.fn(),
   deleteMatch: vi.fn(),
   deleteMatches: vi.fn(),
+  setMatchVideo: vi.fn(),
+  setMatchDate: vi.fn(),
+  getMatchVideo: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock('../api/tournaments', () => ({
@@ -30,6 +34,7 @@ vi.mock('../api/tournaments', () => ({
 import * as overlaysApi from '../api/overlays';
 import * as tournamentsApi from '../api/tournaments';
 import * as reportsApi from '../api/reports';
+import { openPage } from '../utils/openPage';
 
 const overlay = (oid: string) =>
   ({ oid, description: null }) as unknown as overlaysApi.OverlayPayload;
@@ -770,5 +775,118 @@ describe('ReportsPage', () => {
       await waitFor(() => expect(lastList()?.noTournament).toBeUndefined());
       expect(lastList()?.oid).toBe('o2');
     });
+  });
+
+  it('adds, shows and removes the video link of a match', async () => {
+    vi.mocked(reportsApi.setMatchVideo).mockResolvedValue(undefined);
+    await renderLoaded();
+    expect(screen.queryByRole('link', { name: 'Watch video' })).toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add video' })[0]!);
+    const input = screen.getByLabelText('Video link');
+    fireEvent.change(input, { target: { value: 'nope' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(reportsApi.setMatchVideo).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'https://video.example/a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const link = await screen.findByRole('link', { name: 'Watch video' });
+    expect(link).toHaveAttribute('href', 'https://video.example/a');
+    expect(reportsApi.setMatchVideo).toHaveBeenCalledWith(
+      'm1',
+      'https://video.example/a',
+      undefined,
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() =>
+      expect(reportsApi.setMatchVideo).toHaveBeenLastCalledWith('m1', null, undefined),
+    );
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Watch video' })).toBeNull());
+  });
+
+  it('changes the date of a match and reads the list again', async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select match/ })[0]!);
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+    let finish = () => {};
+    vi.mocked(reportsApi.setMatchDate).mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change date' })[0]!);
+    fireEvent.change(screen.getByLabelText('Match start'), {
+      target: { value: '2024-03-09T18:30' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // The list changes while it saves, and must not change back.
+    fireEvent.click(screen.getByRole('button', { name: /^Duration/ }));
+    await waitFor(() => expect(lastList()?.sort).toBe('duration'));
+    const lists = vi.mocked(reportsApi.listReports).mock.calls.length;
+    finish();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(reportsApi.setMatchDate).toHaveBeenCalledExactlyOnceWith(
+      'm1',
+      new Date(2024, 2, 9, 18, 30).getTime() / 1000,
+    );
+    await waitFor(() =>
+      expect(vi.mocked(reportsApi.listReports).mock.calls.length).toBeGreaterThan(lists),
+    );
+    expect(lastList()?.sort).toBe('duration');
+    expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+  });
+
+  it.each([
+    ['video', '/match/m9/report?lang=es', '/match/m9/report?lang=es'],
+    ['date', '/match/m9/report?lang=es', '/match/m9/report?lang=es'],
+    ['video', 'https://evil.example/match/m9/report', null],
+    ['video', '/match/m9/reports-elsewhere', null],
+  ])('opens the %s of a report and goes back to it: %s', async (what, back, expected) => {
+    window.history.replaceState(
+      null,
+      '',
+      `/reports?${new URLSearchParams({ [what]: 'm9', return: back })}`,
+    );
+    vi.mocked(reportsApi.getMatchVideo).mockResolvedValue({
+      match: {
+        match_id: 'm9',
+        oid: 'o1',
+        ended_at: null,
+        duration_s: null,
+        winning_team: 1,
+        team_1_name: 'Otters',
+      },
+      video_url: null,
+      video_timing: null,
+      last_format: null,
+      player_default: 'on',
+      moments: [],
+      check: null,
+    });
+    try {
+      await renderLoaded();
+      expect(await screen.findByText(/^Otters – /)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      if (expected) expect(openPage).toHaveBeenCalledWith(expected);
+      else expect(openPage).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, '', '/');
+      vi.mocked(openPage).mockClear();
+      vi.mocked(reportsApi.getMatchVideo).mockReturnValue(new Promise(() => {}));
+    }
+  });
+
+  it('keeps the video dialog open when saving fails', async () => {
+    vi.mocked(reportsApi.setMatchVideo).mockRejectedValue(new Error('offline'));
+    await renderLoaded();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add video' })[0]!);
+    fireEvent.change(screen.getByLabelText('Video link'), {
+      target: { value: 'https://video.example/a' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Could not save the video link.')).toBeInTheDocument();
   });
 });

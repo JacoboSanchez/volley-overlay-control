@@ -1,4 +1,5 @@
 import re
+import time
 from typing import Annotated, Any, Literal, TypedDict, cast
 
 from pydantic import BaseModel, Field, RootModel, field_validator, model_validator
@@ -7,6 +8,8 @@ from app.db.models.preset import Preset
 from app.db.models.roster import PlayerRoster
 from app.db.models.team import Team
 from app.id_validation import API_OID_PATTERN
+from app.video_timing import PlayerDefault, VideoTimeFormat, VideoTiming
+from app.video_url import normalize_video_url
 
 # Ids are 32-bit integer primary keys; bounding them turns an out-of-range
 # value into a 422 instead of a database overflow error.
@@ -194,6 +197,70 @@ class AutoSwapSidesRequest(BaseModel):
 
 class SetSummaryStyleRequest(BaseModel):
     style: SetSummaryStyle
+
+
+class VideoUrlRequest(BaseModel):
+    """A match's public video link; ``null`` or empty removes it."""
+
+    video_url: str | None
+
+    @field_validator("video_url")
+    @classmethod
+    def validate_video_url(cls, v: str | None) -> str | None:
+        return normalize_video_url(v)
+
+
+class MatchVideoRequest(VideoUrlRequest):
+    """The video of an archived match.
+
+    ``video_timing`` makes the report link each point to its moment in the
+    video; ``null`` leaves only the plain link. Its ``player`` plays them
+    inside the report; ``null`` turns that off. Left out, the stored one stays
+    unless the link changes.
+    """
+
+    video_timing: VideoTiming | None = None
+
+
+class MatchDateRequest(BaseModel):
+    """When an archived match started, in Unix seconds."""
+
+    started_at: float = Field(ge=0, allow_inf_nan=False)
+
+    @field_validator("started_at")
+    @classmethod
+    def validate_started_at(cls, v: float) -> float:
+        # A day of margin, for a device whose clock runs ahead.
+        if v > time.time() + 86_400:
+            raise ValueError("A match cannot start in the future.")
+        return v
+
+
+class VideoMoment(BaseModel):
+    """A moment of a match, ``at`` whole seconds from its start."""
+
+    kind: Literal["start", "point", "set_end"]
+    at: int
+    set: int | None = None
+    score: tuple[int, int] | None = None
+
+
+class MatchVideoResponse(BaseModel):
+    """What the form that edits a match's video needs."""
+
+    match: dict[str, Any]
+    video_url: str | None
+    video_timing: VideoTiming | None
+    # The time format the caller used last, to start from.
+    last_format: VideoTimeFormat | None
+    # Whether the player in the report starts on or off when ``video_timing``
+    # has no ``player`` yet, or is not available (``MATCH_VIDEO_PLAYER``).
+    player_default: PlayerDefault
+    # Moments to line the match up with the video. Empty when the match has
+    # no point-by-point log, and so nothing to link.
+    moments: list[VideoMoment]
+    # A late point to try the link with; its ``at`` is where it begins.
+    check: VideoMoment | None
 
 
 class SetRulesRequest(BaseModel):
@@ -516,6 +583,9 @@ class GameStateResponse(BaseModel):
     # populated only while ``match_finished`` is true so the control
     # board can offer a "View match report" link. ``None`` mid-match.
     last_match_id: str | None = None
+    # Public link to the video of the match on the board. It is copied into
+    # the match's report when the match finishes and cleared by a reset.
+    video_url: str | None = None
 
 
 class ActionResponse(BaseModel):

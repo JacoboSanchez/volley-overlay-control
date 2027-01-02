@@ -1,6 +1,7 @@
 import { useI18n } from '../i18n';
 import Dialog from './Dialog';
 import LinkRow from './LinkRow';
+import MatchVideoField, { type MatchVideo } from './MatchVideoField';
 import { LINK_KEYS, LOCALE_AWARE_KEYS, type ShareLinks, withLang } from '../utils/links';
 
 /** Kept as a named alias so existing importers don't churn. */
@@ -15,6 +16,8 @@ export interface LinksDialogProps {
    * unauthenticated viewers only get the read-only public links above.
    */
   reportsUrl?: string | null | undefined;
+  /** The match video, shown above the links. */
+  video?: MatchVideo | undefined;
   onClose: () => void;
 }
 
@@ -22,7 +25,7 @@ export interface LinksDialogProps {
  * Links dialog — control, overlay, preview, spectator and report links with
  * copy buttons.
  */
-export default function LinksDialog({ links, reportsUrl, onClose }: LinksDialogProps) {
+export default function LinksDialog({ links, reportsUrl, video, onClose }: LinksDialogProps) {
   const { t, lang } = useI18n();
   const rows = LINK_KEYS.filter((key) => links[key]).map((key) => {
     const raw = links[key] as string;
@@ -42,6 +45,7 @@ export default function LinksDialog({ links, reportsUrl, onClose }: LinksDialogP
       <h3 className="dialog-title" id="links-dialog-title">
         {t('links.title')}
       </h3>
+      {video && <MatchVideoField video={video} />}
       <div className="links-list">
         {rows.length === 0 ? (
           <p className="config-label" style={{ textAlign: 'center', padding: '0.5rem 0' }}>

@@ -38,6 +38,7 @@ function mockActions(overrides: Partial<GameActions> = {}): GameActions {
     setSetSummaryStyle: vi.fn(),
     syncOverlayLocale: vi.fn(),
     setAutoSwapSides: vi.fn(),
+    setVideoUrl: vi.fn(),
     setRules: vi.fn(),
     saveCustomization: vi.fn(),
     setRosters: vi.fn(),

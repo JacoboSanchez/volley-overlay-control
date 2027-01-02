@@ -144,6 +144,14 @@ REPORT_TEMPLATE = """<!doctype html>
   /* ---- hero ---- */
   .hero {{ padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }}
   .hero-meta, .hero-foot {{ text-align: center; font-size: 13px; color: var(--muted); }}
+  .watch-video {{
+    align-self: center; display: inline-flex; align-items: center; gap: 8px;
+    min-height: 44px; padding: 0 20px; border-radius: 999px;
+    background: var(--fg); color: var(--bg); font-size: 15px; font-weight: 600;
+    text-decoration: none;
+  }}
+  .watch-video:hover {{ opacity: 0.88; }}
+  .video-print {{ display: none; margin: 0; text-align: center; font-size: 13px; overflow-wrap: anywhere; }}
   .hero-meta .status {{
     font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg);
   }}
@@ -589,8 +597,27 @@ REPORT_TEMPLATE = """<!doctype html>
   .timeline-set .rally-info {{ display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }}
   .timeline-set .rally-info span {{ color: var(--muted); }}
   .timeline-set li .running {{ color: var(--fg); font-weight: 600; }}
+  /* Links into the match video. The whole row is the target. */
+  .timeline-set .play {{
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none;
+    min-height: 32px; min-width: 84px; padding: 0 12px; border: 1px solid var(--border);
+    border-radius: 999px; color: var(--fg); font-size: 13px; font-weight: 600;
+    font-variant-numeric: tabular-nums; text-decoration: none;
+  }}
+  .timeline-set li.has-video {{ position: relative; align-items: center; min-height: 44px; flex-wrap: nowrap; }}
+  .timeline-set li.has-video .play {{ margin-left: auto; }}
+  .timeline-set li.has-video .running + .play {{ margin-left: 8px; }}
+  .timeline-set li.has-video .play::after {{ content: ""; position: absolute; inset: 0; border-radius: 6px; }}
+  .timeline-set li.has-video:hover, .timeline-set li.last-played {{ background: var(--surface2); }}
+  .timeline-set li.has-video:hover .play, .timeline-set .last-played > .play, .timeline-set > .play:hover {{
+    background: var(--fg); color: var(--bg);
+  }}
+  .timeline-set.has-video {{ position: relative; }}
+  .timeline-set.has-video > .play {{ position: absolute; top: 4px; right: 8px; min-height: 36px; }}
+  .timeline-set.has-video summary {{ min-height: 44px; padding-block: 0; padding-right: 170px; line-height: 44px; }}
   @media screen and (max-width: 580px) {{
     body {{ padding: 12px 10px 28px; }}
+    .toolbar .spacer {{ display: none; }}
     .report-fold, .pl-team, .tc-card, .overview > section {{ padding-inline: 10px; }}
     .hero {{ padding: 14px 8px; gap: 10px; }}
     .hero-grid {{ gap: 5px; }}
@@ -607,11 +634,17 @@ REPORT_TEMPLATE = """<!doctype html>
     .rally-info {{ grid-column: 1; grid-row: 1 / 3; }}
     .timeline-set li:has(.rally-info) .ts {{ grid-column: 2; grid-row: 2; margin: 0; font-size: 11px; text-align: right; }}
     .rally-info + .running {{ grid-column: 2; grid-row: 1; text-align: right; }}
+    .timeline-set li.has-video:has(.rally-info) {{ grid-template-columns: 1fr auto auto; }}
+    .timeline-set .play {{ min-width: 36px; width: 36px; min-height: 36px; padding: 0; }}
+    .timeline-set .play span {{ display: none; }}
+    .timeline-set li.has-video .rally-info ~ .play {{ grid-column: 3; grid-row: 1 / 3; margin-left: 6px; }}
+    .timeline-set.has-video summary {{ padding-right: 52px; }}
     .h2h th, .h2h td {{ padding: 8px 4px; overflow-wrap: anywhere; }}
   }}
   @media print {{
     body {{ padding: 0; max-width: none; background: #fff; }}
-    .toolbar, .more-block, .print-ask {{ display: none; }}
+    .toolbar, .more-block, .print-ask, .watch-video, .timeline-set .play {{ display: none; }}
+    .video-print {{ display: block; }}
     .timeline {{ max-height: none; overflow: visible; }}
     .hero, .card, .highlights {{ break-inside: avoid; }}
     .pl-tabs label, .pl-tabs input {{ display: none; }}
@@ -634,13 +667,14 @@ REPORT_TEMPLATE = """<!doctype html>
     .print-hidden {{ display: none !important; }}
     @page {{ margin: 16mm; }}
   }}
-</style>
+{player_css}</style>
 </head>
 <body>
 <header>
   <div class="toolbar" data-permalink="{permalink}">
     {tournament_back}
     <span class="spacer"></span>
+    {edit_buttons}
     <button type="button" data-action="copy"
             data-default-label="{btn_copy}"
             data-ok-label="{btn_copy_ok}">{btn_copy}</button>
@@ -652,6 +686,7 @@ REPORT_TEMPLATE = """<!doctype html>
 </header>
 
 {hero_html}
+{video_section}
 {overview}
 <details class="report-fold" id="report-details">
 <summary>{details_heading}</summary>
@@ -687,7 +722,7 @@ REPORT_TEMPLATE = """<!doctype html>
   </div>
 </footer>
 
-<script>
+{player_js}<script>
 (function() {{
   // Progressive enhancement: rewrite the server-rendered UTC
   // timestamps into the viewer's locale/timezone. The UTC original
@@ -753,6 +788,17 @@ REPORT_TEMPLATE = """<!doctype html>
     ask.addEventListener('close', () => {{
       const answer = ask.returnValue;
       if (answer === 'yes' || answer === 'no') printReport(answer === 'yes');
+    }});
+  }}
+
+  // Marks the last event opened in the video, to find the way back to it.
+  if (timelineSection) {{
+    timelineSection.addEventListener('click', (event) => {{
+      if (event.defaultPrevented) return;  // Played on the page.
+      const link = event.target.closest('a.play');
+      if (!link) return;
+      timelineSection.querySelectorAll('.last-played').forEach(el => el.classList.remove('last-played'));
+      link.parentElement.classList.add('last-played');
     }});
   }}
   toolbar.addEventListener('click', async (event) => {{

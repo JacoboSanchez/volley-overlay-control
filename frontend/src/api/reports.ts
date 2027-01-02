@@ -1,11 +1,14 @@
 /** Archived match reports — ``/api/v1/matches/*``. */
 
 import { dayRuns, runBounds } from '../utils/days';
+import type { VideoTiming } from '../utils/videoTiming';
 import { request } from './http';
+import type { components } from './schema';
 
 export interface MatchSummary {
   match_id: string;
   oid: string;
+  started_at?: number | null;
   ended_at: number | null;
   duration_s: number | null;
   winning_team: number | null;
@@ -14,6 +17,8 @@ export interface MatchSummary {
   team_1_name?: string | null;
   team_2_name?: string | null;
   mode?: string | null;
+  /** Public link to the match video. */
+  video_url?: string | null;
   /** Tournaments this match belongs to (only on the account reports list). */
   tournaments?: { id: number; name: string }[];
   /** The match's phase within a tournament (only on a tournament's match list). */
@@ -97,6 +102,34 @@ export function listReportDays(params: ReportDaysParams = {}): Promise<{ days: s
 
 export function listReportFacets(oid?: string): Promise<ReportFacets> {
   return request('GET', `/matches/facets${oid ? `?oid=${encodeURIComponent(oid)}` : ''}`);
+}
+
+/** Move a match in time, so that it starts at *startedAt* (unix seconds). */
+export function setMatchDate(matchId: string, startedAt: number): Promise<void> {
+  return request('PUT', `/matches/${encodeURIComponent(matchId)}/date`, { started_at: startedAt });
+}
+
+/** A match's video, and what the form that edits it needs. */
+export type MatchVideoInfo = Omit<components['schemas']['MatchVideoResponse'], 'match'> & {
+  match: MatchSummary;
+};
+
+export function getMatchVideo(matchId: string): Promise<MatchVideoInfo> {
+  return request('GET', `/matches/${encodeURIComponent(matchId)}/video`);
+}
+
+/** Change the public video link shown in a match report; ``null`` removes it.
+ *  *timing* makes each point open the video at its moment, ``null`` turns that
+ *  off, and ``undefined`` leaves it as it is while the link stays the same. */
+export function setMatchVideo(
+  matchId: string,
+  videoUrl: string | null,
+  timing?: VideoTiming | null,
+): Promise<void> {
+  return request('PATCH', `/matches/${encodeURIComponent(matchId)}`, {
+    video_url: videoUrl,
+    ...(timing !== undefined && { video_timing: timing }),
+  });
 }
 
 export function deleteMatch(matchId: string): Promise<void> {

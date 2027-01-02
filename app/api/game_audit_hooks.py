@@ -41,7 +41,9 @@ def archive_if_finished(
         # for the snapshot and stamp the fresh id once the row exists, so
         # the caller's broadcast / HTTP response link to *this* report.
         state_response.last_match_id = None
-        final_state = state_response.model_dump()
+        # The video link has its own column: a copy in the snapshot would go
+        # stale the first time the report is edited.
+        final_state = state_response.model_dump(exclude={"video_url"})
         customization = session.customization.get_model()
         match_id = match_archive.archive_match(
             oid=session.oid,
@@ -52,6 +54,7 @@ def archive_if_finished(
             points_limit=session.points_limit,
             points_limit_last_set=session.points_limit_last_set,
             sets_limit=session.sets_limit,
+            video_url=session.video_url,
         )
         # Remember it so the control board can link straight to the report
         # at match end without a separate lookup (see GameStateResponse).
